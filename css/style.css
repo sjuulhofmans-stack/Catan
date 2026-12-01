@@ -717,3 +717,11 @@ body.game-started .token {
 .seat.active { background: #141b18; }
 .seat:not(.active) { opacity: 1; border-color: #2b302e; }
 .seat:not(.active) .seat-pos { color: #5f6863; }
+
+/* ---------- Logo in het startmenu ---------- */
+.logo {
+  display: block;
+  height: 48vmin;
+  width: auto;
+  filter: drop-shadow(0 1.2vmin 2.5vmin rgba(0, 0, 0, 0.6));
+}
