@@ -110,10 +110,20 @@ export class DiceRoller{
   start(){const{res,force}=this.pending;this.pending=null;const vals=[],q=new THREE.Quaternion(),up=new THREE.Vector3();
     res.final.forEach((f,i)=>{q.set(f[3],f[4],f[5],f[6]).invert();up.set(0,1,0).applyQuaternion(q);let k=0,bd=-2;FACE_N.forEach((n,j)=>{const d=n.dot(up);if(d>bd){bd=d;k=j;}});
       const want=force[i]>=1&&force[i]<=6?force[i]:FACE_VALS[k],idx=FACE_VALS.indexOf(want);this.dice[i].inner.quaternion.setFromUnitVectors(FACE_N[idx],FACE_N[k]);vals.push(want);});
-    this.mats.forEach(m=>m.opacity=1);this.dice.forEach(d=>{d.outer.visible=true;d.blob.visible=true;});this.play={res,t0:performance.now(),vals};}
+    // t0 pas bij de eerste getekende frame zetten, anders springt de animatie na een trage eerste frame vooruit
+    this.mats.forEach(m=>m.opacity=1);this.dice.forEach(d=>{d.outer.visible=true;d.blob.visible=true;});this.play={res,t0:null,vals};}
+  // Aanpassing De kolonisten van Gennep: alles wat de eerste worp anders laat haperen vooraf doen,
+  // onzichtbaar (renderen en weer leegmaken binnen dezelfde taak): textures naar de GPU, shaders en
+  // schaduwpas compileren, en de natuurkunde één keer laten draaien zodat de JS-engine hem kent.
+  warmup(){if(this.warm)return;this.warm=true;const r=this.renderer;
+    try{this.mats.forEach(m=>{r.initTexture(m.map);r.initTexture(m.bumpMap);});
+      this.dice.forEach((d,i)=>{d.outer.visible=true;d.blob.visible=true;d.outer.position.set(i?1.2:-1.2,.5,0);d.blob.material.opacity=.3;});
+      r.compile(this.scene,this.cam);r.render(this.scene,this.cam);
+      this.dice.forEach(d=>{d.outer.visible=false;d.blob.visible=false;});r.render(this.scene,this.cam);
+      this.run(this.randomThrow({from:0,landR:3}));}catch(e){console.warn('Opwarmen dobbelstenen mislukt:',e);}}
   loop(now){this.raf=requestAnimationFrame(this.loop);
     if(this.fade){const k=(now-this.fade)/240;if(k>=1){this.fade=null;this.start();}else{this.mats.forEach(m=>m.opacity=1-k);this.dice.forEach(d=>{d.outer.position.y+=.04;d.blob.material.opacity*=.9;});this.renderer.render(this.scene,this.cam);return;}}
-    if(this.play){const P=this.play,f=Math.max(0,(now-P.t0)/1000*FPS),/* rAF-tijd kan vóór t0 liggen: niet negatief */q1=new THREE.Quaternion(),q2=new THREE.Quaternion();let done=true;
+    if(this.play){const P=this.play;if(P.t0==null)P.t0=now;const f=Math.max(0,(now-P.t0)/1000*FPS),/* rAF-tijd kan vóór t0 liggen: niet negatief */q1=new THREE.Quaternion(),q2=new THREE.Quaternion();let done=true;
       P.res.frames.forEach((fr,i)=>{const L=fr.length,j=Math.min(Math.floor(f),L-2),u=cl(f-j,0,1),a=fr[j],b=fr[j+1],d=this.dice[i];if(f<L-1)done=false;
         d.outer.position.set(a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,a[2]+(b[2]-a[2])*u);q1.set(a[3],a[4],a[5],a[6]);q2.set(b[3],b[4],b[5],b[6]);d.outer.quaternion.slerpQuaternions(q1,q2,u);
         const y=d.outer.position.y;d.blob.position.x=d.outer.position.x+.06;d.blob.position.z=d.outer.position.z+.06;d.blob.material.opacity=.5*cl(1-(y-.5)/3,0,1);d.blob.scale.setScalar(1+Math.max(0,y-.5)*.25);});
@@ -122,4 +132,4 @@ export class DiceRoller{
     if(this.dirty){this.dirty=false;this.renderer.render(this.scene,this.cam);}}
   dispose(){cancelAnimationFrame(this.raf);this.ro.disconnect();this.renderer.dispose();this.renderer.domElement.remove();}
 }
-window.DiceRoller=DiceRoller;
+window.DiceRoller=DiceRoller;window.dispatchEvent(new Event('dice-ready'));
