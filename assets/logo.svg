@@ -27,7 +27,7 @@
     <clipPath id="inner">
       <polygon points="612,320 506,136.4 294,136.4 188,320 294,503.6 506,503.6"/>
     </clipPath>
-    <path id="arcGennep" d="M175,552 Q400,600 625,552"/>
+    <path id="arcGennep" d="M176,568 Q400,614 624,568"/>
   </defs>
 
   <!-- Bovenschrift -->
@@ -67,7 +67,7 @@
     <circle cx="400" cy="300" r="52" fill="none" stroke="#fff3c4" stroke-width="4" opacity="0.7"/>
 
     <!-- Verre heuvels met molen en dorp als silhouet -->
-    <path d="M150,330 Q230,288 320,312 T480,300 T650,318 V560 H150 Z" fill="#3d5a4a"/>
+    <path d="M150,330 Q230,288 330,306 Q400,298 470,304 Q560,300 650,318 V560 H150 Z" fill="#3d5a4a"/>
 
     <!-- Molen -->
     <g fill="#1d2a24">
@@ -85,12 +85,12 @@
 
     <!-- Dorp voor de zon: huisjes en kerktoren -->
     <g fill="#1d2a24">
-      <rect x="352" y="292" width="26" height="20"/><polygon points="348,293 365,276 382,293"/>
-      <rect x="380" y="286" width="22" height="26"/><polygon points="377,287 391,272 405,287"/>
-      <rect x="404" y="232" width="16" height="80"/><polygon points="400,234 412,190 424,234"/>
+      <rect x="352" y="292" width="26" height="28"/><polygon points="348,293 365,276 382,293"/>
+      <rect x="380" y="286" width="22" height="34"/><polygon points="377,287 391,272 405,287"/>
+      <rect x="404" y="232" width="16" height="88"/><polygon points="400,234 412,190 424,234"/>
       <rect x="411" y="182" width="2" height="12"/><rect x="407" y="186" width="10" height="2"/>
-      <rect x="422" y="290" width="30" height="22"/><polygon points="418,291 437,272 456,291"/>
-      <rect x="454" y="296" width="20" height="16"/><polygon points="451,297 464,284 477,297"/>
+      <rect x="422" y="290" width="30" height="30"/><polygon points="418,291 437,272 456,291"/>
+      <rect x="454" y="296" width="20" height="24"/><polygon points="451,297 464,284 477,297"/>
     </g>
     <g fill="#ffd166">
       <rect x="360" y="299" width="5" height="6"/><rect x="388" y="295" width="5" height="6"/>
