@@ -360,16 +360,25 @@ function updateDiceView() {
 }
 window.addEventListener("resize", updateDiceView);
 
-function throwDice(player, values, onLanded) {
-  if (!diceRoller && window.DiceRoller) {
-    try {
-      diceRoller = new window.DiceRoller($("dice-layer"));
-      updateDiceView();
-    } catch (err) {
-      console.warn("Dobbelstenen konden niet starten:", err);
-      return false;
-    }
+// De dobbelaar meteen aanmaken en opwarmen zodra de module (three.js via internet) geladen is,
+// in plaats van bij de eerste worp: anders haperen de stenen die eerste keer (shaders, textures, natuurkunde).
+function initDice() {
+  if (diceRoller || !window.DiceRoller) return;
+  try {
+    diceRoller = new window.DiceRoller($("dice-layer"));
+    updateDiceView();
+    setTimeout(() => diceRoller?.warmup?.(), 300);
+  } catch (err) {
+    console.warn("Dobbelstenen konden niet starten:", err);
   }
+}
+window.addEventListener("dice-ready", initDice);
+initDice();
+
+function throwDice(player, values, onLanded) {
+  initDice();
+  diceRoller?.warmup?.(); // voor het geval de worp vóór het opwarmen komt
+  updateDiceView();
   const g = diceGeometry();
   if (!diceRoller || !g) return false;
   clearAfterRoll();
