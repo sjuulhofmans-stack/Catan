@@ -2,22 +2,24 @@
 // Maximaal MAX_BOATS tegelijk. Een boot komt van de zijkant van het scherm, vaart om het eiland
 // heen naar een vrije haven, legt aan naast de steiger, laadt/lost even en vaart achteruit weg.
 // Daarna soms door naar een andere haven, anders terug naar de zijkant.
+// De bootjes zelf (20 typen, tekenfuncties) staan in js/boat-types.js.
 // Alles wordt in bordcoördinaten gerekend (1 = straal van een tegel) en per frame via de
 // schermmatrix van de SVG omgezet, zodat het altijd klopt met het bord (ook na resize/fullscreen).
+//
+// Aanleggen zonder door de steiger te varen:
+//  - De vaarcirkel ligt buiten alle steigerkoppen; rechte stukken die dichterbij komen gaan via die cirkel.
+//  - Binnenkomen gebeurt recht, evenwijdig aan de steiger, aan de kant waar de boot vandaan komt.
+//  - Wegvaren: eerst recht achteruit tot de boeg voorbij de steigerkop is, dan achteruit indraaien
+//    (de boeg blijft buiten de steiger) en pas daarna vooruit weg.
 const Boats = (() => {
   const MAX_BOATS = 5;
-  const COAST_R = 4.95;      // vaarcirkel om het eiland (kust ligt binnen ~4,36)
-  const CLEAR_R = 4.55;      // een rechte lijn die dichter bij het midden komt, gaat via de vaarcirkel
+  const COAST_R = 4.95;      // vaarcirkel om het eiland (kust ≤ 4,33, steigerkop ≤ 4,70)
+  const CLEAR_R = 4.85;      // een recht stuk dat dichter bij het midden komt, gaat via de vaarcirkel
   const ARC_STEP = (15 * Math.PI) / 180;
   const WAKE_LIFE = 4.5;     // seconden dat het kielzog zichtbaar blijft
-  const COLORS = [
-    { hull: "#7a4a2a", deck: "#c89a62", accent: "#b23a2e" },
-    { hull: "#24384f", deck: "#d8cfb8", accent: "#e0a030" },
-    { hull: "#f2efe6", deck: "#b98d5a", accent: "#2f6fa3" },
-    { hull: "#3c5a3a", deck: "#cdb88a", accent: "#e8e2d0" },
-    { hull: "#8a2f2a", deck: "#d9c49a", accent: "#2b2b2b" },
-  ];
-  const CRATE_COLORS = ["#a8743f", "#c9a24a", "#7f8f9a", "#9b5a3c", "#6f8a4a"];
+  const PIER_LEN = 0.36;     // steiger vanaf de kustrand (zie board.js)
+  const PIER_HALF = 0.07;    // halve breedte op de kop (paal)
+  const BACK_SPEED = 0.08;
 
   let canvas, ctx, svg, model;
   let boats = [];
@@ -25,7 +27,6 @@ const Boats = (() => {
   const reserved = new Set(); // havens waar een boot naartoe vaart of ligt
 
   const rand = (a, b) => a + Math.random() * (b - a);
-  const pick = (list) => list[Math.floor(Math.random() * list.length)];
   const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
   function init(el, boardSvg, boardModel) {
@@ -72,7 +73,7 @@ const Boats = (() => {
   // Punt net buiten beeld, in richting `angle` vanaf het midden
   function offscreen(angle) {
     const b = screenBox();
-    const pad = 0.6;
+    const pad = 0.9;
     const x0 = (b ? b.x0 : -9) - pad, x1 = (b ? b.x1 : 9) + pad;
     const y0 = (b ? b.y0 : -5) - pad, y1 = (b ? b.y1 : 5) + pad;
     const c = Math.cos(angle), s = Math.sin(angle);
@@ -90,7 +91,7 @@ const Boats = (() => {
     return Math.hypot(p.x + t * dx, p.y + t * dy);
   }
 
-  // Vaarroute van p naar q zonder over het eiland te gaan: zo nodig via een boog om het eiland
+  // Vaarroute van p naar q zonder over het eiland of langs steigerkoppen: zo nodig via een boog
   function route(p, q, r) {
     if (segDist(p, q) >= CLEAR_R) return [p, q];
     const a0 = Math.atan2(p.y, p.x);
@@ -111,14 +112,14 @@ const Boats = (() => {
     const out = [];
     for (let i = 1; i < P.length - 2; i++) {
       const [p0, p1, p2, p3] = [P[i - 1], P[i], P[i + 1], P[i + 2]];
-      const steps = Math.max(4, Math.ceil(Math.hypot(p2.x - p1.x, p2.y - p1.y) / 0.08));
+      const steps = Math.max(4, Math.ceil(Math.hypot(p2.x - p1.x, p2.y - p1.y) / 0.05));
       for (let j = 0; j < steps; j++) {
         const t = j / steps, t2 = t * t, t3 = t2 * t;
         const f = (a, b, c, d) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
         out.push({ x: f(p0.x, p1.x, p2.x, p3.x), y: f(p0.y, p1.y, p2.y, p3.y) });
       }
     }
-    out.push(points[points.length - 1]);
+    out.push({ ...points[points.length - 1] });
     let len = 0;
     out[0].s = 0;
     for (let i = 1; i < out.length; i++) {
@@ -138,15 +139,28 @@ const Boats = (() => {
   }
 
   // ---------- Havens ----------
-  function dockInfo(h, side) {
-    const tx = -h.ny * side, ty = h.nx * side; // zijwaarts langs de kust, naast de steiger
-    const at = (n, t) => ({ x: h.x + h.nx * n + tx * t, y: h.y + h.ny * n + ty * t });
+  // Coördinaten t.o.v. de steiger: n = afstand vanaf de kustrand de zee in, t = zijwaarts langs de kust.
+  function dockGeo(h, side, boat) {
+    const T = { x: -h.ny, y: h.nx };
+    const at = (n, t) => ({ x: h.x + h.nx * n + T.x * t, y: h.y + h.ny * n + T.y * t });
     return {
-      approach: at(1.0, 0.16),
-      dock: at(0.33, 0.16),
-      backOut: [at(0.55, 0.24), at(0.85, 0.5)],
-      heading: Math.atan2(-h.ny, -h.nx),
+      T, at,
+      ts: side * (PIER_HALF + boat.beam / 2 + 0.012),       // naast de steiger, niet erin
+      dockN: Math.max(0.2, 0.08 + boat.len / 2),            // boeg net van de kant
+      clearN: PIER_LEN + boat.len / 2 + 0.12,               // hier is de boeg vrij van de steigerkop
+      heading: Math.atan2(-h.ny, -h.nx),                    // met de neus naar het land
     };
+  }
+
+  // Route naar de steiger: via de vaarcirkel naar een punt recht voor de ligplaats, dan recht naar binnen
+  function approachPath(boat, startPts, h) {
+    const g = dockGeo(h, boat.side, boat);
+    let nFar = g.clearN + 0.35;
+    while (nFar < 4 && Math.hypot(g.at(nFar, g.ts).x, g.at(nFar, g.ts).y) < boat.lane) nFar += 0.05;
+    const A = g.at(nFar, g.ts);
+    const pts = [...startPts.slice(0, -1), ...route(startPts[startPts.length - 1], A, boat.lane)];
+    pts.push(g.at((nFar + g.clearN) / 2, g.ts), g.at(g.clearN, g.ts), g.at(g.dockN, g.ts));
+    return spline(pts);
   }
 
   // Vrije haven, bij voorkeur aan de kant waar de boot vandaan komt
@@ -161,114 +175,144 @@ const Boats = (() => {
   }
 
   // ---------- Boten ----------
+  function pickType() {
+    const ids = BoatTypes.enabled.length ? BoatTypes.enabled : BoatTypes.list.map((t) => t.id);
+    // niet twee keer hetzelfde type tegelijk als het anders kan
+    const fresh = ids.filter((id) => !boats.some((b) => b.type === id));
+    const pool = fresh.length ? fresh : ids;
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
   function spawn() {
     const sideAngle = (Math.random() < 0.5 ? 0 : Math.PI) + rand(-0.45, 0.45); // vanaf links of rechts
     const start = offscreen(sideAngle);
     const harbor = chooseHarbor(start);
     if (!harbor) return;
-    const kind = pick(["vracht", "vracht", "zeil", "visser"]);
-    const boat = {
-      kind,
-      colors: pick(COLORS),
-      crates: Array.from({ length: 6 }, () => pick(CRATE_COLORS)),
-      cargo: kind === "vracht" ? Math.floor(rand(0, 5)) : 0,
-      len: kind === "zeil" ? 0.36 : kind === "visser" ? 0.38 : 0.46,
-      cruise: rand(0.28, 0.4),
-      lane: COAST_R + rand(0, 0.3), // eigen vaarbaan, zodat boten niet over elkaar varen
+    const type = BoatTypes.byId[pickType()];
+    const boat = Object.assign(BoatTypes.make(type.id), {
+      len: type.len,
+      beam: type.beam,
+      cruise: type.speed * rand(0.9, 1.1),
+      lane: COAST_R + type.beam / 2 + rand(0, 0.3), // eigen vaarbaan, zodat boten niet over elkaar varen
       x: start.x, y: start.y, heading: sideAngle + Math.PI,
-      visits: 0,
+      visits: 0, speedNow: 0,
       wake: [], wakeTimer: 0,
       bob: rand(0, 10),
       legs: [],
-    };
-    sailToHarbor(boat, start, harbor, false);
+    });
+    sailToHarbor(boat, [start], harbor, false);
     boats.push(boat);
   }
 
-  function sailToHarbor(boat, from, harbor, fromStop) {
+  function sailToHarbor(boat, startPts, harbor, fromStop) {
     reserved.add(harbor.id);
     boat.harbor = harbor;
-    boat.side = Math.random() < 0.5 ? 1 : -1;
-    const d = dockInfo(harbor, boat.side);
-    const pts = route(from, d.approach, boat.lane);
-    boat.legs.push({ path: spline([...pts, d.dock]), easeIn: fromStop, easeOut: true, speed: boat.cruise });
-    boat.legs.push({ wait: rand(5, 10), heading: d.heading });
-    boat.legs.push({ path: spline([d.dock, ...d.backOut]), reverse: true, easeIn: true, easeOut: true, speed: 0.09 });
+    const from = startPts[startPts.length - 1];
+    // Aanleggen aan de kant waar de boot vandaan komt, dan hoeft hij niet voor de steiger langs te kruisen
+    boat.side = Math.sign((from.x - harbor.x) * -harbor.ny + (from.y - harbor.y) * harbor.nx) || 1;
+    boat.legs.push({ path: approachPath(boat, startPts, harbor), easeIn: fromStop, easeOut: true, speed: boat.cruise, arrive: true });
+    boat.legs.push({ wait: rand(5, 10), heading: dockGeo(harbor, boat.side, boat).heading });
     boat.legs.push({ then: "depart" });
   }
 
-  // Na het wegvaren: naar een andere haven of terug naar de zijkant
+  // Na het laden/lossen: achteruit vrij van de steiger, indraaien, dan naar een andere haven of de zijkant
   function depart(boat) {
-    const h = boat.harbor;
-    const from = dockInfo(h, boat.side).backOut[1];
-    reserved.delete(h.id);
+    const h = boat.harbor, g = dockGeo(h, boat.side, boat);
     boat.visits++;
-    const next = boat.visits < 3 && Math.random() < 0.45 ? chooseHarbor(from, h.id) : null;
+    const next = boat.visits < 3 && Math.random() < 0.45 ? chooseHarbor(h, h.id) : null;
+    if (next) reserved.add(next.id);
+    const target = next ? { x: next.x + next.nx * 1.5, y: next.y + next.ny * 1.5 }
+      : offscreen((h.x >= 0 ? 0 : Math.PI) + rand(-0.4, 0.4));
+
+    // Indraaien naar de kant van het doel: e = +1 / -1 langs de kust
+    const R = 0.25 + boat.len * 0.5;
+    const probe = g.at(g.clearN + R, g.ts);
+    const pr = route(probe, target, boat.lane);
+    const e = Math.sign((pr[1].x - probe.x) * g.T.x + (pr[1].y - probe.y) * g.T.y) || boat.side;
+
+    // Achteruit: recht tot clearN, dan een kwartcirkel; de achtersteven zwaait naar -e, de boeg wijst daarna naar +e
+    const back = [g.at(g.dockN, g.ts), g.at((g.dockN + g.clearN) / 2, g.ts), g.at(g.clearN, g.ts)];
+    for (let i = 1; i <= 5; i++) {
+      const th = (i / 5) * (Math.PI / 2);
+      back.push(g.at(g.clearN + R * Math.sin(th), g.ts - e * R * (1 - Math.cos(th))));
+    }
+    boat.legs.push({ path: spline(back), reverse: true, easeIn: true, easeOut: true, speed: BACK_SPEED });
+    boat.legs.push({ then: "release", id: h.id });
+
+    const E = back[back.length - 1];
+    const E2 = g.at(g.clearN + R, g.ts - e * R + e * 0.4);
     if (next) {
-      sailToHarbor(boat, from, next, true);
+      sailToHarbor(boat, [E, E2], next, true);
       return;
     }
     boat.harbor = null;
-    const exitAngle = (h.x >= 0 ? 0 : Math.PI) + rand(-0.4, 0.4);
-    const end = offscreen(exitAngle);
-    boat.legs.push({ path: spline(route(from, end, boat.lane)), easeIn: true, speed: boat.cruise });
+    boat.legs.push({ path: spline([E, ...route(E2, target, boat.lane)]), easeIn: true, speed: boat.cruise });
     boat.legs.push({ then: "gone" });
   }
 
   function update(boat, dt) {
-    const leg = boat.legs[0];
-    if (!leg) return false;
-    let moving = 0;
-
-    if (leg.then) {
+    let leg = boat.legs[0];
+    while (leg && leg.then) {
       boat.legs.shift();
       if (leg.then === "gone") return false;
-      depart(boat);
-      return true;
+      if (leg.then === "release") reserved.delete(leg.id);
+      if (leg.then === "depart") depart(boat);
+      leg = boat.legs[0];
     }
+    if (!leg) return false;
 
+    let v = 0, furl = 0;
     if (leg.wait !== undefined) {
-      // Aangemeerd: laden of lossen
+      // Aangemeerd: eerst lossen, dan laden
       leg.t = (leg.t || 0) + dt;
-      if (boat.kind === "vracht") {
+      const slots = BoatTypes.byId[boat.type].cargo;
+      if (slots) {
         const half = leg.wait / 2;
-        if (leg.t < half) boat.cargo = Math.max(0, Math.min(boat.cargo, Math.ceil((1 - leg.t / half) * 6) - 1));
+        leg.start ??= boat.cargo;
+        if (leg.t < half) boat.cargo = Math.min(leg.start, Math.floor((1 - leg.t / half) * (leg.start + 1)));
         else {
-          leg.load ??= Math.floor(rand(2, 7));
+          leg.load ??= Math.floor(rand(Math.ceil(slots / 2), slots + 1));
           boat.cargo = Math.min(leg.load, Math.floor(((leg.t - half) / half) * (leg.load + 1)));
         }
       }
       boat.heading += wrap(leg.heading - boat.heading) * Math.min(1, dt * 2);
+      furl = 1;
       if (leg.t >= leg.wait) boat.legs.shift();
     } else {
       const { path } = leg;
       leg.s = leg.s || 0;
-      let v = leg.speed;
-      if (leg.easeOut) v *= Math.max(0.1, Math.min(1, Math.sqrt((path.len - leg.s) / 0.9)));
-      if (leg.easeIn) v *= Math.max(0.15, Math.min(1, Math.sqrt((leg.s + 0.02) / 0.5)));
+      v = leg.speed;
+      if (leg.easeOut) v *= Math.max(0.1, Math.min(1, Math.sqrt((path.len - leg.s) / (leg.reverse ? 0.3 : 1.1))));
+      if (leg.easeIn) v *= Math.max(0.15, Math.min(1, Math.sqrt((leg.s + 0.02) / (leg.reverse ? 0.15 : 0.6))));
       leg.s = Math.min(path.len, leg.s + v * dt);
       const p = sample(path, leg.s);
       boat.x = p.x;
       boat.y = p.y;
       const target = leg.reverse ? p.dir + Math.PI : p.dir;
       const turn = wrap(target - boat.heading);
-      const maxTurn = 1.4 * dt;
-      boat.heading += Math.max(-maxTurn, Math.min(maxTurn, turn * Math.min(1, dt * 4)));
-      moving = leg.reverse ? 0 : v;
+      const maxTurn = 1.6 * dt;
+      boat.heading += Math.max(-maxTurn, Math.min(maxTurn, turn * Math.min(1, dt * 6)));
+      // Zeil strijken op het laatste stuk naar de steiger en tijdens het achteruitvaren
+      furl = leg.reverse || (leg.arrive && path.len - leg.s < 1.0) ? 1 : 0;
+      if (leg.reverse) v = -v;
       if (leg.s >= path.len) boat.legs.shift();
     }
+    boat.speedNow = v;
+    boat.furl += (furl - boat.furl) * Math.min(1, dt * 1.2);
+    boat.oarRest += ((leg.wait !== undefined ? 1 : 0) - boat.oarRest) * Math.min(1, dt * 2);
+    boat.row += dt * Math.min(4, Math.abs(v) * 12 + (Math.abs(v) > 0.01 ? 1.5 : 0));
 
     // Kielzog: punten achter de boot die uitwaaieren en vervagen
     boat.wake.forEach((w) => (w.age += dt));
     while (boat.wake.length && boat.wake[0].age > WAKE_LIFE) boat.wake.shift();
     boat.wakeTimer -= dt;
-    if (moving > 0.03 && boat.wakeTimer <= 0) {
+    if (v > 0.03 && boat.wakeTimer <= 0) {
       boat.wakeTimer = 0.12;
       const back = boat.len * 0.48;
       boat.wake.push({
         x: boat.x - Math.cos(boat.heading) * back,
         y: boat.y - Math.sin(boat.heading) * back,
-        h: boat.heading, age: 0, strength: Math.min(1, moving / 0.3),
+        h: boat.heading, age: 0, strength: Math.min(1, v / 0.3), w: boat.beam,
       });
     }
     return true;
@@ -282,7 +326,7 @@ const Boats = (() => {
     for (const side of [-1, 1]) {
       for (let i = 1; i < pts.length; i++) {
         const a = pts[i - 1], b = pts[i];
-        const spread = (w) => 0.05 + w.age * 0.07;
+        const spread = (w) => w.w * 0.35 + w.age * 0.07;
         const pa = { x: a.x - Math.sin(a.h) * spread(a) * side, y: a.y + Math.cos(a.h) * spread(a) * side };
         const pb = { x: b.x - Math.sin(b.h) * spread(b) * side, y: b.y + Math.cos(b.h) * spread(b) * side };
         const alpha = (1 - b.age / WAKE_LIFE) * 0.42 * b.strength;
@@ -300,7 +344,7 @@ const Boats = (() => {
       const alpha = Math.max(0, 1 - b.age / (WAKE_LIFE * 0.45)) * 0.35 * b.strength;
       if (alpha <= 0) continue;
       ctx.strokeStyle = `rgba(220,240,250,${alpha.toFixed(3)})`;
-      ctx.lineWidth = 0.06 + b.age * 0.025;
+      ctx.lineWidth = b.w * 0.5 + b.age * 0.025;
       ctx.beginPath();
       ctx.moveTo(a.x, a.y);
       ctx.lineTo(b.x, b.y);
@@ -308,88 +352,13 @@ const Boats = (() => {
     }
   }
 
-  // Romp met puntige boeg (lokaal: x vooruit, y opzij, in bordeenheden)
-  function hullPath(L, W) {
-    ctx.beginPath();
-    ctx.moveTo(L / 2, 0);
-    ctx.bezierCurveTo(L * 0.3, -W * 0.55, -L * 0.1, -W / 2, -L / 2, -W * 0.42);
-    ctx.lineTo(-L / 2, W * 0.42);
-    ctx.bezierCurveTo(-L * 0.1, W / 2, L * 0.3, W * 0.55, L / 2, 0);
-    ctx.closePath();
-  }
-
   function drawBoat(boat) {
-    const L = boat.len, W = L * (boat.kind === "zeil" ? 0.36 : 0.34);
-    const c = boat.colors;
-    const sway = Math.sin(clock * 1.3 + boat.bob) * 0.025;
-
+    boat.sway = Math.sin(clock * 1.3 + boat.bob) * Math.min(0.05, 0.008 / boat.len);
+    boat.t = clock;
     ctx.save();
     ctx.translate(boat.x, boat.y);
-    ctx.rotate(boat.heading + sway);
-
-    // Schaduw op het water
-    ctx.save();
-    ctx.translate(0.02, 0.03);
-    hullPath(L * 1.02, W * 1.05);
-    ctx.fillStyle = "rgba(0,20,40,0.28)";
-    ctx.fill();
-    ctx.restore();
-
-    hullPath(L, W);
-    ctx.fillStyle = c.hull;
-    ctx.fill();
-    ctx.lineWidth = 0.008;
-    ctx.strokeStyle = "rgba(0,0,0,0.35)";
-    ctx.stroke();
-    hullPath(L * 0.84, W * 0.72);
-    ctx.fillStyle = c.deck;
-    ctx.fill();
-
-    if (boat.kind === "vracht") {
-      // Stuurhut achterop, kisten op het dek
-      ctx.fillStyle = c.accent;
-      ctx.fillRect(-L * 0.42, -W * 0.26, L * 0.16, W * 0.52);
-      ctx.fillStyle = "rgba(255,255,255,0.7)";
-      ctx.fillRect(-L * 0.30, -W * 0.18, L * 0.03, W * 0.36);
-      const s = W * 0.26;
-      for (let i = 0; i < boat.cargo; i++) {
-        const col = i % 3, row = Math.floor(i / 3);
-        ctx.fillStyle = boat.crates[i];
-        ctx.fillRect(-L * 0.2 + col * s * 1.12, (row ? 0.02 : -s - 0.002), s, s);
-        ctx.strokeStyle = "rgba(0,0,0,0.3)";
-        ctx.lineWidth = 0.005;
-        ctx.strokeRect(-L * 0.2 + col * s * 1.12, (row ? 0.02 : -s - 0.002), s, s);
-      }
-    } else if (boat.kind === "visser") {
-      ctx.fillStyle = "#e9e4d6";
-      ctx.fillRect(-L * 0.1, -W * 0.22, L * 0.22, W * 0.44);
-      ctx.fillStyle = c.accent;
-      ctx.fillRect(-L * 0.1, -W * 0.22, L * 0.22, W * 0.1);
-      ctx.strokeStyle = "#5a4630";
-      ctx.lineWidth = 0.008;
-      ctx.beginPath();
-      ctx.moveTo(-L * 0.15, 0);
-      ctx.lineTo(-L * 0.45, -W * 0.55); // giek met net
-      ctx.stroke();
-    } else {
-      // Zeilboot: bol zeil dat met de wind mee staat
-      ctx.save();
-      ctx.rotate(-0.35);
-      ctx.beginPath();
-      ctx.moveTo(L * 0.12, 0);
-      ctx.quadraticCurveTo(-L * 0.08, W * 0.75, -L * 0.36, 0.004);
-      ctx.lineTo(L * 0.12, 0);
-      ctx.fillStyle = "#f7f4ec";
-      ctx.fill();
-      ctx.strokeStyle = "rgba(0,0,0,0.25)";
-      ctx.lineWidth = 0.005;
-      ctx.stroke();
-      ctx.restore();
-      ctx.fillStyle = "#4a3a2a";
-      ctx.beginPath();
-      ctx.arc(L * 0.12, 0, 0.016, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    ctx.rotate(boat.heading + boat.sway);
+    BoatTypes.draw(ctx, boat);
     ctx.restore();
   }
 
