@@ -18,18 +18,17 @@ const Editor = (() => {
   // Buurrichtingen (flat-top), index i = stand i+1: 1 boven, 2 rechtsboven, … 6 linksboven
   const DIRS = Board.DIRS;
 
-  // Tegelcatalogus
+  // Tegelcatalogus (land en zee samen in het blok "Tegels")
   //   land:   6 varianten (willekeurig, scroll wisselt)
-  //   coast:  12 standen: 1-6 = één kustzijde (kust1), 7-12 = twee kustzijden (kust2)
-  //   sea:    open zee, doorzichtig (de bewegende zee eronder blijft zichtbaar)
+  //   sea:    zee, doorzichtig (de bewegende zee eronder blijft zichtbaar)
   //   harbor: geen tegel maar een steiger op de rand van een landtegel
+  // Kusttegels bestaan niet meer in de editor: oude kaarten krijgen daar zee voor in de plaats (zie load).
   const TILES = [
     ...[
       ["hout", "Hout"], ["wol", "Wol"], ["graan", "Graan"], ["steen", "Steen"], ["erts", "Erts"],
       ["goud", "Goud"], ["woestijn", "Woestijn"], ["meer", "Meer"], ["vulkaan", "Vulkaan"],
     ].map(([id, name]) => ({ id, name, kind: "land", count: 6, group: "land" })),
-    { id: "zee",  name: "Zee",  kind: "sea",   count: 1,  group: "zee" },
-    { id: "kust", name: "Kust", kind: "coast", count: 12, group: "zee" },
+    { id: "zee",  name: "Zee",  kind: "sea",   count: 1,  group: "land" },
     ...[
       ["algemeen", "3:1"], ["hout", "Hout"], ["wol", "Wol"], ["graan", "Graan"], ["steen", "Steen"], ["erts", "Erts"],
     ].map(([type, name]) => ({ id: `haven_${type}`, type, name, kind: "harbor", group: "haven" })),
@@ -163,6 +162,8 @@ const Editor = (() => {
         placed.set(keyOf(t.q, t.r), { terrain: "zee", variant: 1, auto: true });
         continue;
       }
+      // Kusttegels zijn vervallen: wordt zee
+      if (t.terrain === "kust") { placed.set(keyOf(t.q, t.r), { terrain: "zee", variant: 1, auto: true }); continue; }
       const def = TILE[t.terrain];
       if (!def || def.kind === "harbor") continue;
       const variant = Math.min(def.count, Math.max(1, t.variant | 0 || 1));
@@ -580,8 +581,9 @@ const Editor = (() => {
   }
 
   // ---------- Paneel ----------
-  // Sneltoetsen: 1-9 voor land
+  // Sneltoetsen: 1-9 voor land, 0 voor zee
   const HOTKEYS = TILES.filter((t) => t.group === "land").map((t) => t.id);
+  const hotLabel = (id) => { const i = HOTKEYS.indexOf(id); return i < 0 ? "" : String((i + 1) % 10); };
 
   function harborPreview(type) {
     const s = el("svg", { viewBox: "-0.62 -0.5 1.24 1", class: "ed-harbor-preview" });
@@ -594,11 +596,11 @@ const Editor = (() => {
   }
 
   function renderPalette() {
-    for (const group of ["land", "zee", "haven"]) {
+    for (const group of ["land", "haven"]) {
       const wrap = $(`ed-palette-${group}`);
       wrap.replaceChildren();
       for (const t of TILES.filter((x) => x.group === group)) {
-        const hot = HOTKEYS.indexOf(t.id) + 1;
+        const hot = hotLabel(t.id);
         const b = document.createElement("button");
         b.type = "button";
         b.className = "ed-swatch";
@@ -1138,8 +1140,7 @@ const Editor = (() => {
       }
       if (modalMode || e.target.closest?.("input, textarea")) return;
       const n = parseInt(e.key, 10);
-      if (n >= 1 && n <= HOTKEYS.length) select(HOTKEYS[n - 1]);
-      else if (e.key === "0") select(null);
+      if (n >= 0 && n <= 9 && HOTKEYS[(n + 9) % 10]) select(HOTKEYS[(n + 9) % 10]); // 1-9 land, 0 zee
       else if (e.key === "f" || e.key === "F") toggleFullscreen();
     });
   }
