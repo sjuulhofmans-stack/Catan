@@ -426,14 +426,30 @@ const Editor = (() => {
   }
 
   // ---------- Tegels leggen / weghalen ----------
+  // Leggen, of een andere tegel direct vervangen (dezelfde soort: niets doen)
   function place(key) {
-    if (!selected || isHarborSel() || placed.has(key)) return;
-    if (TILE[selected].kind === "land" && landCount() >= MAX_LAND) { toast(`Maximaal ${MAX_LAND} landtegels`); return; }
+    if (!selected || isHarborSel()) return;
+    const old = placed.get(key);
+    if (old?.terrain === selected) return;
+    const wasLand = TILE[old?.terrain]?.kind === "land";
+    if (TILE[selected].kind === "land" && !wasLand && landCount() >= MAX_LAND) { toast(`Maximaal ${MAX_LAND} landtegels`); return; }
+    if (old) {
+      // Oude tegel zakt weg terwijl de nieuwe erop valt
+      placed.delete(key);
+      const node = cells.get(key).tile;
+      cells.get(key).tile = null;
+      if (node) {
+        node.classList.remove("drop", "swap");
+        node.classList.add("lift");
+        node.addEventListener("animationend", () => node.remove(), { once: true });
+        setTimeout(() => node.remove(), 600);
+      }
+    }
     const t = newTile(key, selected);
     placed.set(key, t);
     drawTile(key, t);
     ripple(cells.get(key).center, "place");
-    if (TILE[t.terrain].kind === "land") reorientAround(key);
+    if (TILE[t.terrain].kind === "land" || wasLand) reorientAround(key);
     changed();
   }
 
@@ -686,12 +702,14 @@ const Editor = (() => {
     }
 
     if (!cell) { hoverRing.style.display = "none"; return; }
-    const filled = placed.has(hoverKey);
+    // Weghalen alleen bij dezelfde soort (of niets gekozen); een andere soort vervangt
+    const here = placed.get(hoverKey);
+    const willErase = Boolean(here) && (!selected || here.terrain === selected);
     hoverRing.setAttribute("points", pointsOf(Hex.corners(cell.center, SIZE * 0.96)));
-    hoverRing.classList.toggle("erase", filled);
-    hoverRing.classList.toggle("place", !filled && Boolean(selected));
+    hoverRing.classList.toggle("erase", willErase);
+    hoverRing.classList.toggle("place", !willErase && Boolean(selected));
     hoverRing.style.display = "";
-    if (!selected || filled) return;
+    if (!selected || willErase) return;
 
     const preview = newTile(hoverKey, selected);
     const src = tileSrc(selected, TILE[selected].kind === "land" ? 1 : preview.variant);
@@ -746,7 +764,9 @@ const Editor = (() => {
       const key = keyFromEvent(e);
       if (!key) return;
       e.preventDefault();
-      if (placed.has(key)) drag = "erase";
+      // Andere tegel gekozen: vervangen (en slepen schildert eroverheen); dezelfde of geen: weghalen
+      const here = placed.get(key);
+      if (here && (!selected || here.terrain === selected)) drag = "erase";
       else if (selected) drag = "place";
       else { nudgePalette(); return; }
       applyDrag(key);

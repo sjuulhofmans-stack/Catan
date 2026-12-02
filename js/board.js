@@ -138,8 +138,8 @@ const Board = (() => {
   }
 
   // Twee steigers: vanaf beide hoekpunten van de rand (waar dorpen staan) recht de zee in.
-  // PIER_T = afstand van het randmidden tot de hartlijn van een steiger (hoekpunt ligt op 0,5).
-  const PIER_T = 0.46;
+  // PIER_T = afstand van het randmidden tot de hartlijn van een steiger (hoekpunt ligt op 0,5; 0,34 houdt de steiger op het rechte stuk van de rand, anders snijdt de schuine tegelrand hem scheef af).
+  const PIER_T = 0.34;
 
   function drawHarbor({ x, y, nx, ny, type }, { size = 1, cls = "harbor" } = {}) {
     const s = size;

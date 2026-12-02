@@ -21,7 +21,7 @@ const Boats = (() => {
   const WAKE_LIFE = 4.5;     // seconden dat het kielzog zichtbaar blijft
   const PIER_LEN = 0.36;     // steiger vanaf de kustrand (zie board.js)
   const PIER_HALF = 0.07;    // halve breedte op de kop (paal)
-  const PIER_T = 0.46;       // twee steigers per haven, op ±PIER_T van het randmidden (zie board.js)
+  const PIER_T = 0.34;       // twee steigers per haven, op ±PIER_T van het randmidden (zie board.js)
   const BACK_SPEED = 0.08;
 
   let canvas, ctx, svg, model;
