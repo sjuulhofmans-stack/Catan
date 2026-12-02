@@ -1,13 +1,26 @@
-// Telefoonkant: één grote knop. Het bord bepaalt de fase en stuurt "state"-berichten:
+// Telefoonkant. Er liggen twee telefoons naast het bord: "links" (spelers tl + bl) en "rechts" (tr + br).
+// Beide liggen in de lengte met de onderkant naar de onderste spelers.
+// Het bord bepaalt de fase en stuurt "state"-berichten:
 //   phase "roll"   -> knop "Dobbelen"
 //   phase "rolled" -> knop "Beurt eindigen", pas actief na lockMs (5 s)
+// Is een speler aan jouw kant aan de beurt, dan toont deze telefoon het wapenschild + knop,
+// gedraaid naar die speler (bovenste spelers: ondersteboven). Anders: "Nog niet aan de beurt",
+// tweemaal, zodat beide spelers aan deze kant het kunnen lezen. Wisselen = in elkaar overvloeien.
 const PREFIX = "hexbord-";
+const SIDE_OF_SEAT = { tl: "links", bl: "links", tr: "rechts", br: "rechts" };
 const $ = (id) => document.getElementById(id);
 
 let peer = null;
 let conn = null;
+let mySide = null;
 let ui = { phase: "waiting", player: null, unlockAt: 0 };
 let countdownTimer = null;
+
+// Weergavestatus van het beurtscherm
+let showingTurn = false;
+let shownSeat = null;
+let rot = 0;    // draaiing van het beurtscherm (veelvoud van 180)
+let spins = 0;  // de zeshoek tolt bij elke nieuwe speler een stukje door
 
 function setStatus(text) { $("status").textContent = text; }
 
@@ -22,7 +35,7 @@ function join() {
   if (code.length !== 4) { setStatus("Vul een code van 4 letters in."); return; }
   if (typeof Peer === "undefined") { setStatus("PeerJS kon niet laden. Is er internet?"); return; }
 
-  setStatus("Verbinden…");
+  setStatus("Verbindenâ€¦");
   $("btn-join").disabled = true;
   peer?.destroy();
   peer = new Peer();
@@ -45,10 +58,11 @@ function join() {
 function onMessage(msg) {
   switch (msg.type) {
     case "welcome":
-      $("side").textContent = msg.side;
+      mySide = msg.side;
       $("step-join").hidden = true;
       $("step-joined").hidden = false;
       setStatus("");
+      render();
       break;
     case "full":
       setStatus("Deze room is al vol.");
@@ -56,7 +70,7 @@ function onMessage(msg) {
       break;
     case "state":
       ui = { phase: msg.phase, player: msg.player, unlockAt: Date.now() + (msg.lockMs || 0) };
-      renderAction();
+      render();
       break;
   }
 }
@@ -68,51 +82,110 @@ function textOn(hex) {
   return lum > 0.6 ? "#1a1a1a" : "#ffffff";
 }
 
-function renderAction() {
+function isTopSeat(seat) { return seat === "tl" || seat === "tr"; }
+
+function render() {
+  const p = ui.player;
+  // Zonder stoel (oud bord) mag elke telefoon bedienen
+  const mine = Boolean(p) && (!p.seat || SIDE_OF_SEAT[p.seat] === mySide);
+
+  if (mine) renderTurn(p);
+  else renderWait(p);
+
+  $("screen-turn").classList.toggle("show", mine);
+  $("screen-wait").classList.toggle("show", !mine);
+  showingTurn = mine;
+}
+
+function renderTurn(p) {
+  const inner = $("turn-inner");
+  const hex = $("turn-hex");
+  const target = isTopSeat(p.seat) ? 180 : 0;
+
+  if (!showingTurn) {
+    // Scherm komt net tevoorschijn: meteen goed draaien, zonder animatie
+    rot = target;
+    inner.style.transition = "none";
+    hex.style.transition = "none";
+    inner.style.transform = `rotate(${rot}deg)`;
+    hex.style.transform = `rotate(${spins * 120}deg)`;
+    void inner.offsetWidth;
+    inner.style.transition = "";
+    hex.style.transition = "";
+  } else if (p.seat !== shownSeat) {
+    // Volgende speler aan dezelfde kant: zeshoek tolt, scherm draait mee als die aan de overkant zit
+    if (((rot % 360) + 360) % 360 !== target) rot += 180;
+    spins += 1;
+    inner.style.transform = `rotate(${rot}deg)`;
+    hex.style.transform = `rotate(${spins * 120}deg)`;
+  }
+  shownSeat = p.seat;
+
+  hex.querySelector(".hex-fill").setAttribute("fill", p.color);
+  fitText($("turn-name"), p.name);
+  renderButton();
+}
+
+function renderWait(p) {
+  clearTimeout(countdownTimer);
+  const titles = document.querySelectorAll("#screen-wait .wait-title");
+  const whos = document.querySelectorAll("#screen-wait .wait-who");
+  titles.forEach((t) => { t.innerHTML = p ? "Nog niet<br>aan de beurt" : "Het spel<br>begint zo"; });
+  whos.forEach((w) => {
+    const chip = w.querySelector(".chip");
+    chip.style.background = p ? p.color : "transparent";
+    chip.hidden = !p;
+    w.querySelector(".who-text").textContent = p ? `${p.name} is aan zet` : (mySide ? `Telefoon ${mySide}` : "");
+  });
+  document.querySelector("#screen-wait .seal .hex-fill").setAttribute("fill", p ? p.color : "#2b302e");
+  shownSeat = null;
+}
+
+function renderButton() {
   clearTimeout(countdownTimer);
   const btn = $("btn-action");
-  const p = ui.player;
-
-  $("turn-label").textContent = p ? `${p.name} is aan de beurt` : "Wachten tot het spel start…";
-  btn.style.background = p ? p.color : "";
-  btn.style.color = p ? textOn(p.color) : "";
-
   if (ui.phase === "roll") {
-    setButtonText(btn, "Dobbelen", "");
+    setButtonText(btn, "Dobbelen", "tik om te gooien");
     btn.disabled = false;
   } else if (ui.phase === "rolled") {
     const left = Math.ceil((ui.unlockAt - Date.now()) / 1000);
     if (left > 0) {
       setButtonText(btn, "Beurt eindigen", `nog ${left} s`);
       btn.disabled = true;
-      countdownTimer = setTimeout(renderAction, 200);
+      countdownTimer = setTimeout(renderButton, 200);
     } else {
-      setButtonText(btn, "Beurt eindigen", "");
+      setButtonText(btn, "Beurt eindigen", "klaar? geef de beurt door");
       btn.disabled = false;
     }
   } else {
-    setButtonText(btn, "Wachten…", "");
+    setButtonText(btn, "Wachtenâ€¦", "");
     btn.disabled = true;
   }
 }
 
-// Knop met vaste maat: hoofdtekst + kleine regel eronder. Past de tekst niet, dan krimpt de letter, niet de knop.
-function setButtonText(btn, label, sub) {
-  const labelEl = btn.querySelector(".btn-label");
-  btn.querySelector(".btn-sub").textContent = sub;
-  if (labelEl.textContent === label) return;
-  labelEl.textContent = label;
-  labelEl.style.fontSize = "";
-  let size = parseFloat(getComputedStyle(labelEl).fontSize);
-  while (labelEl.scrollWidth > labelEl.clientWidth && size > 12) {
+// Tekst op Ã©Ã©n regel; past hij niet, dan krimpt de letter (niet het vak)
+function fitText(el, text) {
+  if (el.textContent === text && el.dataset.fitW === String(el.clientWidth)) return;
+  el.textContent = text;
+  el.style.fontSize = "";
+  let size = parseFloat(getComputedStyle(el).fontSize);
+  while (el.scrollWidth > el.clientWidth && size > 12) {
     size -= 1;
-    labelEl.style.fontSize = `${size}px`;
+    el.style.fontSize = `${size}px`;
   }
+  el.dataset.fitW = String(el.clientWidth);
+}
+
+function setButtonText(btn, label, sub) {
+  btn.querySelector(".btn-sub").textContent = sub;
+  fitText(btn.querySelector(".btn-label"), label);
 }
 
 window.addEventListener("resize", () => {
-  $("btn-action").querySelector(".btn-label").textContent = "";
-  renderAction();
+  if (showingTurn && ui.player) {
+    fitText($("turn-name"), ui.player.name);
+    renderButton();
+  }
 });
 
 $("btn-action").addEventListener("click", () => {

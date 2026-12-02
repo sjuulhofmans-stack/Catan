@@ -57,6 +57,7 @@ const Editor = (() => {
   let harbors = new Map(); // "q,r,dir" -> { q, r, dir, type, nodes }
   let mapName = "";        // naam van het geladen/opgeslagen scenario
   let dirty = false;       // aangepast sinds laden/opslaan
+  let previewing = null;   // scenario bekijken: { backup, dirty, name, map } (werkkaart blijft bewaard)
   let selected = null;     // tegel-id of null
   let drag = null;         // null | "place" | "erase"
   let hoverKey = null;
@@ -109,6 +110,7 @@ const Editor = (() => {
   }
 
   function save() {
+    if (previewing) return; // een scenario bekijken mag de werkkaart niet overschrijven
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...serialize(), dirty })); } catch { /* privémodus e.d. */ }
   }
 
@@ -866,11 +868,8 @@ const Editor = (() => {
     main.querySelector(".ed-card-name").textContent = name;
     main.querySelector(".ed-card-meta").textContent =
       `${meta ? `${meta} · ` : ""}${land} land · ${(map.harbors ?? []).length} havens · ${gridW(g)} × ${gridH(g)}`;
-    main.addEventListener("click", () => {
-      openMap(map, name);
-      showScenarios(false);
-      toast(`Scenario geladen: ${name}`);
-    });
+    main.addEventListener("click", () => previewScenario(card, name, map));
+    if (previewing?.name === name && previewing?.map === map) card.classList.add("selected");
     card.append(main);
 
     if (onDelete) {
@@ -922,10 +921,72 @@ const Editor = (() => {
     })));
   }
 
-  function showScenarios(open) {
+  // keep = de bekeken kaart blijft staan (na "Bewerken"); anders komt de werkkaart terug
+  function showScenarios(open, { keep = false } = {}) {
     if (open) renderScenarios();
+    else if (previewing && !keep) restoreWorkMap();
+    if (!open) previewing = null;
     $("ed-panel").classList.toggle("show-scenarios", open);
     $("ed-panel").scrollTop = 0;
+    document.body.classList.toggle("ed-previewing", Boolean(open && previewing));
+    $("ed-preview").hidden = !(open && previewing);
+  }
+
+  // ---------- Scenario bekijken: eerst op het bord, dan spelen / bewerken / testbord ----------
+  function rebuild() {
+    document.body.classList.remove("ed-ready");
+    buildBoard();
+    requestAnimationFrame(() => document.body.classList.add("ed-ready"));
+  }
+
+  function previewScenario(card, name, map) {
+    if (!previewing) previewing = { backup: serialize(), dirty };
+    previewing.name = name;
+    previewing.map = map;
+    load(map);
+    mapName = name;
+    select(null);
+    rebuild();
+    document.querySelectorAll(".ed-card.selected").forEach((c) => c.classList.remove("selected"));
+    card.classList.add("selected");
+    document.body.classList.add("ed-previewing");
+    $("ed-preview-name").textContent = name;
+    const box = $("ed-preview");
+    box.hidden = false;
+    box.classList.remove("pop");
+    void box.offsetWidth;
+    box.classList.add("pop");
+  }
+
+  function restoreWorkMap() {
+    const p = previewing;
+    previewing = null;
+    load(p.backup);
+    dirty = p.dirty;
+    rebuild();
+    renderMapName();
+  }
+
+  // Bewerken: de bekeken kaart wordt de werkkaart
+  function editPreview() {
+    if (!previewing) return;
+    const { name } = previewing;
+    previewing = null;
+    mapName = name;
+    dirty = false;
+    save();
+    renderMapName();
+    showScenarios(false, { keep: true });
+    toast(`Scenario geladen: ${name}`);
+  }
+
+  // Spelen (instellingen + lobby) of als testbord (tijdelijk: meteen starten, zonder telefoons).
+  // De werkkaart in de editor blijft zoals hij was.
+  function playPreview(asTestBoard) {
+    if (!previewing) return;
+    const map = { ...previewing.map, name: previewing.name };
+    try { localStorage.setItem(PLAY_MAP_KEY, JSON.stringify(map)); } catch { toast("Kon de kaart niet doorgeven"); return; }
+    location.href = asTestBoard ? "index.html#testbord" : "index.html#spelen";
   }
 
   // ---------- Venster: naam geven (opslaan / opslaan en spelen) ----------
@@ -1029,6 +1090,9 @@ const Editor = (() => {
 
     $("ed-open-scenarios").addEventListener("click", () => showScenarios(true));
     $("ed-close-scenarios").addEventListener("click", () => showScenarios(false));
+    $("ed-preview-play").addEventListener("click", () => playPreview(false));
+    $("ed-preview-edit").addEventListener("click", editPreview);
+    $("ed-preview-test").addEventListener("click", () => playPreview(true));
 
     $("ed-export").addEventListener("click", () => {
       const blob = new Blob([JSON.stringify(serialize(), null, 2)], { type: "application/json" });
