@@ -534,7 +534,8 @@ body.game-started .token {
   mix-blend-mode: screen; /* licht telt op bij de tegels */
 }
 
-/* ---------- Weer (js/weather.js) ---------- */
+/* ---------- Weer (js/weather.js) en leven op de tegels (js/tile-life.js) ---------- */
+#life,
 #weather {
   position: absolute;
   inset: 0;

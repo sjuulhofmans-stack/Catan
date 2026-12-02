@@ -21,6 +21,7 @@ const Boats = (() => {
   const WAKE_LIFE = 4.5;     // seconden dat het kielzog zichtbaar blijft
   const PIER_LEN = 0.36;     // steiger vanaf de kustrand (zie board.js)
   const PIER_HALF = 0.07;    // halve breedte op de kop (paal)
+  const PIER_T = 0.46;       // twee steigers per haven, op ±PIER_T van het randmidden (zie board.js)
   const BACK_SPEED = 0.08;
 
   let canvas, ctx, svg, model;
@@ -54,7 +55,7 @@ const Boats = (() => {
     const far = Math.max(
       2,
       ...model.tiles.map((t) => Math.hypot(t.center.x, t.center.y) / s + 1),
-      ...model.harbors.map((h) => Math.hypot(h.x / s + h.nx * PIER_LEN, h.y / s + h.ny * PIER_LEN)),
+      ...model.harbors.map((h) => Math.hypot(h.x / s + h.nx * PIER_LEN, h.y / s + h.ny * PIER_LEN) + 0.1),
     );
     COAST_R = far + 0.25;
     CLEAR_R = far + 0.15;
@@ -155,7 +156,7 @@ const Boats = (() => {
     const at = (n, t) => ({ x: h.x + h.nx * n + T.x * t, y: h.y + h.ny * n + T.y * t });
     return {
       T, at,
-      ts: side * (PIER_HALF + boat.beam / 2 + 0.012),       // naast de steiger, niet erin
+      ts: side * (PIER_T + PIER_HALF + boat.beam / 2 + 0.012), // buitenkant van de steiger aan die kant
       dockN: Math.max(0.2, 0.08 + boat.len / 2),            // boeg net van de kant
       clearN: PIER_LEN + boat.len / 2 + 0.12,               // hier is de boeg vrij van de steigerkop
       heading: Math.atan2(-h.ny, -h.nx),                    // met de neus naar het land
