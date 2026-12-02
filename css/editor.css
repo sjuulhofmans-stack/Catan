@@ -399,25 +399,38 @@ body:not(.ed-has-selection) .harbor-badge.ed-harbor:hover .harbor-badge-ring { s
 
 /* ---------- + / − rond het bord ---------- */
 .ed-ctl { cursor: pointer; }
-.ed-ctl circle {
-  fill: #18201d;
+.ed-ctl-inner {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 0.18s cubic-bezier(0.3, 1.6, 0.5, 1);
+  filter: drop-shadow(0 0.03px 0.05px rgba(0, 0, 0, 0.6));
+}
+.ed-ctl-bg {
+  fill: #1c2622;
   stroke: var(--ed-gold);
-  stroke-width: 0.035;
-  transition: fill 0.2s;
+  stroke-width: 0.03;
+  transition: fill 0.2s, stroke 0.2s;
 }
-.ed-ctl.remove circle { stroke: #9fb0a8; }
-.ed-ctl text {
-  font: 700 0.42px system-ui, "Segoe UI", sans-serif;
-  fill: var(--ed-gold);
-  text-anchor: middle;
-  dominant-baseline: central;
+.ed-ctl-icon {
+  fill: none;
+  stroke: var(--ed-gold);
+  stroke-width: 0.05;
+  stroke-linecap: round;
   pointer-events: none;
+  transition: stroke 0.2s;
 }
-.ed-ctl.remove text { fill: #d6e0dc; }
-.ed-ctl:hover circle { fill: #2a3832; }
+/* Min: rustiger (grijsgroen), plus: goud */
+.ed-ctl.remove .ed-ctl-bg { stroke: #7f9189; }
+.ed-ctl.remove .ed-ctl-icon { stroke: #d6e0dc; }
+.ed-ctl:not(.disabled):hover .ed-ctl-inner { transform: scale(1.14); }
+.ed-ctl.add:not(.disabled):hover .ed-ctl-bg { fill: var(--ed-gold); }
+.ed-ctl.add:not(.disabled):hover .ed-ctl-icon { stroke: #1a1a1a; }
+.ed-ctl.remove:not(.disabled):hover .ed-ctl-bg { fill: #3a4842; stroke: #d6e0dc; }
+.ed-ctl:not(.disabled):active .ed-ctl-inner { transform: scale(0.94); }
+/* Niet beschikbaar: massief grijs, nooit doorzichtig */
 .ed-ctl.disabled { cursor: default; }
-.ed-ctl.disabled circle { fill: #2b302e; stroke: #2b302e; }
-.ed-ctl.disabled text { fill: #66706b; }
+.ed-ctl.disabled .ed-ctl-bg { fill: #2b302e; stroke: #2b302e; }
+.ed-ctl.disabled .ed-ctl-icon { stroke: #66706b; }
 
 /* ---------- Scenariolijst ---------- */
 .ed-list { display: flex; flex-direction: column; gap: 8px; }

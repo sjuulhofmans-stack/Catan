@@ -336,10 +336,14 @@ const Editor = (() => {
         title.textContent = ok
           ? `${op === "add" ? "Voeg" : "Haal"} ${def.label} ${op === "add" ? "toe" : "weg"}`
           : `${def.axis === "h" ? "Hoogte" : "Breedte"}: ${op === "add" ? "maximaal" : "minimaal"} ${op === "add" ? hi : lo}`;
-        g.append(title, el("circle", { r: 0.27 }));
-        const t = el("text", { y: 0.01 });
-        t.textContent = sign;
-        g.append(t);
+        // Plus/min als getekende lijntjes (tekst staat per lettertype nooit precies in het midden)
+        const inner = el("g", { class: "ed-ctl-inner" });
+        const arm = 0.1;
+        inner.append(
+          el("circle", { class: "ed-ctl-bg", r: 0.25 }),
+          el("path", { class: "ed-ctl-icon", d: sign === "+" ? `M ${-arm} 0 H ${arm} M 0 ${-arm} V ${arm}` : `M ${-arm} 0 H ${arm}` }),
+        );
+        g.append(title, inner);
         layerCtl.append(g);
       });
     }
