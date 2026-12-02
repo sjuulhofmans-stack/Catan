@@ -385,7 +385,8 @@ body.editor .toast {
 .ed-preview-land { fill: #6d8f4e; }
 
 /* ---------- Havens op het bord ---------- */
-.ed-harbor { cursor: pointer; transform-box: fill-box; transform-origin: center; }
+/* Geen transform-origin hier: die verschuift ook het draaipunt van het transform-attribuut (rotate om het randmidden) */
+.ed-harbor { cursor: pointer; }
 body.ed-sel-tile .ed-harbor,
 body.ed-sel-harbor .ed-harbor { pointer-events: none; }
 .ed-harbor.drop { animation: ed-harbor-in 0.45s cubic-bezier(0.25, 1.5, 0.5, 1) both; }
