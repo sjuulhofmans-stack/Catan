@@ -184,17 +184,25 @@ const Boats = (() => {
   }
 
   function spawn() {
-    const sideAngle = (Math.random() < 0.5 ? 0 : Math.PI) + rand(-0.45, 0.45); // vanaf links of rechts
-    const start = offscreen(sideAngle);
+    const type = BoatTypes.byId[pickType()];
+    // Vanaf links of rechts, op een plek waar nog geen boot ligt (anders deze keer overslaan)
+    let sideAngle, start;
+    for (let tries = 0; tries < 8 && !start; tries++) {
+      sideAngle = (Math.random() < 0.5 ? 0 : Math.PI) + rand(-0.45, 0.45);
+      const p = offscreen(sideAngle);
+      if (boats.every((b) => Math.hypot(b.x - p.x, b.y - p.y) > (b.len + type.len) / 2 + 0.8)) start = p;
+    }
+    if (!start) return;
     const harbor = chooseHarbor(start);
     if (!harbor) return;
-    const type = BoatTypes.byId[pickType()];
     const boat = Object.assign(BoatTypes.make(type.id), {
       len: type.len,
       beam: type.beam,
       cruise: type.speed * rand(0.9, 1.1),
       lane: COAST_R + type.beam / 2 + rand(0, 0.3), // eigen vaarbaan, zodat boten niet over elkaar varen
-      x: start.x, y: start.y, heading: sideAngle + Math.PI,
+      id: nextId++,
+      x: start.x, y: start.y, px: start.x, py: start.y, ox: 0, oy: 0, speedFactor: 1,
+      heading: sideAngle + Math.PI,
       visits: 0, speedNow: 0,
       wake: [], wakeTimer: 0,
       bob: rand(0, 10),
@@ -250,7 +258,42 @@ const Boats = (() => {
     boat.legs.push({ then: "gone" });
   }
 
-  function update(boat, dt) {
+  // ---------- Botsingen vermijden ----------
+  // Elke boot is een capsule: lijnstuk boeg–achtersteven met de halve breedte eromheen.
+  // Elk frame voorspelt elke boot zijn positie HORIZON s vooruit. Boten met voorrang (aan het
+  // aanleggen/aangemeerd/achteruit, daarna de oudste) varen door; de rest kiest de hoogste snelheid
+  // zonder botsing. Lukt dat niet, dan schuift de boot met minder voorrang opzij (weg van het eiland).
+  const HORIZON = 2.5, STEP = 0.25, IMMINENT = 0.75;
+  const GAP = 0.05;          // minimale ruimte tussen twee rompen
+  const DODGE_SPEED = 0.16;  // opzij schuiven (bordeenheden/s)
+  const DODGE_MAX = 0.9;
+  const SPEEDS = [1, 0.6, 0.3, 0];
+  let nextId = 1;
+
+  function segPointDist(px, py, ax, ay, bx, by) {
+    const dx = bx - ax, dy = by - ay;
+    const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(px - ax - t * dx, py - ay - t * dy);
+  }
+
+  function hullDist(a, b) {
+    // a, b: { x, y, h, len, beam } -> vrije ruimte tussen de twee rompen (negatief = overlap)
+    const ha = a.len * 0.5, hb = b.len * 0.5;
+    const ca = Math.cos(a.h), sa = Math.sin(a.h), cb = Math.cos(b.h), sb = Math.sin(b.h);
+    const a1x = a.x + ca * ha, a1y = a.y + sa * ha, a2x = a.x - ca * ha, a2y = a.y - sa * ha;
+    const b1x = b.x + cb * hb, b1y = b.y + sb * hb, b2x = b.x - cb * hb, b2y = b.y - sb * hb;
+    // Snijden de lijnstukken elkaar?
+    const cross = (ox, oy, px, py, qx, qy) => (px - ox) * (qy - oy) - (py - oy) * (qx - ox);
+    const d1 = cross(a1x, a1y, a2x, a2y, b1x, b1y), d2 = cross(a1x, a1y, a2x, a2y, b2x, b2y);
+    const d3 = cross(b1x, b1y, b2x, b2y, a1x, a1y), d4 = cross(b1x, b1y, b2x, b2y, a2x, a2y);
+    const seg = (d1 * d2 < 0 && d3 * d4 < 0) ? 0 : Math.min(
+      segPointDist(a1x, a1y, b1x, b1y, b2x, b2y), segPointDist(a2x, a2y, b1x, b1y, b2x, b2y),
+      segPointDist(b1x, b1y, a1x, a1y, a2x, a2y), segPointDist(b2x, b2y, a1x, a1y, a2x, a2y));
+    return seg - (a.beam + b.beam) / 2;
+  }
+
+  // Afhandelen van de "then"-stappen; false = boot is weg
+  function advanceLegs(boat) {
     let leg = boat.legs[0];
     while (leg && leg.then) {
       boat.legs.shift();
@@ -259,8 +302,118 @@ const Boats = (() => {
       if (leg.then === "depart") depart(boat);
       leg = boat.legs[0];
     }
-    if (!leg) return false;
+    return Boolean(leg);
+  }
 
+  // Gewenste snelheid langs het huidige stuk (met optrekken/afremmen)
+  function baseSpeed(leg) {
+    if (leg.wait !== undefined) return 0;
+    const s = leg.s || 0, len = leg.path.len;
+    let v = leg.speed;
+    if (leg.easeOut) v *= Math.max(0.1, Math.min(1, Math.sqrt((len - s) / (leg.reverse ? 0.3 : 1.1))));
+    if (leg.easeIn) v *= Math.max(0.15, Math.min(1, Math.sqrt((s + 0.02) / (leg.reverse ? 0.15 : 0.6))));
+    return v;
+  }
+
+  // Bezig bij een haven: die boten gaan voor (ze kunnen niet opzij)
+  function maneuvering(boat) {
+    const leg = boat.legs[0];
+    return leg.wait !== undefined || leg.reverse || (leg.arrive && leg.path.len - (leg.s || 0) < 1.6);
+  }
+
+  // Voorspelde rompen over de horizon bij snelheid v
+  function predict(boat, v) {
+    const leg = boat.legs[0];
+    const out = [];
+    for (let t = STEP; t <= HORIZON + 1e-6; t += STEP) {
+      if (leg.wait !== undefined || v === 0) {
+        out.push({ x: boat.x, y: boat.y, h: boat.heading, len: boat.len, beam: boat.beam, t });
+        continue;
+      }
+      const p = sample(leg.path, Math.min(leg.path.len, (leg.s || 0) + v * t));
+      out.push({ x: p.x + boat.ox, y: p.y + boat.oy, h: p.dir, len: boat.len, beam: boat.beam, t });
+    }
+    return out;
+  }
+
+  const hullNow = (b) => ({ x: b.x, y: b.y, h: b.heading, len: b.len, beam: b.beam });
+
+  // Kleinste vrije ruimte tussen een voorspelling en een andere boot (voorspeld of stilliggend)
+  function clearance(traj, other, otherTraj, upTo = HORIZON) {
+    let min = Infinity;
+    for (let i = 0; i < traj.length && traj[i].t <= upTo + 1e-6; i++) {
+      min = Math.min(min, hullDist(traj[i], otherTraj ? otherTraj[i] : hullNow(other)));
+    }
+    return min;
+  }
+
+  // Per frame: snelheid per boot kiezen en zo nodig opzij laten schuiven
+  function avoid(dt) {
+    const order = [...boats].sort((a, b) => (maneuvering(b) - maneuvering(a)) || (a.id - b.id));
+    const planned = [];
+    for (const b of order) b.dodgeFrom = null;
+
+    order.forEach((b, rank) => {
+      const v0 = baseSpeed(b.legs[0]);
+      const lower = order.slice(rank + 1);
+      let best = null;
+      for (const f of v0 > 0 ? SPEEDS : [0]) {
+        const traj = predict(b, v0 * f);
+        let score = Infinity, blocker = null;
+        // Boten met voorrang: over de hele horizon vrij blijven
+        for (const o of planned) {
+          const c = clearance(traj, o.boat, o.traj) - GAP;
+          if (c < score) { score = c; blocker = o.boat; }
+        }
+        // Boten zonder voorrang: niet tegen een stilliggende boot aan varen (die schuift opzij)
+        for (const o of lower) {
+          const c = clearance(traj, o, null, IMMINENT) - GAP;
+          if (c < score) { score = c; blocker = o; }
+        }
+        if (!best || score > best.score + 1e-4) best = { f, traj, score, blocker };
+        if (score >= 0) { best = { f, traj, score, blocker: null }; break; }
+      }
+      b.speedFactor = best.f;
+      planned.push({ boat: b, traj: best.traj });
+      if (best.blocker) {
+        // De boot met minder voorrang van het paar wijkt uit
+        const yielder = order.indexOf(best.blocker) > rank ? best.blocker : b;
+        const other = yielder === b ? best.blocker : b;
+        if (!maneuvering(yielder)) yielder.dodgeFrom = other;
+      }
+    });
+
+    for (const b of boats) {
+      if (b.dodgeFrom) {
+        // Opzij: weg van de andere boot, nooit richting het eiland
+        const r = Math.hypot(b.x, b.y) || 1;
+        const rx = b.x / r, ry = b.y / r;
+        let ax = b.x - b.dodgeFrom.x, ay = b.y - b.dodgeFrom.y;
+        const al = Math.hypot(ax, ay) || 1;
+        ax = ax / al + rx * 0.6;
+        ay = ay / al + ry * 0.6;
+        if (ax * rx + ay * ry < 0.2) { ax = rx; ay = ry; }
+        const l = Math.hypot(ax, ay);
+        b.ox += (ax / l) * DODGE_SPEED * dt;
+        b.oy += (ay / l) * DODGE_SPEED * dt;
+        const m = Math.hypot(b.ox, b.oy);
+        if (m > DODGE_MAX) { b.ox *= DODGE_MAX / m; b.oy *= DODGE_MAX / m; }
+      } else if (b.ox || b.oy) {
+        // Rustig terug naar de eigen route, maar alleen als daar ruimte is
+        const m = Math.hypot(b.ox, b.oy);
+        const leg = b.legs[0];
+        const fast = leg.arrive || leg.wait !== undefined || leg.reverse; // bij de steiger moet hij precies liggen
+        const k = Math.max(0, m - (fast ? 0.3 : 0.09) * dt) / m;
+        const nx = b.x - b.ox * (1 - k), ny = b.y - b.oy * (1 - k);
+        const room = fast || boats.every((o) => o === b ||
+          hullDist({ x: nx, y: ny, h: b.heading, len: b.len, beam: b.beam }, hullNow(o)) > GAP * 2);
+        if (room) { b.ox *= k; b.oy *= k; if (m < 1e-3) b.ox = b.oy = 0; }
+      }
+    }
+  }
+
+  function update(boat, dt) {
+    const leg = boat.legs[0];
     let v = 0, furl = 0;
     if (leg.wait !== undefined) {
       // Aangemeerd: eerst lossen, dan laden
@@ -277,17 +430,19 @@ const Boats = (() => {
       }
       boat.heading += wrap(leg.heading - boat.heading) * Math.min(1, dt * 2);
       furl = 1;
+      boat.x = boat.px + boat.ox;
+      boat.y = boat.py + boat.oy;
       if (leg.t >= leg.wait) boat.legs.shift();
     } else {
       const { path } = leg;
       leg.s = leg.s || 0;
-      v = leg.speed;
-      if (leg.easeOut) v *= Math.max(0.1, Math.min(1, Math.sqrt((path.len - leg.s) / (leg.reverse ? 0.3 : 1.1))));
-      if (leg.easeIn) v *= Math.max(0.15, Math.min(1, Math.sqrt((leg.s + 0.02) / (leg.reverse ? 0.15 : 0.6))));
+      v = baseSpeed(leg) * (boat.speedFactor ?? 1);
       leg.s = Math.min(path.len, leg.s + v * dt);
       const p = sample(path, leg.s);
-      boat.x = p.x;
-      boat.y = p.y;
+      boat.px = p.x;
+      boat.py = p.y;
+      boat.x = p.x + boat.ox;
+      boat.y = p.y + boat.oy;
       const target = leg.reverse ? p.dir + Math.PI : p.dir;
       const turn = wrap(target - boat.heading);
       const maxTurn = 1.6 * dt;
@@ -296,6 +451,7 @@ const Boats = (() => {
       furl = leg.reverse || (leg.arrive && path.len - leg.s < 1.0) ? 1 : 0;
       if (leg.reverse) v = -v;
       if (leg.s >= path.len) boat.legs.shift();
+      if (Math.abs(v) < 1e-4) v = 0; // wachten voor een andere boot: geen kielzog
     }
     boat.speedNow = v;
     boat.furl += (furl - boat.furl) * Math.min(1, dt * 1.2);
@@ -372,7 +528,9 @@ const Boats = (() => {
       if (boats.length < MAX_BOATS) spawn();
       nextSpawn = clock + rand(4, 12);
     }
-    boats = boats.filter((b) => update(b, dt));
+    boats = boats.filter(advanceLegs);
+    avoid(dt);
+    boats.forEach((b) => update(b, dt));
 
     const dpr = canvas.width / Math.max(1, innerWidth);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -386,5 +544,6 @@ const Boats = (() => {
     raf = requestAnimationFrame(frame);
   }
 
-  return { init, start, stop };
+  // debug: in de console bijv. Boats.debug.spawn() of Boats.debug.boats()
+  return { init, start, stop, debug: { boats: () => boats, spawn, hullDist } };
 })();
