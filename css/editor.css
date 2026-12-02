@@ -443,6 +443,67 @@ body:not(.ed-has-selection) .harbor-badge.ed-harbor:hover .harbor-badge-ring { s
   transition: background 0.2s, transform 0.15s;
 }
 .ed-card.own .ed-card-main { border-left-color: #5aa9e6; }
+/* Gekozen scenario (staat op het bord) */
+.ed-card.selected .ed-card-main {
+  background: #262517;
+  border-color: var(--ed-gold);
+  box-shadow: 0 0 0 1px var(--ed-gold), 0 0 18px rgba(255, 209, 102, 0.25);
+}
+.ed-card.selected .ed-card-name { color: var(--ed-gold); }
+
+/* Keuzebalk onderin de scenariolijst: spelen / bewerken / testbord */
+.ed-preview {
+  position: sticky;
+  bottom: -14px;              /* tegen de onderrand van het paneel (padding) */
+  margin: 0 -18px -14px;
+  padding: 14px 18px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: #131b18;
+  border-top: 1px solid var(--ed-gold);
+  box-shadow: 0 -12px 30px rgba(0, 0, 0, 0.55);
+}
+.ed-preview.pop { animation: ed-preview-in 0.4s cubic-bezier(0.2, 1.3, 0.4, 1); }
+@keyframes ed-preview-in { from { transform: translateY(30px); opacity: 0; } }
+.ed-preview-label {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.ed-preview-name { margin: 0 0 2px; font-size: 19px; font-weight: 800; color: var(--ed-gold); }
+.ed-preview-actions { display: grid; grid-template-columns: 1.4fr 1fr; gap: 8px; }
+.ed-preview-actions .ed-play { padding: 11px; font-size: 16px; }
+.ed-preview-edit {
+  padding: 11px;
+  font-size: 15px;
+  font-weight: 700;
+  background: var(--ed-card);
+  border: 1px solid #46564f;
+  border-radius: 10px;
+}
+.ed-preview-edit:hover { background: var(--ed-card-hover); border-color: var(--ed-gold); }
+/* Tijdelijke testknop: duidelijk anders (gestreept), zodat hij later makkelijk weg kan */
+.ed-preview-test {
+  padding: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #cfe3ff;
+  background: repeating-linear-gradient(-45deg, #1b2a3a 0 8px, #1f3144 8px 16px);
+  border: 1px dashed #5aa9e6;
+  border-radius: 9px;
+}
+.ed-preview-test span { font-weight: 400; color: #8fb4d9; }
+.ed-preview-test:hover { border-style: solid; }
+
+/* Tijdens het bekijken: het bord is alleen om naar te kijken */
+body.ed-previewing #ed-board { pointer-events: none; }
+body.ed-previewing .ed-controls,
+body.ed-previewing .ed-ghost,
+body.ed-previewing .ed-hover { display: none; }
 .ed-card-main:hover { background: var(--ed-card-hover); transform: translateX(3px); }
 .ed-card-thumb { flex: 0 0 74px; height: 56px; display: grid; place-items: center; }
 .ed-thumb { width: 100%; height: 100%; }

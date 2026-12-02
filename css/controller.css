@@ -4,6 +4,10 @@
   --muted: #8a978d;
   --accent: #ffd166;
   --ok: #5fd38d;
+  --night: #111b26;
+  --gold: #d9a93b;
+  --gold-light: #f3d27a;
+  --fade: 0.9s;
 }
 
 * { box-sizing: border-box; }
@@ -28,7 +32,7 @@ html, body {
   text-align: center;
 }
 
-h1 { margin: 0; font-size: 28px; letter-spacing: 0.08em; }
+h1 { margin: 0; font-size: 18px; letter-spacing: 0.08em; color: var(--muted); }
 
 .step { width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: 12px; }
 
@@ -60,62 +64,203 @@ button {
   cursor: pointer;
 }
 
-button:disabled { opacity: 0.35; }
+.status { margin: 0; color: var(--muted); min-height: 1.4em; }
 
-h1 { font-size: 18px; color: var(--muted); }
-
-/* Na het joinen: één grote knop in het midden */
-.step.joined { flex: 1; justify-content: center; gap: 16px; max-width: 480px; }
-
-.side-label { margin: 0; color: var(--muted); font-size: 14px; letter-spacing: 0.1em; text-transform: uppercase; }
-#side { color: var(--ok); font-weight: 700; }
-.turn-label { margin: 0; font-size: 22px; font-weight: 600; min-height: 1.4em; }
-
-.action {
-  width: 100%;
-  height: 55vh;
-  font-size: 44px;
-  font-weight: 800;
-  border-radius: 28px;
-  transition: transform 0.1s, background 0.4s, opacity 0.3s;
+/* ---------- Spel: wapenschild ----------
+   Twee schermen over elkaar die in elkaar overvloeien:
+   - .turn: deze kant is aan de beurt (schild + knop), gedraaid naar de speler
+   - .wait: de andere kant is aan de beurt, tekst tweemaal (boven ondersteboven) */
+.game {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  overflow: hidden;
+  background: var(--night);
+  font-family: Cinzel, Georgia, "Times New Roman", serif;
 }
 
-.action:active:not(:disabled) { transform: scale(0.96); }
+.game .pattern { position: absolute; inset: 0; width: 100%; height: 100%; }
 
-/* Vaste maat: hoofdtekst op één regel (krimpt zo nodig), aftellen eronder in een vaste regel */
-.action {
+.screen {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--fade) ease, visibility 0s linear var(--fade);
+}
+
+.screen.show {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity var(--fade) ease calc(var(--fade) * 0.35), visibility 0s;
+}
+
+/* Beurtscherm */
+.turn-inner {
+  position: absolute;
+  inset: 0;
+  padding: max(24px, env(safe-area-inset-top)) 22px max(22px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 1.2dvh;
+  transition: transform 1.6s cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+.brand { font-size: 14px; font-weight: 600; letter-spacing: 0.24em; color: var(--gold); }
+
+.crest {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 0 16px;
+}
+
+.aan-zet {
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--gold-light);
+  margin-bottom: 1.6dvh;
+}
+
+.hex-wrap {
+  width: min(60vw, 26dvh, 240px);
+  aspect-ratio: 230 / 200;
+  animation: crest-glow 2.6s ease-in-out infinite;
+}
+
+.hex-wrap svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transition: transform 1.8s cubic-bezier(0.45, 0, 0.2, 1);
+}
+
+.hex-wrap .hex-fill { transition: fill 0.8s ease; }
+
+@keyframes crest-glow {
+  0%, 100% { filter: drop-shadow(0 0 6px rgba(243, 210, 122, 0.35)); }
+  50%      { filter: drop-shadow(0 0 22px rgba(243, 210, 122, 0.8)); }
+}
+
+.ribbon {
+  position: relative;
+  width: min(88vw, 340px);
+  aspect-ratio: 322 / 78;
+  margin-top: -2.2dvh;
+}
+
+.ribbon svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+.ribbon-name {
+  position: absolute;
+  left: 12.4%;
+  top: 7.7%;
+  width: 75.2%;
+  height: 74.4%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 8px;
+  font-size: min(9vw, 34px);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #fff6e0;
+  white-space: nowrap;
   overflow: hidden;
 }
 
-.action .btn-label {
-  display: block;
+.action {
   width: 100%;
-  white-space: nowrap;
+  max-width: 480px;
+  height: 30dvh;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 16px;
   overflow: hidden;
-  line-height: 1.15;
+  border: 3px solid var(--gold);
+  border-radius: 26px;
+  background: #3a2616;
+  color: var(--gold-light);
+  font-family: inherit;
+  font-size: 40px;
+  font-weight: 800;
+  box-shadow: inset 0 0 0 6px #2a1b0f, 0 8px 0 #1b110a;
+  transition: transform 0.1s, background 0.4s, color 0.4s, border-color 0.4s;
 }
+
+.action:active:not(:disabled) { transform: translateY(4px) scale(0.98); box-shadow: inset 0 0 0 6px #2a1b0f, 0 4px 0 #1b110a; }
+
+.action .btn-label { display: block; width: 100%; white-space: nowrap; overflow: hidden; line-height: 1.15; }
 
 .action .btn-sub {
   display: block;
-  height: 26px;
-  font-size: 22px;
+  height: 22px;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 16px;
   font-weight: 600;
-  line-height: 26px;
+  line-height: 22px;
+  color: #e3cfa0;
   white-space: nowrap;
 }
 
-.turn-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.status { margin: 0; color: var(--muted); min-height: 1.4em; }
+/* Wachtscherm: twee helften, de bovenste ondersteboven voor de speler aan de overkant */
+.wait {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
 
-/* Uitgeschakelde knop: massief grijs i.p.v. doorzichtig */
+.wait-half {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 20px;
+}
+
+.wait-half.flip { transform: rotate(180deg); }
+
+.wait-title { font-size: min(8vw, 30px); font-weight: 800; line-height: 1.2; color: var(--gold-light); }
+
+.wait-who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #c9b27a;
+  min-height: 1.4em;
+}
+
+.wait-who .chip { width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0; }
+
+.seal { width: min(32vw, 14dvh, 130px); aspect-ratio: 230 / 200; flex-shrink: 0; }
+.seal svg { display: block; width: 100%; height: 100%; }
+.seal .hex-fill { transition: fill 0.8s ease; }
+
+/* Uitgeschakelde knop: massief i.p.v. doorzichtig */
 button:disabled {
   opacity: 1;
-  background: #2b302e !important; /* wint van de spelerskleur die JS inline zet */
+  background: #2b302e !important;
   color: #7d8681 !important;
+}
+
+.action:disabled {
+  background: #2a1d12 !important; /* gedempt hout, nog steeds massief */
+  color: #8c7748 !important;
+  border-color: #5a4520;
 }

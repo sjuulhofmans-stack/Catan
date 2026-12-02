@@ -6,7 +6,9 @@
   <meta name="theme-color" content="#000000">
   <title>De kolonisten van Gennep – telefoon</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-  <link rel="stylesheet" href="css/controller.css?v=30">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&display=swap">
+  <link rel="stylesheet" href="css/controller.css?v=31">
 </head>
 <body>
   <main class="phone">
@@ -18,16 +20,68 @@
       <button id="btn-join" type="button">Join</button>
     </section>
 
-    <section id="step-joined" class="step joined" hidden>
-      <p class="side-label">Telefoon <span id="side"></span></p>
-      <p id="turn-label" class="turn-label">Wachten tot het spel start…</p>
-      <button id="btn-action" type="button" class="action" disabled><span class="btn-label">Wachten…</span><span class="btn-sub"></span></button>
-    </section>
-
     <p id="status" class="status"></p>
   </main>
 
+  <!-- Spel: wapenschild. Alleen de telefoon aan de kant van de speler aan de beurt toont de knop. -->
+  <section id="step-joined" class="game" hidden>
+    <svg class="pattern" viewBox="0 0 370 824" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <g fill="none" stroke="#1a2836" stroke-width="2">
+        <polygon points="40,60 80,60 100,95 80,130 40,130 20,95"/>
+        <polygon points="290,150 330,150 350,185 330,220 290,220 270,185"/>
+        <polygon points="10,420 50,420 70,455 50,490 10,490 -10,455"/>
+        <polygon points="320,560 360,560 380,595 360,630 320,630 300,595"/>
+        <polygon points="90,720 130,720 150,755 130,790 90,790 70,755"/>
+      </g>
+    </svg>
+
+    <div id="screen-turn" class="screen turn">
+      <div id="turn-inner" class="turn-inner">
+        <span class="brand">De kolonisten van Gennep</span>
+        <div class="crest">
+          <span class="aan-zet">Aan zet</span>
+          <div class="hex-wrap">
+            <svg id="turn-hex" viewBox="0 0 230 200" aria-hidden="true">
+              <polygon points="57.5,0 172.5,0 230,100 172.5,200 57.5,200 0,100" fill="#d9a93b"/>
+              <polygon points="64,11 166,11 217,100 166,189 64,189 13,100" fill="#8a6418"/>
+              <polygon class="hex-fill" points="70,21 160,21 205,100 160,179 70,179 25,100" fill="#2b302e"/>
+            </svg>
+          </div>
+          <div class="ribbon">
+            <svg viewBox="0 0 322 78" aria-hidden="true">
+              <polygon points="0,22 46,22 46,70 0,70 16,46" fill="#8f1d24"/>
+              <polygon points="322,22 276,22 276,70 322,70 306,46" fill="#8f1d24"/>
+              <polygon points="46,62 62,70 46,70" fill="#5c1016"/>
+              <polygon points="276,62 260,70 276,70" fill="#5c1016"/>
+              <rect x="40" y="6" width="242" height="58" rx="3" fill="#c22a33"/>
+              <rect x="40" y="10" width="242" height="2" fill="#e0545b"/>
+            </svg>
+            <span id="turn-name" class="ribbon-name"></span>
+          </div>
+        </div>
+        <button id="btn-action" type="button" class="action" disabled><span class="btn-label">Wachten…</span><span class="btn-sub"></span></button>
+      </div>
+    </div>
+
+    <div id="screen-wait" class="screen wait show">
+      <div class="wait-half flip">
+        <span class="wait-title">Nog niet<br>aan de beurt</span>
+        <span class="wait-who"><span class="chip"></span><span class="who-text"></span></span>
+      </div>
+      <div class="seal">
+        <svg viewBox="0 0 230 200" aria-hidden="true">
+          <polygon points="57.5,0 172.5,0 230,100 172.5,200 57.5,200 0,100" fill="#d9a93b"/>
+          <polygon class="hex-fill" points="70,21 160,21 205,100 160,179 70,179 25,100" fill="#2b302e"/>
+        </svg>
+      </div>
+      <div class="wait-half">
+        <span class="wait-title">Nog niet<br>aan de beurt</span>
+        <span class="wait-who"><span class="chip"></span><span class="who-text"></span></span>
+      </div>
+    </div>
+  </section>
+
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-  <script src="js/controller.js?v=30"></script>
+  <script src="js/controller.js?v=31"></script>
 </body>
 </html>

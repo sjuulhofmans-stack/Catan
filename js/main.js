@@ -147,6 +147,20 @@ $("btn-settings-next").addEventListener("click", () => {
   else startGame();
 });
 
+// Tijdelijk, vanuit de scenario's in de editor ("Start als testbord"): meteen een testbord met
+// deze kaart, met de opgeslagen instellingen en zonder telefoons
+// (via setTimeout: pas starten als dit hele script geladen is, want de beurtvariabelen staan verderop)
+if (location.hash === "#testbord") {
+  history.replaceState(null, "", location.pathname + location.search);
+  showScreen(null); // geen hoofdmenu laten zien
+  setTimeout(() => {
+    withPhones = false;
+    applyConfig(Settings.getConfig());
+    newBoard();
+    startGame();
+  }, 0);
+}
+
 // ---------- Lobby ----------
 function openLobby() {
   showScreen("lobby");
@@ -242,7 +256,7 @@ function broadcastState() {
   Lobby.broadcast({
     type: "state",
     phase,
-    player: p ? { name: p.name, color: p.color } : null,
+    player: p ? { name: p.name, color: p.color, seat: p.seat } : null,
     lockMs: Math.max(0, lockUntil - Date.now()),
   });
   renderTestControls();
@@ -457,7 +471,11 @@ function mainAction() {
 }
 
 // ---------- Berichten van telefoons ----------
+// Alleen de telefoon aan de kant van de speler aan de beurt mag bedienen (links = tl/bl, rechts = tr/br)
+const SIDE_OF_SEAT = { tl: "links", bl: "links", tr: "rechts", br: "rechts" };
+
 function handleMessage(side, msg) {
+  if (SIDE_OF_SEAT[currentPlayer()?.seat] !== side) return;
   if (msg.type === "roll") roll();
   if (msg.type === "endTurn") endTurn();
 }
