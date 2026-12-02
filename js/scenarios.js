@@ -141,20 +141,33 @@ const Scenarios = (() => {
       DIRS.forEach(([dq, dr], dir) => {
         if (land.has(`${t.q + dq},${t.r + dr}`)) return;
         const n = pixel(t.q + dq, t.r + dr);
-        const x = (c.x + n.x) / 2 - mid.x, y = (c.y + n.y) / 2 - mid.y;
-        coast.push({ q: t.q, r: t.r, dir, angle: Math.atan2(y, x) });
+        const mx = (c.x + n.x) / 2, my = (c.y + n.y) / 2;
+        const len = Math.hypot(n.x - c.x, n.y - c.y), tx = -(n.y - c.y) / len, ty = (n.x - c.x) / len;
+        const corner = (sx) => `${Math.round((mx + tx * 0.5 * sx) * 100)},${Math.round((my + ty * 0.5 * sx) * 100)}`;
+        coast.push({ q: t.q, r: t.r, dir, angle: Math.atan2(my - mid.y, mx - mid.x), corners: [corner(1), corner(-1)] });
       });
     }
     coast.sort((a, b) => a.angle - b.angle);
     const types = shuffle([...def.harbors], rand);
     const step = coast.length / types.length;
+    const usedCorners = new Set(); // twee havens delen nooit een hoekpunt
     const usedTiles = new Set();
     const harbors = [];
     types.forEach((type, i) => {
-      // Gelijkmatig verdeeld; liefst niet twee havens op dezelfde tegel
-      let idx = Math.floor(i * step + step / 2) % coast.length;
-      for (let tries = 0; tries < step && usedTiles.has(`${coast[idx].q},${coast[idx].r}`); tries++) idx = (idx + 1) % coast.length;
-      const e = coast[idx];
+      // Gelijkmatig verdeeld; eerst een rand zonder gedeeld hoekpunt én op een nog vrije tegel, anders alleen zonder gedeeld hoekpunt
+      const start = Math.floor(i * step + step / 2) % coast.length;
+      const free = (e) => !e.corners.some((c) => usedCorners.has(c));
+      let e = null;
+      for (let k = 0; k < Math.ceil(step) && !e; k++) {
+        const c = coast[(start + k) % coast.length];
+        if (free(c) && !usedTiles.has(`${c.q},${c.r}`)) e = c;
+      }
+      for (let k = 0; k < coast.length && !e; k++) {
+        const c = coast[(start + k) % coast.length];
+        if (free(c)) e = c;
+      }
+      if (!e) return;
+      e.corners.forEach((c) => usedCorners.add(c));
       usedTiles.add(`${e.q},${e.r}`);
       harbors.push({ q: e.q, r: e.r, dir: e.dir, type });
     });

@@ -470,6 +470,24 @@ const Editor = (() => {
     return { x: (c.x + n.x) / 2, y: (c.y + n.y) / 2, nx: (n.x - c.x) / len, ny: (n.y - c.y) / len };
   }
 
+  // Hoekpunten van een havenrand (voor de regel: twee havens delen nooit een hoekpunt,
+  // er zit altijd minstens één kustrand tussen)
+  function harborCorners(h) {
+    const e = edgeGeo(h.q, h.r, h.dir);
+    const k = (sx) => `${Math.round((e.x - e.ny * 0.5 * sx) * 100)},${Math.round((e.y + e.nx * 0.5 * sx) * 100)}`;
+    return [k(1), k(-1)];
+  }
+
+  // Haven die op `edge` te dicht bij een andere haven zou liggen (of null)
+  function harborClash(edge) {
+    const mine = new Set(harborCorners(edge));
+    for (const [hkey, h] of harbors) {
+      if (hkey === `${edge.q},${edge.r},${edge.dir}`) continue;
+      if (harborCorners(h).some((c) => mine.has(c))) return h;
+    }
+    return null;
+  }
+
   const harborValid = (h) => isLand(keyOf(h.q, h.r)) && !isLand(keyOf(h.q + DIRS[h.dir][0], h.r + DIRS[h.dir][1]));
 
   // Dichtstbijzijnde geldige rand bij punt p (bordcoördinaten)
@@ -518,6 +536,10 @@ const Editor = (() => {
   function toggleHarbor(edge, type) {
     const hkey = `${edge.q},${edge.r},${edge.dir}`;
     const old = harbors.get(hkey);
+    if (!old && harborClash(edge)) {
+      toast("Te dicht bij een andere haven: er moet minstens één rand tussen zitten");
+      return;
+    }
     if (old) removeHarborNodes(old);
     if (old?.type === type) { harbors.delete(hkey); changed(); return; }
     const h = { q: edge.q, r: edge.r, dir: edge.dir, type };
@@ -650,6 +672,7 @@ const Editor = (() => {
       const existing = harbors.get(`${hoverEdge.q},${hoverEdge.r},${hoverEdge.dir}`);
       const { pier, badge } = Board.drawHarbor({ ...hoverEdge, type }, { size: SIZE, cls: "ed-harbor" });
       ghostHarbor.classList.toggle("erase", existing?.type === type);
+      ghostHarbor.classList.toggle("blocked", !existing && Boolean(harborClash(hoverEdge)));
       ghostHarbor.append(pier, badge);
       return;
     }

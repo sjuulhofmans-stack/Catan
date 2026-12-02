@@ -106,7 +106,21 @@ const Board = (() => {
     }).sort((p, q) => p.angle - q.angle);
     const step = coast.length / HARBOR_COUNT;
     const types = shuffle(["algemeen", "algemeen", "algemeen", "algemeen", "hout", "wol", "graan", "steen", "erts"]);
-    return Array.from({ length: HARBOR_COUNT }, (_, i) => ({ id: `h${i}`, type: types[i], ...coast[Math.floor(i * step + step / 2) % coast.length] }));
+    // Twee havens mogen geen hoekpunt delen (er zit altijd minstens één kustrand tussen)
+    const eById = new Map(model.edges.map((e) => [e.id, e]));
+    const usedV = new Set();
+    const out = [];
+    for (let i = 0; i < HARBOR_COUNT; i++) {
+      let idx = Math.floor(i * step + step / 2) % coast.length;
+      for (let k = 0; k < coast.length; k++) {
+        const e = eById.get(coast[(idx + k) % coast.length].edgeId);
+        if (!usedV.has(e.a) && !usedV.has(e.b)) { idx = (idx + k) % coast.length; break; }
+      }
+      const c = coast[idx], e = eById.get(c.edgeId);
+      usedV.add(e.a).add(e.b);
+      out.push({ id: `h${i}`, type: types[i], ...c });
+    }
+    return out;
   }
 
   // Haven tekenen: houten steiger vanaf de rand (x, y) in richting (nx, ny), plus een rond bordje
@@ -123,21 +137,28 @@ const Board = (() => {
     svg.prepend(defs);
   }
 
+  // Twee steigers: vanaf beide hoekpunten van de rand (waar dorpen staan) recht de zee in.
+  // PIER_T = afstand van het randmidden tot de hartlijn van een steiger (hoekpunt ligt op 0,5).
+  const PIER_T = 0.46;
+
   function drawHarbor({ x, y, nx, ny, type }, { size = 1, cls = "harbor" } = {}) {
     const s = size;
     const deg = (Math.atan2(ny, nx) * 180) / Math.PI;
     const pier = el("g", { class: `${cls} harbor-pier`, transform: `translate(${x} ${y}) rotate(${deg})` });
-    pier.append(el("rect", { class: "pier-post", x: 0.30 * s, y: -0.07 * s, width: 0.05 * s, height: 0.14 * s, rx: 0.01 * s }));
-    pier.append(el("rect", { class: "pier", x: -0.08 * s, y: -0.045 * s, width: 0.44 * s, height: 0.09 * s, rx: 0.01 * s }));
-    for (let i = 0; i < 6; i++) {
-      const px = (-0.04 + i * 0.065) * s;
-      pier.append(el("line", { class: "pier-plank", x1: px, y1: -0.045 * s, x2: px, y2: 0.045 * s }));
+    for (const side of [-1, 1]) {
+      const cy = side * PIER_T * s;
+      pier.append(el("rect", { class: "pier-post", x: 0.30 * s, y: cy - 0.07 * s, width: 0.05 * s, height: 0.14 * s, rx: 0.01 * s }));
+      pier.append(el("rect", { class: "pier", x: -0.04 * s, y: cy - 0.045 * s, width: 0.40 * s, height: 0.09 * s, rx: 0.01 * s }));
+      for (let i = 0; i < 6; i++) {
+        const px = (-0.01 + i * 0.06) * s;
+        pier.append(el("line", { class: "pier-plank", x1: px, y1: cy - 0.045 * s, x2: px, y2: cy + 0.045 * s }));
+      }
     }
     if (!type) return { pier, badge: null };
 
-    // Bordje net binnen de kustrand, rechtop (niet meegedraaid)
+    // Bordje midden op de rand, tussen de steigers, rechtop (niet meegedraaid)
     const R = 0.17 * s;
-    const bx = x - nx * 0.27 * s, by = y - ny * 0.27 * s;
+    const bx = x + nx * 0.03 * s, by = y + ny * 0.03 * s;
     const badge = el("g", { class: `${cls} harbor-badge`, "data-type": type, transform: `translate(${bx} ${by})` });
     badge.append(el("circle", { class: "harbor-badge-shadow", cx: 0.015 * s, cy: 0.025 * s, r: R }));
     if (type === "algemeen") {
@@ -291,5 +312,5 @@ const Board = (() => {
     else svg.append(decorLayer, harborLayer, tileLayer, badgeLayer, tokenLayer, debugLayer);
   }
 
-  return { createModel, render, assignRandomTerrain, assignNumbers, drawHarbor, ensureHarborDefs, HARBOR_TYPES, LAND, DIRS };
+  return { createModel, render, assignRandomTerrain, assignNumbers, drawHarbor, ensureHarborDefs, HARBOR_TYPES, PIER_T, LAND, DIRS };
 })();

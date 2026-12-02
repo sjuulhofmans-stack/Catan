@@ -503,3 +503,4 @@ body.editor .modal-backdrop { position: fixed; }
 .ed-modal .modal-actions button { font-size: 14px; padding: 9px 14px; border-radius: 8px; }
 .ed-modal .modal-actions button.primary { background: var(--ed-gold); border-color: var(--ed-gold); color: #1a1a1a; }
 .ed-modal .modal-actions button.primary:hover { background: #ffdc85; }
+.ed-ghost-harbor.blocked { filter: grayscale(1) brightness(0.6); opacity: 0.5; }
