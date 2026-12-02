@@ -5,64 +5,118 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Kaarteditor · De kolonisten van Gennep</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-  <link rel="stylesheet" href="css/style.css?v=27">
-  <link rel="stylesheet" href="css/editor.css?v=27">
+  <link rel="stylesheet" href="css/style.css?v=28">
+  <link rel="stylesheet" href="css/editor.css?v=28">
 </head>
 <body class="editor">
   <canvas id="sea" aria-hidden="true"></canvas>
 
-  <!-- Paneel links: bordvorm, tegels, acties -->
+  <!-- Paneel links: twee weergaven (editor / scenario's) -->
   <aside id="ed-panel" class="ed-panel">
-    <header class="ed-head">
-      <p class="ed-kicker">De kolonisten van Gennep</p>
-      <h1 class="ed-title">Kaarteditor</h1>
-    </header>
+    <!-- Editor -->
+    <div class="ed-view ed-view-main">
+      <header class="ed-head">
+        <p class="ed-kicker">De kolonisten van Gennep</p>
+        <h1 class="ed-title">Kaarteditor</h1>
+        <p id="ed-mapname" class="ed-mapname"></p>
+      </header>
 
-    <section class="ed-section">
-      <h2 class="ed-label">Bordvorm</h2>
-      <div id="ed-shapes" class="ed-shapes"></div>
-    </section>
+      <section class="ed-section">
+        <div class="ed-label-row">
+          <h2 class="ed-label">Land</h2>
+          <span id="ed-count" class="ed-count"></span>
+        </div>
+        <div id="ed-palette-land" class="ed-palette"></div>
+      </section>
 
-    <section class="ed-section">
-      <div class="ed-label-row">
-        <h2 class="ed-label">Land</h2>
-        <span id="ed-count" class="ed-count"></span>
+      <section class="ed-section">
+        <div class="ed-label-row">
+          <h2 class="ed-label">Zee</h2>
+          <span id="ed-size" class="ed-count"></span>
+        </div>
+        <div id="ed-palette-zee" class="ed-palette ed-palette-zee"></div>
+      </section>
+
+      <section class="ed-section ed-grow">
+        <div class="ed-label-row">
+          <h2 class="ed-label">Havens</h2>
+          <span class="ed-label-hint">op de rand van het land</span>
+        </div>
+        <div id="ed-palette-haven" class="ed-palette ed-palette-haven"></div>
+      </section>
+
+      <section class="ed-section">
+        <button id="ed-play" type="button" class="ed-play" hidden>Spelen</button>
+        <div class="ed-actions">
+          <button id="ed-save" type="button">Opslaan</button>
+          <button id="ed-clear" type="button">Leegmaken</button>
+          <button id="ed-export" type="button">Exporteren</button>
+          <button id="ed-import" type="button">Importeren</button>
+        </div>
+        <input id="ed-file" type="file" accept="application/json,.json" hidden>
+      </section>
+
+      <p class="ed-tips">
+        <b>Klik</b> leg tegel · <b>klik</b> op tegel haalt weg<br>
+        <b>Slepen</b> meerdere tegels · <b>scroll</b> variant / draaien<br>
+        <b>+ / −</b> rond het bord: rij of kolom erbij/eraf (max. 10 × 6)<br>
+        Haven: kies een type en klik op de rand van een landtegel<br>
+        <b>1–9</b> kies tegel · <b>Esc</b> loslaten · <b>F</b> fullscreen
+      </p>
+
+      <div class="ed-bottom">
+        <button id="ed-open-scenarios" type="button" class="ed-scenarios-btn">Scenario's</button>
+        <div class="ed-footer">
+          <a class="ed-back" href="index.html">← Terug naar het spel</a>
+          <button id="ed-fullscreen" type="button" class="ed-link">Fullscreen</button>
+        </div>
       </div>
-      <div id="ed-palette-land" class="ed-palette"></div>
-    </section>
+    </div>
 
-    <section class="ed-section ed-grow">
-      <h2 class="ed-label">Zee &amp; havens</h2>
-      <div id="ed-palette-zee" class="ed-palette ed-palette-zee"></div>
-    </section>
+    <!-- Scenario's -->
+    <div class="ed-view ed-view-scenarios">
+      <header class="ed-head">
+        <button id="ed-close-scenarios" type="button" class="ed-link ed-back-btn">← Terug naar de editor</button>
+        <h1 class="ed-title">Scenario's</h1>
+        <p class="ed-mapname">Kies een kaart om verder te bewerken of te spelen.</p>
+      </header>
 
-    <section class="ed-section">
-      <div class="ed-actions">
-        <button id="ed-clear" type="button">Leegmaken</button>
-        <button id="ed-export" type="button">Exporteren</button>
-        <button id="ed-import" type="button">Importeren</button>
-        <button id="ed-fullscreen" type="button" class="btn-fullscreen">Fullscreen</button>
-      </div>
-      <a class="ed-back" href="index.html">← Terug naar het spel</a>
-      <input id="ed-file" type="file" accept="application/json,.json" hidden>
-    </section>
+      <section class="ed-section">
+        <h2 class="ed-label">Kant-en-klaar</h2>
+        <div id="ed-list-builtin" class="ed-list"></div>
+      </section>
 
-    <p class="ed-tips">
-      <b>Klik</b> leg tegel · <b>klik</b> op tegel haalt weg<br>
-      <b>Slepen</b> meerdere tegels · <b>scroll</b> variant / draaien<br>
-      Kust en havens draaien vanzelf naar het land<br>
-      <b>1–9</b> kies tegel · <b>Esc</b> loslaten · <b>F</b> fullscreen
-    </p>
+      <section class="ed-section">
+        <h2 class="ed-label">Eigen scenario's</h2>
+        <div id="ed-list-own" class="ed-list"></div>
+      </section>
+    </div>
   </aside>
 
   <main class="ed-stage">
     <svg id="ed-board" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet"></svg>
   </main>
 
+  <!-- Naam geven: opslaan, of opslaan + spelen -->
+  <div id="ed-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="ed-modal-title">
+    <form id="ed-modal-form" class="modal ed-modal">
+      <h3 id="ed-modal-title"></h3>
+      <p id="ed-modal-text"></p>
+      <label class="ed-field">
+        <span>Naam</span>
+        <input id="ed-name" type="text" maxlength="32" autocomplete="off" placeholder="Bijv. Eiland van de Niers">
+      </label>
+      <p id="ed-name-hint" class="ed-name-hint"></p>
+      <div id="ed-modal-actions" class="modal-actions"></div>
+    </form>
+  </div>
+
   <div id="toast" class="toast"></div>
 
-  <script src="js/hex.js?v=27"></script>
-  <script src="js/sea.js?v=27"></script>
-  <script src="js/editor.js?v=27"></script>
+  <script src="js/hex.js?v=28"></script>
+  <script src="js/board.js?v=28"></script>
+  <script src="js/sea.js?v=28"></script>
+  <script src="js/scenarios.js?v=28"></script>
+  <script src="js/editor.js?v=28"></script>
 </body>
 </html>

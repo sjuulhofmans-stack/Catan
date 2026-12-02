@@ -533,6 +533,188 @@ body.game-started .token {
   pointer-events: none;
   mix-blend-mode: screen; /* licht telt op bij de tegels */
 }
+
+/* ---------- Beurtwissel (js/turn-fx.js) ---------- */
+#turnfx {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: 7;
+  pointer-events: none;
+}
+
+/* Vak licht kort extra op als de komeet aankomt */
+/* (vervangt de fade-in-animatie van het vak, dus opacity hier vastzetten) */
+body.game-started .player-panel.turn-arrive { opacity: 1; animation: turn-arrive 0.9s cubic-bezier(0.2, 1.6, 0.4, 1); }
+body.game-started .corner-tl.turn-arrive, body.game-started .corner-tr.turn-arrive { animation-name: turn-arrive-flipped; }
+@keyframes turn-arrive {
+  0%   { transform: scale(1); }
+  35%  { transform: scale(1.08); box-shadow: 0 0 9vmin var(--player-color); }
+  100% { transform: scale(1); }
+}
+@keyframes turn-arrive-flipped {
+  0%   { transform: rotate(180deg) scale(1); }
+  35%  { transform: rotate(180deg) scale(1.08); box-shadow: 0 0 9vmin var(--player-color); }
+  100% { transform: rotate(180deg) scale(1); }
+}
+
+/* Banier "<naam> is aan de beurt" aan de kant van de speler */
+.turn-banner {
+  position: absolute;
+  z-index: 7;
+  left: 50%;
+  bottom: 9vmin;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4vmin;
+  padding: 1.6vmin 5vmin 1.8vmin;
+  background: #0d1512;
+  border: 0.35vmin solid var(--c, #fff);
+  border-radius: 2vmin;
+  box-shadow: 0 0 6vmin color-mix(in srgb, var(--c, #fff) 45%, transparent), 0 1.5vmin 4vmin rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateX(-50%) translateY(3vmin) scale(0.9);
+  transition: opacity 0.5s ease, transform 0.6s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+.turn-banner.show { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+.turn-banner-name { font-size: 5vmin; font-weight: 800; letter-spacing: 0.03em; color: var(--c, #fff); line-height: 1.05; }
+.turn-banner-sub { font-size: 2.2vmin; letter-spacing: 0.25em; text-transform: uppercase; color: var(--muted); }
+
+/* Links of rechts van het midden, aan de kant van de speler */
+.turn-banner.seat-bl, .turn-banner.seat-tl { left: 33%; }
+.turn-banner.seat-br, .turn-banner.seat-tr { left: 67%; }
+
+/* Spelers aan de overkant: bovenaan, op z'n kop */
+.turn-banner.seat-tl, .turn-banner.seat-tr {
+  bottom: auto;
+  top: 9vmin;
+  transform: translateX(-50%) rotate(180deg) translateY(3vmin) scale(0.9);
+}
+.turn-banner.seat-tl.show, .turn-banner.seat-tr.show { transform: translateX(-50%) rotate(180deg) translateY(0) scale(1); }
+
+/* ---------- Rover (js/rover.js) ---------- */
+#rover {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+#rover.choosing { pointer-events: auto; }
+
+/* Verduistering van de tegel (ook over het fiche heen) */
+.rover-shade { fill: url(#rover-shade); opacity: 0; transition: opacity 0.7s ease; }
+.rover-shade.in { animation: rover-shade-in 0.9s ease forwards; }
+.rover-shade.out { opacity: 0; }
+@keyframes rover-shade-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* Kiesmodus: landtegels pulseren in de kleur van de speler */
+.rover-hit {
+  fill: color-mix(in srgb, var(--c, #ff5a5a) 14%, transparent);
+  stroke: var(--c, #ff5a5a);
+  stroke-width: 0.045;
+  stroke-linejoin: round;
+  cursor: pointer;
+  animation: rover-pulse 1.6s ease-in-out infinite;
+  animation-delay: var(--d, 0ms);
+  transition: fill 0.15s;
+}
+.rover-hit:hover { fill: color-mix(in srgb, var(--c, #ff5a5a) 38%, transparent); stroke-width: 0.07; animation: none; }
+@keyframes rover-pulse {
+  0%, 100% { stroke-opacity: 0.35; }
+  50%      { stroke-opacity: 1; }
+}
+
+/* De gestalte */
+.rover-shadow { fill: rgba(0, 0, 0, 0.55); }
+.rover-cloak { fill: url(#rover-cloak); stroke: rgba(190, 170, 230, 0.4); stroke-width: 0.014; }
+.rover-fold { fill: none; stroke: rgba(0, 0, 0, 0.45); stroke-width: 0.018; stroke-linecap: round; }
+.rover-sash { fill: none; stroke: #6e1f2a; stroke-width: 0.035; stroke-linecap: round; }
+.rover-sack path:first-child { fill: #7a5a36; stroke: #3a2814; stroke-width: 0.014; }
+.rover-sack-tie { fill: none; stroke: #c9a46a; stroke-width: 0.014; stroke-linecap: round; }
+.rover-hood { fill: #1d1727; stroke: rgba(190, 170, 230, 0.45); stroke-width: 0.014; }
+.rover-face { fill: #040205; }
+.rover-eye { fill: #ffd36a; animation: rover-blink 6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.rover-eyeglow { animation: rover-glow 3.2s ease-in-out infinite; }
+@keyframes rover-blink {
+  0%, 46%, 50%, 100% { transform: scaleY(1); }
+  48%                { transform: scaleY(0.1); }
+}
+@keyframes rover-glow {
+  0%, 100% { opacity: 0.55; }
+  50%      { opacity: 1; }
+}
+
+/* Rustig ademen en drijvende mist */
+.rover-breathe { transform-box: fill-box; transform-origin: 50% 100%; animation: rover-breathe 3.6s ease-in-out infinite; }
+@keyframes rover-breathe {
+  0%, 100% { transform: scale(1, 1); }
+  50%      { transform: scale(1.015, 1.035); }
+}
+.rover-mist circle { transform-box: fill-box; transform-origin: center; animation: rover-mist 7s ease-in-out infinite; }
+.rover-mist circle:nth-child(2) { animation-delay: -2.3s; animation-duration: 8.5s; }
+.rover-mist circle:nth-child(3) { animation-delay: -4.6s; animation-duration: 9.5s; }
+@keyframes rover-mist {
+  0%, 100% { transform: translate(0, 0) scale(1); opacity: 0.7; }
+  50%      { transform: translate(0.06px, -0.05px) scale(1.25); opacity: 1; }
+}
+
+/* Verschijnen en landen (op de binnengroep: de buitengroep krijgt de positie via JS) */
+.rover-body { transform-box: fill-box; transform-origin: 50% 100%; }
+.rover.appear .rover-body { animation: rover-appear 1.1s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+.rover.land .rover-body { animation: rover-land 0.5s cubic-bezier(0.2, 1.6, 0.4, 1); }
+@keyframes rover-appear {
+  0%   { opacity: 0; transform: scale(0.3, 0.1); }
+  60%  { opacity: 1; }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes rover-land {
+  0%   { transform: scale(1.12, 0.84); }
+  100% { transform: scale(1); }
+}
+.rover-dust {
+  fill: none;
+  stroke: rgba(210, 190, 150, 0.7);
+  stroke-width: 0.03;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: rover-dust 0.8s ease-out both;
+}
+@keyframes rover-dust {
+  from { opacity: 1; transform: scale(0.6); }
+  to   { opacity: 0; transform: scale(2.1); }
+}
+
+/* Aanwijzing tijdens het kiezen */
+.rover-hint {
+  position: absolute;
+  z-index: 6;
+  left: var(--gutter);
+  top: 50%;
+  width: 28vmin;              /* links in het midden, tegenover de dobbelknop: vrij van het bord */
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3vmin;
+  padding: 1.2vmin 2vmin;
+  background: #0d1512;
+  border: 0.3vmin solid var(--c, #ff5a5a);
+  border-radius: 1.6vmin;
+  font-size: 2.2vmin;
+  color: var(--muted);
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-2vmin, -50%);
+  transition: opacity 0.4s ease, transform 0.4s ease;
+}
+.rover-hint b { font-size: 3vmin; color: var(--c, #ff5a5a); }
+.rover-hint.show { opacity: 1; transform: translate(0, -50%); }
 .tile image { transition: filter 0.35s ease; }
 .tile.dimmed image { filter: brightness(0.45) saturate(0.7); }
 
@@ -725,3 +907,34 @@ body.game-started .token {
   width: auto;
   filter: drop-shadow(0 1.2vmin 2.5vmin rgba(0, 0, 0, 0.6));
 }
+
+/* ---------- Havenbordje (gedeeld met de kaarteditor, js/board.js drawHarbor) ---------- */
+.harbor-badge-shadow { fill: rgba(0, 0, 0, 0.45); }
+.harbor-badge-disc { fill: #f3e6c4; stroke: #5a3d1f; stroke-width: 0.03; }
+.harbor-badge-ring { fill: none; stroke: #5a3d1f; stroke-width: 0.03; }
+.harbor-badge-text {
+  font: 700 0.16px system-ui, "Segoe UI", sans-serif;
+  fill: #3b2a14;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+.harbor-badge-ratio {
+  font: 700 0.11px system-ui, "Segoe UI", sans-serif;
+  fill: #fff;
+  stroke: #2b1d0c;
+  stroke-width: 0.025;
+  paint-order: stroke;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+/* ---------- Instellingen: gekozen kaart ---------- */
+.map-name { font-weight: 600; color: var(--accent); }
+.map-btn {
+  font-size: 2vmin;
+  padding: 0.8vmin 2vmin;
+  border-radius: 1vmin;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: var(--btn-bg);
+}
+.map-btn:hover { background: var(--btn-hover); }

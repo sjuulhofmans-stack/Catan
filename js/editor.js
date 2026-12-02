@@ -1,66 +1,68 @@
-// Kaarteditor: een leeg hexraster waarop je zelf tegels legt.
-// Losse pagina; later wordt dit ingebouwd in het spel (de kaart staat in localStorage onder STORAGE_KEY).
+// Kaarteditor: een rooster van zeshoeken (max. 10 breed × 6 hoog) dat je vult met land en zee,
+// met havens op de randen van het land. Volle kaarten kun je opslaan als eigen scenario en spelen.
+// Werkkaart in localStorage (STORAGE_KEY), eigen scenario's in SCENARIO_KEY; "Spelen" zet de kaart
+// in PLAY_MAP_KEY en opent index.html#spelen (main.js leest hem daar).
 const Editor = (() => {
   const SVG_NS = "http://www.w3.org/2000/svg";
   const STORAGE_KEY = "hexbord-editor-map";
+  const SCENARIO_KEY = "hexbord-scenarios";
+  const PLAY_MAP_KEY = "hexbord-play-map";
   const SIZE = 1;
+  const SQRT3 = Math.sqrt(3);
 
-  // Bordvormen als kolomlengtes (flat-top: kolommen van links naar rechts)
-  const SHAPES = [
-    { id: "basis",       name: "Basis",       columns: [3, 4, 5, 4, 3] },
-    { id: "uitbreiding", name: "Uitbreiding", columns: [3, 4, 5, 6, 5, 4, 3] },
-    { id: "groot",       name: "Groot",       columns: [4, 5, 6, 7, 6, 5, 4] },
-    { id: "zeevaarders", name: "Zeevaarders", columns: [5, 6, 7, 8, 7, 6, 5] },
-  ];
-  const DEFAULT_SHAPE = "uitbreiding";
+  // Roostergrootte: kolommen (breed) × rijen (hoog)
+  const MIN_W = 3, MAX_W = 10, MIN_H = 3, MAX_H = 6;
+  const DEFAULT_GRID = { q0: 0, q1: 4, row0: 0, row1: 3 }; // 5 × 4
+  const MAX_LAND = 64; // grens van de zee-shader
 
-  // Richtingen van de buren (flat-top). Index i hoort bij "stand" i+1 van de zee- en haventegels:
-  // stand 1 = kust boven, 2 = rechtsboven, 3 = rechtsonder, 4 = onder, 5 = linksonder, 6 = linksboven.
-  const DIRS = [[0, -1], [1, -1], [1, 0], [0, 1], [-1, 1], [-1, 0]];
+  // Buurrichtingen (flat-top), index i = stand i+1: 1 boven, 2 rechtsboven, … 6 linksboven
+  const DIRS = Board.DIRS;
 
-  // Tegelcatalogus.
+  // Tegelcatalogus
   //   land:   6 varianten (willekeurig, scroll wisselt)
   //   coast:  12 standen: 1-6 = één kustzijde (kust1), 7-12 = twee kustzijden (kust2)
-  //   harbor: 6 standen (steiger richting land)
-  //   sea:    open zee, geen afbeelding (de zee eronder blijft zichtbaar)
-  const HARBOR_TYPES = [
-    ["algemeen", "Haven 3:1"], ["hout", "Haven hout"], ["wol", "Haven wol"],
-    ["graan", "Haven graan"], ["steen", "Haven steen"], ["erts", "Haven erts"],
-  ];
+  //   sea:    open zee, doorzichtig (de bewegende zee eronder blijft zichtbaar)
+  //   harbor: geen tegel maar een steiger op de rand van een landtegel
   const TILES = [
     ...[
       ["hout", "Hout"], ["wol", "Wol"], ["graan", "Graan"], ["steen", "Steen"], ["erts", "Erts"],
       ["goud", "Goud"], ["woestijn", "Woestijn"], ["meer", "Meer"], ["vulkaan", "Vulkaan"],
     ].map(([id, name]) => ({ id, name, kind: "land", count: 6, group: "land" })),
-    { id: "zee",  name: "Open zee", kind: "sea",   count: 1,  group: "zee" },
-    { id: "kust", name: "Kust",     kind: "coast", count: 12, group: "zee" },
-    ...HARBOR_TYPES.map(([t, name]) => ({ id: `haven_${t}`, name, kind: "harbor", count: 6, group: "zee" })),
+    { id: "zee",  name: "Zee",  kind: "sea",   count: 1,  group: "zee" },
+    { id: "kust", name: "Kust", kind: "coast", count: 12, group: "zee" },
+    ...[
+      ["algemeen", "3:1"], ["hout", "Hout"], ["wol", "Wol"], ["graan", "Graan"], ["steen", "Steen"], ["erts", "Erts"],
+    ].map(([type, name]) => ({ id: `haven_${type}`, type, name, kind: "harbor", group: "haven" })),
   ];
   const TILE = Object.fromEntries(TILES.map((t) => [t.id, t]));
-  const ROTATES = (id) => TILE[id].kind === "coast" || TILE[id].kind === "harbor";
+  const ROTATES = (id) => TILE[id]?.kind === "coast";
+  const isHarborSel = () => TILE[selected]?.kind === "harbor";
 
   function tileSrc(id, variant) {
     const t = TILE[id];
     if (t.kind === "land") return `assets/tiles/land/${id}_${variant}.webp`;
     if (t.kind === "coast") return variant <= 6 ? `assets/tiles/zee/kust1_${variant}.webp` : `assets/tiles/zee/kust2_${variant - 6}.webp`;
-    if (t.kind === "harbor") return `assets/tiles/zee/${id}_${variant}.webp`;
     return null;
   }
 
   const W = 2 * SIZE * 1.004;            // zelfde maat als in board.js (geen naadjes)
-  const H = Math.sqrt(3) * SIZE * 1.004;
+  const H = SQRT3 * SIZE * 1.004;
 
   const $ = (id) => document.getElementById(id);
   const svg = $("ed-board");
 
-  let shape = SHAPES.find((s) => s.id === DEFAULT_SHAPE);
-  let cells = new Map();   // key -> { q, r, center, corners, g, tile }
+  let grid = { ...DEFAULT_GRID };
+  let cells = new Map();   // key -> { q, r, key, center, g, tile }
   let placed = new Map();  // key -> { terrain, variant, auto }
+  let harbors = new Map(); // "q,r,dir" -> { q, r, dir, type, nodes }
+  let mapName = "";        // naam van het geladen/opgeslagen scenario
+  let dirty = false;       // aangepast sinds laden/opslaan
   let selected = null;     // tegel-id of null
   let drag = null;         // null | "place" | "erase"
   let hoverKey = null;
+  let hoverEdge = null;
 
-  let layerCells, layerTiles, layerFx, ghost, ghostWater, hoverRing;
+  let layerCells, layerTiles, layerPiers, layerBadges, layerFx, layerCtl, ghost, ghostWater, ghostHarbor, hoverRing;
 
   // ---------- Hulpjes ----------
   function el(name, attrs = {}) {
@@ -70,47 +72,109 @@ const Editor = (() => {
   }
 
   const pointsOf = (corners) => corners.map((c) => `${c.x},${c.y}`).join(" ");
-  const neighborKey = (cell, i) => `${cell.q + DIRS[i][0]},${cell.r + DIRS[i][1]}`;
+  const keyOf = (q, r) => `${q},${r}`;
+  const neighborKey = (cell, i) => keyOf(cell.q + DIRS[i][0], cell.r + DIRS[i][1]);
   const isLand = (key) => TILE[placed.get(key)?.terrain]?.kind === "land";
+  const landCount = () => [...placed.values()].filter((t) => TILE[t.terrain].kind === "land").length;
 
-  // Kolommen -> axiale coördinaten, verticaal gecentreerd. Basis (3-4-5-4-3) geeft dezelfde
-  // sleutels als Hex.generateHexagon(2) in het spel.
+  // Offset-rijen: kolom q, rij = r + floor(q/2). Oneven kolommen liggen een halve tegel lager.
+  const rowOf = (q, r) => r + Math.floor(q / 2);
+  const rOf = (q, row) => row - Math.floor(q / 2);
+  const gridW = (g = grid) => g.q1 - g.q0 + 1;
+  const gridH = (g = grid) => g.row1 - g.row0 + 1;
+  const inGrid = (q, r, g = grid) => q >= g.q0 && q <= g.q1 && rowOf(q, r) >= g.row0 && rowOf(q, r) <= g.row1;
+
+  function gridHexes(g = grid) {
+    const out = [];
+    for (let q = g.q0; q <= g.q1; q++) {
+      for (let row = g.row0; row <= g.row1; row++) out.push({ q, r: rOf(q, row) });
+    }
+    return out;
+  }
+
+  const isComplete = () => cells.size > 0 && placed.size === cells.size;
+
+  // ---------- Opslaan / laden ----------
+  function serialize() {
+    return {
+      version: 2,
+      name: mapName || undefined,
+      grid: { ...grid },
+      tiles: [...placed].map(([key, t]) => {
+        const [q, r] = key.split(",").map(Number);
+        return { q, r, terrain: t.terrain, variant: t.variant, ...(ROTATES(t.terrain) && !t.auto ? { auto: false } : {}) };
+      }),
+      harbors: [...harbors.values()].map(({ q, r, dir, type }) => ({ q, r, dir, type })),
+    };
+  }
+
+  function save() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...serialize(), dirty })); } catch { /* privémodus e.d. */ }
+  }
+
+  function clampGrid(g) {
+    const n = (v, d) => (Number.isFinite(v) ? Math.round(v) : d);
+    const out = { q0: n(g.q0, 0), q1: n(g.q1, 4), row0: n(g.row0, 0), row1: n(g.row1, 3) };
+    if (out.q1 < out.q0 + MIN_W - 1) out.q1 = out.q0 + MIN_W - 1;
+    if (out.q1 > out.q0 + MAX_W - 1) out.q1 = out.q0 + MAX_W - 1;
+    if (out.row1 < out.row0 + MIN_H - 1) out.row1 = out.row0 + MIN_H - 1;
+    if (out.row1 > out.row0 + MAX_H - 1) out.row1 = out.row0 + MAX_H - 1;
+    return out;
+  }
+
+  // Oude kaarten (versie 1, bordvormen als kolomlengtes) omzetten
   function shapeHexes(columns) {
     const mid = (columns.length - 1) / 2;
     const out = [];
     columns.forEach((len, i) => {
       const q = i - mid;
       const start = Math.ceil(-(len - 1) / 2 - q / 2);
-      for (let r = start; r < start + len; r++) out.push({ q, r, s: -q - r });
+      for (let r = start; r < start + len; r++) out.push({ q, r });
     });
     return out;
   }
 
-  // ---------- Opslaan / laden ----------
-  function serialize() {
-    return {
-      version: 1,
-      shape: shape.id,
-      columns: shape.columns,
-      tiles: [...placed].map(([key, t]) => {
-        const [q, r] = key.split(",").map(Number);
-        return { q, r, terrain: t.terrain, variant: t.variant, ...(ROTATES(t.terrain) && !t.auto ? { auto: false } : {}) };
-      }),
-    };
-  }
-
-  function save() {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(serialize())); } catch { /* privémodus e.d. */ }
-  }
-
   function load(data) {
-    shape = SHAPES.find((s) => s.id === data?.shape) ?? SHAPES.find((s) => s.id === DEFAULT_SHAPE);
     placed = new Map();
-    for (const t of data?.tiles ?? []) {
+    harbors = new Map();
+    mapName = typeof data?.name === "string" ? data.name : "";
+    dirty = Boolean(data?.dirty);
+    const tiles = Array.isArray(data?.tiles) ? data.tiles : [];
+
+    if (data?.grid) {
+      grid = clampGrid(data.grid);
+    } else if (Array.isArray(data?.columns) || tiles.length) {
+      // Versie 1: rooster rond de gelegde tegels (of de oude bordvorm)
+      const hexes = tiles.length ? tiles : shapeHexes(data.columns);
+      const qs = hexes.map((h) => h.q), rows = hexes.map((h) => rowOf(h.q, h.r));
+      grid = clampGrid({ q0: Math.min(...qs), q1: Math.max(...qs), row0: Math.min(...rows), row1: Math.max(...rows) });
+    } else {
+      grid = { ...DEFAULT_GRID };
+    }
+
+    const oldHarbors = [];
+    for (const t of tiles) {
+      if (!inGrid(t.q, t.r)) continue;
+      // Versie 1 had havens als hele tegels (stand = richting van de steiger naar het land)
+      if (String(t.terrain).startsWith("haven_")) {
+        oldHarbors.push(t);
+        placed.set(keyOf(t.q, t.r), { terrain: "zee", variant: 1, auto: true });
+        continue;
+      }
       const def = TILE[t.terrain];
-      if (!def) continue;
+      if (!def || def.kind === "harbor") continue;
       const variant = Math.min(def.count, Math.max(1, t.variant | 0 || 1));
-      placed.set(`${t.q},${t.r}`, { terrain: t.terrain, variant, auto: t.auto !== false });
+      placed.set(keyOf(t.q, t.r), { terrain: t.terrain, variant, auto: t.auto !== false });
+    }
+    for (const t of oldHarbors) {
+      const i = ((t.variant | 0) - 1 + 6) % 6;
+      const land = { q: t.q + DIRS[i][0], r: t.r + DIRS[i][1] };
+      const type = String(t.terrain).slice(6);
+      if (isLand(keyOf(land.q, land.r))) harbors.set(`${land.q},${land.r},${(i + 3) % 6}`, { q: land.q, r: land.r, dir: (i + 3) % 6, type });
+    }
+    for (const h of Array.isArray(data?.harbors) ? data.harbors : []) {
+      if (!Board.HARBOR_TYPES.includes(h.type) || !DIRS[h.dir]) continue;
+      harbors.set(`${h.q},${h.r},${h.dir}`, { q: h.q, r: h.r, dir: h.dir, type: h.type });
     }
   }
 
@@ -118,50 +182,60 @@ const Editor = (() => {
   function buildBoard() {
     cells = new Map();
     svg.replaceChildren();
+    Board.ensureHarborDefs(svg);
     layerCells = el("g", { class: "ed-cells" });
     layerTiles = el("g", { class: "ed-tiles" });
+    layerPiers = el("g", { class: "ed-piers" });
+    layerBadges = el("g", { class: "ed-badges" });
     layerFx = el("g", { class: "ed-fx" });
+    layerCtl = el("g", { class: "ed-controls" });
     ghost = el("image", { class: "ed-ghost", width: W, height: H, preserveAspectRatio: "none" });
     ghost.style.display = "none";
-    ghostWater = el("polygon", { class: "ed-ghost ed-water" });
+    ghostWater = el("polygon", { class: "ed-ghost ed-ghost-water" });
     ghostWater.style.display = "none";
+    ghostHarbor = el("g", { class: "ed-ghost-harbor" });
     hoverRing = el("polygon", { class: "ed-hover" });
     hoverRing.style.display = "none";
 
-    const all = [];
-    for (const hex of shapeHexes(shape.columns)) {
-      const key = Hex.key(hex);
-      const center = Hex.toPixel(hex, SIZE);
-      const corners = Hex.corners(center, SIZE * 0.96);
-      all.push(...Hex.corners(center, SIZE));
-      const ring = Hex.distance(hex, { q: 0, r: 0, s: 0 });
-
-      const g = el("g", { class: "ed-cell", "data-key": key, style: `--d: ${ring * 60 + Math.random() * 80}ms` });
-      g.append(el("polygon", { class: "ed-slot", points: pointsOf(corners) }));
-      g.append(el("polygon", { class: "ed-hit", points: pointsOf(Hex.corners(center, SIZE)) }));
-      layerCells.append(g);
-      cells.set(key, { ...hex, key, center, corners, g, tile: null });
-    }
-
-    // Tegels die buiten de nieuwe vorm vallen, vervallen
-    let dropped = 0;
-    for (const key of [...placed.keys()]) {
-      if (!cells.has(key)) { placed.delete(key); dropped++; }
-    }
-
-    const p = 0.5 * SIZE;
-    const xs = all.map((c) => c.x), ys = all.map((c) => c.y);
-    const minX = Math.min(...xs) - p, minY = Math.min(...ys) - p;
-    svg.setAttribute("viewBox", `${minX} ${minY} ${Math.max(...xs) + p - minX} ${Math.max(...ys) + p - minY}`);
-
-    svg.append(layerCells, layerTiles, ghost, ghostWater, layerFx, hoverRing);
+    svg.append(layerCells, layerTiles, ghost, ghostWater, layerPiers, layerBadges, ghostHarbor, layerFx, hoverRing, layerCtl);
+    syncCells({ initial: true });
     for (const [key, t] of placed) {
       drawTile(key, t);
-      cells.get(key).tile.style.animationDelay = `${300 + Hex.distance(cells.get(key), { q: 0, r: 0, s: 0 }) * 90}ms`;
+      const c = cells.get(key).center;
+      cells.get(key).tile.style.animationDelay = `${300 + Math.hypot(c.x - viewCenter().x, c.y - viewCenter().y) * 50}ms`;
     }
-
+    for (const h of harbors.values()) drawHarborNodes(h);
+    validateHarbors({ quiet: true });
+    updateView(false);
     updateSea();
     updateCounts();
+  }
+
+  // Vakken gelijk trekken met het rooster: nieuwe vakken komen erbij, vakken buiten het rooster
+  // verdwijnen (met hun tegel). Bestaande vakken blijven staan (geen nieuwe animatie).
+  function syncCells({ initial = false } = {}) {
+    const want = new Map(gridHexes().map((h) => [keyOf(h.q, h.r), h]));
+    let dropped = 0;
+    for (const [key, cell] of cells) {
+      if (want.has(key)) continue;
+      if (placed.has(key)) { placed.delete(key); dropped++; }
+      cell.tile?.remove();
+      cell.g.classList.add("out");
+      cell.g.addEventListener("animationend", () => cell.g.remove(), { once: true });
+      setTimeout(() => cell.g.remove(), 600);
+      cells.delete(key);
+    }
+    for (const [key, hex] of want) {
+      if (cells.has(key)) continue;
+      const center = Hex.toPixel(hex, SIZE);
+      const d = initial ? Math.hypot(center.x - viewCenter().x, center.y - viewCenter().y) * 45 + Math.random() * 80 : Math.random() * 120;
+      const g = el("g", { class: "ed-cell", "data-key": key, style: `--d: ${d}ms` });
+      g.append(el("polygon", { class: "ed-slot", points: pointsOf(Hex.corners(center, SIZE * 0.97)) }));
+      g.append(el("polygon", { class: "ed-hit", points: pointsOf(Hex.corners(center, SIZE)) }));
+      layerCells.append(g);
+      cells.set(key, { ...hex, key, center, g, tile: null });
+    }
+    for (const key of [...placed.keys()]) if (!cells.has(key)) placed.delete(key);
     return dropped;
   }
 
@@ -170,15 +244,8 @@ const Editor = (() => {
     cell.tile?.remove();
     const src = tileSrc(t.terrain, t.variant);
     const node = src
-      ? el("image", {
-          href: src,
-          x: cell.center.x - W / 2,
-          y: cell.center.y - H / 2,
-          width: W,
-          height: H,
-          preserveAspectRatio: "none",
-        })
-      : el("polygon", { class: "ed-water", points: pointsOf(Hex.corners(cell.center, SIZE)) });
+      ? el("image", { href: src, x: cell.center.x - W / 2, y: cell.center.y - H / 2, width: W, height: H, preserveAspectRatio: "none" })
+      : el("polygon", { class: "ed-sea", points: pointsOf(Hex.corners(cell.center, SIZE * 0.985)) });
     node.classList.add("ed-tile");
     node.dataset.key = key;
     if (animate) node.classList.add("drop");
@@ -191,10 +258,108 @@ const Editor = (() => {
     cell.g.classList.add("filled");
   }
 
-  function ripple(cell, cls) {
-    const poly = el("polygon", { class: `ed-ripple ${cls}`, points: pointsOf(Hex.corners(cell.center, SIZE)) });
+  function ripple(center, cls) {
+    const poly = el("polygon", { class: `ed-ripple ${cls}`, points: pointsOf(Hex.corners(center, SIZE)) });
     poly.addEventListener("animationend", () => poly.remove());
     layerFx.append(poly);
+  }
+
+  // ---------- Beeld: vaste maat (ruimte voor 10 × 6), gecentreerd op het rooster ----------
+  const MARGIN = 1.25;
+  const VIEW_W = 1.5 * (MAX_W - 1) + 2 + 2 * MARGIN;
+  const VIEW_H = SQRT3 * (MAX_H + 0.5) + 2 * MARGIN;
+  let vb = null, vbAnim = 0;
+
+  function gridBox() {
+    const pts = gridHexes().map((h) => Hex.toPixel(h, SIZE));
+    const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+    return { minX: Math.min(...xs) - SIZE, maxX: Math.max(...xs) + SIZE, minY: Math.min(...ys) - (SQRT3 / 2) * SIZE, maxY: Math.max(...ys) + (SQRT3 / 2) * SIZE };
+  }
+
+  function viewCenter() {
+    const b = gridBox();
+    return { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 };
+  }
+
+  function updateView(animate = true) {
+    const c = viewCenter();
+    const target = { x: c.x - VIEW_W / 2, y: c.y - VIEW_H / 2, w: VIEW_W, h: VIEW_H };
+    cancelAnimationFrame(vbAnim);
+    renderControls();
+    if (!vb || !animate) { vb = target; applyView(); return; }
+    const from = { ...vb };
+    const t0 = performance.now();
+    const step = (now) => {
+      const k = Math.min(1, (now - t0) / 380);
+      const e = 1 - (1 - k) ** 3;
+      vb = { x: from.x + (target.x - from.x) * e, y: from.y + (target.y - from.y) * e, w: VIEW_W, h: VIEW_H };
+      applyView();
+      if (k < 1) vbAnim = requestAnimationFrame(step);
+    };
+    vbAnim = requestAnimationFrame(step);
+  }
+
+  function applyView() {
+    svg.setAttribute("viewBox", `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+    Sea.resize(); // de kust van de zee schuift mee
+  }
+
+  // ---------- Rijen en kolommen: + / − aan elke kant ----------
+  const SIDES = {
+    top:    { label: "rij boven",     axis: "h" },
+    bottom: { label: "rij onder",     axis: "h" },
+    left:   { label: "kolom links",   axis: "w" },
+    right:  { label: "kolom rechts",  axis: "w" },
+  };
+
+  function renderControls() {
+    layerCtl.replaceChildren();
+    const b = gridBox();
+    const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
+    const gap = 0.42, out = 0.78;
+    const pos = {
+      top:    [[cx - gap, b.minY - out], [cx + gap, b.minY - out]],
+      bottom: [[cx - gap, b.maxY + out], [cx + gap, b.maxY + out]],
+      left:   [[b.minX - out, cy - gap], [b.minX - out, cy + gap]],
+      right:  [[b.maxX + out, cy - gap], [b.maxX + out, cy + gap]],
+    };
+    for (const [side, def] of Object.entries(SIDES)) {
+      const size = def.axis === "h" ? gridH() : gridW();
+      const [lo, hi] = def.axis === "h" ? [MIN_H, MAX_H] : [MIN_W, MAX_W];
+      [["add", "+", size < hi], ["remove", "−", size > lo]].forEach(([op, sign, ok], i) => {
+        const [x, y] = pos[side][i];
+        const g = el("g", { class: `ed-ctl ${op}${ok ? "" : " disabled"}`, "data-ctl": `${op}-${side}`, transform: `translate(${x} ${y})` });
+        const title = el("title");
+        title.textContent = ok
+          ? `${op === "add" ? "Voeg" : "Haal"} ${def.label} ${op === "add" ? "toe" : "weg"}`
+          : `${def.axis === "h" ? "Hoogte" : "Breedte"}: ${op === "add" ? "maximaal" : "minimaal"} ${op === "add" ? hi : lo}`;
+        g.append(title, el("circle", { r: 0.27 }));
+        const t = el("text", { y: 0.01 });
+        t.textContent = sign;
+        g.append(t);
+        layerCtl.append(g);
+      });
+    }
+  }
+
+  function resizeGrid(op, side) {
+    const g = { ...grid };
+    const d = op === "add" ? 1 : -1;
+    if (side === "top") g.row0 -= d;
+    if (side === "bottom") g.row1 += d;
+    if (side === "left") g.q0 -= d;
+    if (side === "right") g.q1 += d;
+    if (gridW(g) < MIN_W || gridW(g) > MAX_W || gridH(g) < MIN_H || gridH(g) > MAX_H) {
+      toast(op === "add"
+        ? `Maximaal ${MAX_W} breed en ${MAX_H} hoog`
+        : `Minimaal ${MIN_W} breed en ${MIN_H} hoog`);
+      return;
+    }
+    grid = g;
+    const dropped = syncCells();
+    if (dropped) toast(`${dropped} ${dropped === 1 ? "tegel" : "tegels"} weggehaald`);
+    updateView(true);
+    changed();
   }
 
   // ---------- Varianten en standen ----------
@@ -211,15 +376,13 @@ const Editor = (() => {
     return pool[Math.floor(Math.random() * pool.length)];
   }
 
-  // Kust/haven: stand die naar het aangrenzende land wijst (null = geen land ernaast)
-  function orient(key, terrain) {
+  // Kust: stand die naar het aangrenzende land wijst (null = geen land ernaast)
+  function orient(key) {
     const cell = cells.get(key);
     const land = DIRS.map((_, i) => isLand(neighborKey(cell, i)));
-    if (TILE[terrain].kind === "coast") {
-      // Twee kustzijden: stand j bedekt richting j-2 en j-1 (stand 1 = linksboven + boven)
-      for (let j = 1; j <= 6; j++) {
-        if (land[(j + 4) % 6] && land[j - 1]) return 6 + j;
-      }
+    // Twee kustzijden: stand j bedekt richting j-2 en j-1 (stand 1 = linksboven + boven)
+    for (let j = 1; j <= 6; j++) {
+      if (land[(j + 4) % 6] && land[j - 1]) return 6 + j;
     }
     const i = land.indexOf(true);
     return i >= 0 ? i + 1 : null;
@@ -228,18 +391,19 @@ const Editor = (() => {
   function newTile(key, terrain) {
     const def = TILE[terrain];
     if (def.kind === "land") return { terrain, variant: pickVariant(key, terrain), auto: true };
-    if (ROTATES(terrain)) return { terrain, variant: orient(key, terrain) ?? 1, auto: true };
+    if (ROTATES(terrain)) return { terrain, variant: orient(key) ?? 1, auto: true };
     return { terrain, variant: 1, auto: true };
   }
 
-  // Na een wijziging in het land: automatisch gedraaide kust/havens rondom bijwerken
+  // Na een wijziging in het land: automatisch gedraaide kusttegels rondom bijwerken
   function reorientAround(key) {
     const cell = cells.get(key);
+    if (!cell) return;
     for (let i = 0; i < 6; i++) {
       const nk = neighborKey(cell, i);
       const t = placed.get(nk);
       if (!t || !t.auto || !ROTATES(t.terrain)) continue;
-      const v = orient(nk, t.terrain);
+      const v = orient(nk);
       if (v && v !== t.variant) setVariant(nk, v);
     }
   }
@@ -256,11 +420,12 @@ const Editor = (() => {
 
   // ---------- Tegels leggen / weghalen ----------
   function place(key) {
-    if (!selected || placed.has(key)) return;
+    if (!selected || isHarborSel() || placed.has(key)) return;
+    if (TILE[selected].kind === "land" && landCount() >= MAX_LAND) { toast(`Maximaal ${MAX_LAND} landtegels`); return; }
     const t = newTile(key, selected);
     placed.set(key, t);
     drawTile(key, t);
-    ripple(cells.get(key), "place");
+    ripple(cells.get(key).center, "place");
     if (TILE[t.terrain].kind === "land") reorientAround(key);
     changed();
   }
@@ -279,12 +444,12 @@ const Editor = (() => {
       node.addEventListener("animationend", () => node.remove(), { once: true });
       setTimeout(() => node.remove(), 600); // terugval als de animatie niet afgaat
     }
-    ripple(cell, "erase");
+    ripple(cell.center, "erase");
     if (TILE[t.terrain].kind === "land") reorientAround(key);
     changed();
   }
 
-  // Scrollen: land = andere variant, kust/haven = draaien (daarna niet meer automatisch)
+  // Scrollen: land = andere variant, kust = draaien (daarna niet meer automatisch)
   function cycleVariant(key, dir) {
     const t = placed.get(key);
     const count = TILE[t?.terrain]?.count ?? 1;
@@ -292,10 +457,91 @@ const Editor = (() => {
     t.auto = false;
     setVariant(key, ((t.variant - 1 + dir + count) % count) + 1);
     updateHover();
+    dirty = true;
     save();
+    renderMapName();
+  }
+
+  // ---------- Havens: op de rand van een landtegel die aan zee (of een leeg vak) grenst ----------
+  function edgeGeo(q, r, dir) {
+    const c = Hex.toPixel({ q, r }, SIZE);
+    const n = Hex.toPixel({ q: q + DIRS[dir][0], r: r + DIRS[dir][1] }, SIZE);
+    const len = Math.hypot(n.x - c.x, n.y - c.y);
+    return { x: (c.x + n.x) / 2, y: (c.y + n.y) / 2, nx: (n.x - c.x) / len, ny: (n.y - c.y) / len };
+  }
+
+  const harborValid = (h) => isLand(keyOf(h.q, h.r)) && !isLand(keyOf(h.q + DIRS[h.dir][0], h.r + DIRS[h.dir][1]));
+
+  // Dichtstbijzijnde geldige rand bij punt p (bordcoördinaten)
+  function nearestEdge(p) {
+    let best = null, bestD = 0.75;
+    for (const key of placed.keys()) {
+      if (!isLand(key)) continue;
+      const { q, r } = cells.get(key);
+      for (let dir = 0; dir < 6; dir++) {
+        if (!harborValid({ q, r, dir })) continue;
+        const e = edgeGeo(q, r, dir);
+        const d = Math.hypot(p.x - e.x, p.y - e.y);
+        if (d < bestD) { bestD = d; best = { q, r, dir, ...e }; }
+      }
+    }
+    return best;
+  }
+
+  function drawHarborNodes(h) {
+    h.nodes?.forEach((n) => n.remove());
+    const { pier, badge } = Board.drawHarbor({ ...edgeGeo(h.q, h.r, h.dir), type: h.type }, { size: SIZE, cls: "ed-harbor" });
+    const hkey = `${h.q},${h.r},${h.dir}`;
+    pier.dataset.harbor = hkey;
+    badge.dataset.harbor = hkey;
+    layerPiers.append(pier);
+    layerBadges.append(badge);
+    h.nodes = [pier, badge];
+  }
+
+  function removeHarborNodes(h) {
+    for (const n of h.nodes ?? []) {
+      n.classList.add("lift");
+      setTimeout(() => n.remove(), 350);
+    }
+  }
+
+  function removeHarbor(hkey) {
+    const h = harbors.get(hkey);
+    if (!h) return;
+    harbors.delete(hkey);
+    removeHarborNodes(h);
+    changed();
+  }
+
+  // Klik op een rand met een haven gekozen: leggen, vervangen (ander type) of weghalen (zelfde type)
+  function toggleHarbor(edge, type) {
+    const hkey = `${edge.q},${edge.r},${edge.dir}`;
+    const old = harbors.get(hkey);
+    if (old) removeHarborNodes(old);
+    if (old?.type === type) { harbors.delete(hkey); changed(); return; }
+    const h = { q: edge.q, r: edge.r, dir: edge.dir, type };
+    harbors.set(hkey, h);
+    drawHarborNodes(h);
+    h.nodes.forEach((n) => n.classList.add("drop"));
+    changed();
+  }
+
+  // Havens die niet meer aan zee liggen (land weg, of land ernaast gelegd) verdwijnen
+  function validateHarbors({ quiet = false } = {}) {
+    let n = 0;
+    for (const [hkey, h] of harbors) {
+      if (harborValid(h) && cells.has(keyOf(h.q, h.r))) continue;
+      harbors.delete(hkey);
+      quiet ? h.nodes?.forEach((x) => x.remove()) : removeHarborNodes(h);
+      n++;
+    }
+    return n;
   }
 
   function changed() {
+    validateHarbors();
+    dirty = true;
     save();
     updateSea();
     updateCounts();
@@ -310,54 +556,38 @@ const Editor = (() => {
   }
 
   // ---------- Paneel ----------
-  function renderShapes() {
-    const wrap = $("ed-shapes");
-    wrap.replaceChildren();
-    for (const s of SHAPES) {
-      const total = s.columns.reduce((a, b) => a + b, 0);
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "ed-shape" + (s.id === shape.id ? " selected" : "");
-      b.innerHTML = `<span class="ed-shape-name"></span><span class="ed-shape-cols"></span><span class="ed-shape-total">${total} vakken</span>`;
-      b.querySelector(".ed-shape-name").textContent = s.name;
-      b.querySelector(".ed-shape-cols").textContent = s.columns.join("-");
-      b.addEventListener("click", () => setShape(s.id));
-      wrap.append(b);
-    }
-  }
-
-  function setShape(id) {
-    if (id === shape.id) return;
-    shape = SHAPES.find((s) => s.id === id);
-    document.body.classList.remove("ed-ready");
-    const dropped = buildBoard();
-    renderShapes();
-    save();
-    requestAnimationFrame(() => document.body.classList.add("ed-ready"));
-    if (dropped) toast(`${dropped} ${dropped === 1 ? "tegel viel" : "tegels vielen"} buiten het nieuwe bord`);
-  }
-
   // Sneltoetsen: 1-9 voor land
   const HOTKEYS = TILES.filter((t) => t.group === "land").map((t) => t.id);
 
+  function harborPreview(type) {
+    const s = el("svg", { viewBox: "-0.62 -0.5 1.24 1", class: "ed-harbor-preview" });
+    Board.ensureHarborDefs(s);
+    s.append(el("polygon", { class: "ed-preview-sea", points: "-0.62,0.5 0.62,0.5 0.62,0.12 -0.62,0.12" }));
+    s.append(el("polygon", { class: "ed-preview-land", points: "-0.62,-0.5 0.62,-0.5 0.62,0.12 -0.62,0.12" }));
+    const { pier, badge } = Board.drawHarbor({ x: 0, y: 0.12, nx: 0, ny: 1, type }, { size: 1, cls: "pv" });
+    s.append(pier, badge);
+    return s;
+  }
+
   function renderPalette() {
-    for (const group of ["land", "zee"]) {
+    for (const group of ["land", "zee", "haven"]) {
       const wrap = $(`ed-palette-${group}`);
       wrap.replaceChildren();
       for (const t of TILES.filter((x) => x.group === group)) {
         const hot = HOTKEYS.indexOf(t.id) + 1;
-        // Voorbeeld: kust met twee zijden, haven met de steiger naar boven
-        const preview = tileSrc(t.id, t.kind === "coast" ? 8 : 1);
         const b = document.createElement("button");
         b.type = "button";
         b.className = "ed-swatch";
         b.dataset.terrain = t.id;
-        b.title = hot ? `${t.name} (${hot})` : t.name;
+        b.title = t.kind === "harbor" ? `Haven ${t.name}` : hot ? `${t.name} (${hot})` : t.name;
+        // Voorbeeld: kust met twee zijden, zee als water, haven als steiger met bordje
+        const preview = t.kind === "land" || t.kind === "coast" ? tileSrc(t.id, t.kind === "coast" ? 8 : 1) : null;
         b.innerHTML = `
-          <span class="ed-swatch-img">${preview ? `<img alt="" draggable="false" src="${preview}">` : `<span class="ed-swatch-water"></span>`}</span>
+          <span class="ed-swatch-img">${preview ? `<img alt="" draggable="false" src="${preview}">` : t.kind === "sea" ? `<span class="ed-swatch-water"></span>` : ""}</span>
           <span class="ed-swatch-name"></span>
           ${hot ? `<span class="ed-swatch-key">${hot}</span>` : ""}
           <span class="ed-swatch-count"></span>`;
+        if (t.kind === "harbor") b.querySelector(".ed-swatch-img").append(harborPreview(t.type));
         b.querySelector(".ed-swatch-name").textContent = t.name;
         b.addEventListener("click", () => select(selected === t.id ? null : t.id));
         wrap.append(b);
@@ -369,29 +599,64 @@ const Editor = (() => {
     selected = terrain;
     document.querySelectorAll(".ed-swatch").forEach((b) => b.classList.toggle("selected", b.dataset.terrain === terrain));
     document.body.classList.toggle("ed-has-selection", Boolean(terrain));
+    document.body.classList.toggle("ed-sel-harbor", isHarborSel());
+    document.body.classList.toggle("ed-sel-tile", Boolean(terrain) && !isHarborSel());
+    hoverEdge = null;
     updateHover();
   }
 
   function updateCounts() {
     const counts = {};
     for (const t of placed.values()) counts[t.terrain] = (counts[t.terrain] ?? 0) + 1;
+    for (const h of harbors.values()) counts[`haven_${h.type}`] = (counts[`haven_${h.type}`] ?? 0) + 1;
     document.querySelectorAll(".ed-swatch").forEach((b) => {
       const n = counts[b.dataset.terrain] ?? 0;
       const c = b.querySelector(".ed-swatch-count");
       c.textContent = n || "";
       c.hidden = !n;
     });
-    $("ed-count").textContent = `${placed.size} / ${cells.size}`;
+    const complete = isComplete();
+    $("ed-count").textContent = `${placed.size} / ${cells.size} vakken`;
+    $("ed-count").classList.toggle("complete", complete);
+    $("ed-size").textContent = `bord ${gridW()} × ${gridH()}`;
+
+    const playable = complete && landCount() > 0;
+    const play = $("ed-play");
+    if (playable && play.hidden) { play.hidden = false; play.classList.remove("pop"); void play.offsetWidth; play.classList.add("pop"); }
+    if (!playable) play.hidden = true;
+    const saveBtn = $("ed-save");
+    saveBtn.disabled = !complete;
+    saveBtn.title = complete ? "Opslaan als eigen scenario" : `Eerst alle vakken vullen (nog ${cells.size - placed.size})`;
+    renderMapName();
   }
 
-  // ---------- Aanwijzen: spooktegel op een leeg vak ----------
+  function renderMapName() {
+    const left = cells.size - placed.size;
+    const name = mapName ? `${mapName}${dirty ? " · aangepast" : ""}` : "Nieuwe kaart";
+    $("ed-mapname").textContent = left ? `${name} · nog ${left} ${left === 1 ? "vak" : "vakken"} leeg` : `${name} · compleet`;
+  }
+
+  // ---------- Aanwijzen: spooktegel op een leeg vak, spookhaven op een rand ----------
   function updateHover() {
     const cell = hoverKey && cells.get(hoverKey);
     ghost.style.display = "none";
     ghostWater.style.display = "none";
+    ghostHarbor.replaceChildren();
+
+    if (isHarborSel()) {
+      hoverRing.style.display = "none";
+      if (!hoverEdge) return;
+      const type = TILE[selected].type;
+      const existing = harbors.get(`${hoverEdge.q},${hoverEdge.r},${hoverEdge.dir}`);
+      const { pier, badge } = Board.drawHarbor({ ...hoverEdge, type }, { size: SIZE, cls: "ed-harbor" });
+      ghostHarbor.classList.toggle("erase", existing?.type === type);
+      ghostHarbor.append(pier, badge);
+      return;
+    }
+
     if (!cell) { hoverRing.style.display = "none"; return; }
     const filled = placed.has(hoverKey);
-    hoverRing.setAttribute("points", pointsOf(cell.corners));
+    hoverRing.setAttribute("points", pointsOf(Hex.corners(cell.center, SIZE * 0.96)));
     hoverRing.classList.toggle("erase", filled);
     hoverRing.classList.toggle("place", !filled && Boolean(selected));
     hoverRing.style.display = "";
@@ -405,7 +670,7 @@ const Editor = (() => {
       ghost.setAttribute("y", cell.center.y - H / 2);
       ghost.style.display = "";
     } else {
-      ghostWater.setAttribute("points", pointsOf(Hex.corners(cell.center, SIZE)));
+      ghostWater.setAttribute("points", pointsOf(Hex.corners(cell.center, SIZE * 0.97)));
       ghostWater.style.display = "";
     }
   }
@@ -414,6 +679,12 @@ const Editor = (() => {
   function keyFromEvent(e) {
     const target = document.elementFromPoint(e.clientX, e.clientY);
     return target?.closest?.("[data-key]")?.dataset.key ?? null;
+  }
+
+  function boardPoint(e) {
+    const m = svg.getScreenCTM();
+    if (!m) return null;
+    return new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
   }
 
   function applyDrag(key) {
@@ -425,6 +696,22 @@ const Editor = (() => {
   function bindBoard() {
     svg.addEventListener("pointerdown", (e) => {
       if (e.button !== 0) return;
+      const ctl = e.target.closest?.("[data-ctl]");
+      if (ctl) {
+        e.preventDefault();
+        const [op, side] = ctl.dataset.ctl.split("-");
+        resizeGrid(op, side);
+        return;
+      }
+      if (isHarborSel()) {
+        e.preventDefault();
+        const edge = nearestEdge(boardPoint(e));
+        if (edge) { toggleHarbor(edge, TILE[selected].type); updateHover(); }
+        else toast("Leg een haven op de rand van een landtegel, aan de zeekant");
+        return;
+      }
+      const hb = e.target.closest?.("[data-harbor]");
+      if (hb) { e.preventDefault(); removeHarbor(hb.dataset.harbor); return; }
       const key = keyFromEvent(e);
       if (!key) return;
       e.preventDefault();
@@ -435,12 +722,18 @@ const Editor = (() => {
     });
 
     svg.addEventListener("pointermove", (e) => {
+      if (isHarborSel()) {
+        const edge = nearestEdge(boardPoint(e));
+        const same = edge && hoverEdge && edge.q === hoverEdge.q && edge.r === hoverEdge.r && edge.dir === hoverEdge.dir;
+        if (!same) { hoverEdge = edge; updateHover(); }
+        return;
+      }
       const key = keyFromEvent(e);
       if (key !== hoverKey) { hoverKey = key; updateHover(); }
       if (drag) applyDrag(key);
     });
 
-    svg.addEventListener("pointerleave", () => { hoverKey = null; updateHover(); });
+    svg.addEventListener("pointerleave", () => { hoverKey = null; hoverEdge = null; updateHover(); });
     window.addEventListener("pointerup", () => { drag = null; });
     window.addEventListener("blur", () => { drag = null; });
 
@@ -464,12 +757,225 @@ const Editor = (() => {
     toast("Kies eerst een tegel links");
   }
 
+  // ---------- Scenario's ----------
+  function loadOwn() {
+    try {
+      const list = JSON.parse(localStorage.getItem(SCENARIO_KEY));
+      return Array.isArray(list) ? list.filter((s) => s && s.name && s.map) : [];
+    } catch { return []; }
+  }
+
+  function storeOwn(list) {
+    try { localStorage.setItem(SCENARIO_KEY, JSON.stringify(list)); return true; } catch { return false; }
+  }
+
+  const findOwn = (name) => loadOwn().find((s) => s.name.trim().toLowerCase() === name.trim().toLowerCase());
+
+  function saveScenario(name) {
+    name = name.trim();
+    const list = loadOwn();
+    const existing = list.find((s) => s.name.trim().toLowerCase() === name.toLowerCase());
+    mapName = name;
+    const entry = { id: existing?.id ?? `s${Date.now()}`, name, saved: Date.now(), map: serialize() };
+    if (existing) list[list.indexOf(existing)] = entry;
+    else list.push(entry);
+    if (!storeOwn(list)) { toast("Opslaan lukte niet (opslag vol of geblokkeerd)"); return false; }
+    dirty = false;
+    save();
+    renderMapName();
+    toast(existing ? `"${name}" bijgewerkt` : `"${name}" opgeslagen bij je scenario's`);
+    return true;
+  }
+
+  function openMap(map, name) {
+    load(map);
+    mapName = name;
+    dirty = false;
+    document.body.classList.remove("ed-ready");
+    buildBoard();
+    save();
+    requestAnimationFrame(() => document.body.classList.add("ed-ready"));
+  }
+
+  // Kleine kaart als voorbeeld in de lijst
+  const THUMB_COLORS = {
+    hout: "#2f6b3a", wol: "#8fc25a", graan: "#e2b93b", steen: "#c4622d", erts: "#7d7f8c",
+    goud: "#f2c94c", woestijn: "#d9c08c", meer: "#4aa3c9", vulkaan: "#6b2a22", kust: "#3d8fae", zee: "#1d4f6e",
+  };
+
+  function thumbnail(map) {
+    const g = clampGrid(map.grid ?? DEFAULT_GRID);
+    const byKey = new Map((map.tiles ?? []).map((t) => [keyOf(t.q, t.r), t.terrain]));
+    const s = el("svg", { class: "ed-thumb", preserveAspectRatio: "xMidYMid meet" });
+    const pts = [];
+    for (const h of gridHexes(g)) {
+      const c = Hex.toPixel(h, 1);
+      pts.push(c);
+      const terrain = byKey.get(keyOf(h.q, h.r));
+      s.append(el("polygon", { points: pointsOf(Hex.corners(c, 0.94)), fill: THUMB_COLORS[terrain] ?? "#c9cfcc" }));
+    }
+    for (const h of map.harbors ?? []) {
+      if (!DIRS[h.dir]) continue;
+      const e = edgeGeo(h.q, h.r, h.dir);
+      s.append(el("circle", { cx: e.x, cy: e.y, r: 0.2, fill: "#f3e6c4", stroke: "#5a3d1f", "stroke-width": 0.08 }));
+    }
+    const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+    s.setAttribute("viewBox", `${Math.min(...xs) - 1.2} ${Math.min(...ys) - 1.1} ${Math.max(...xs) - Math.min(...xs) + 2.4} ${Math.max(...ys) - Math.min(...ys) + 2.2}`);
+    return s;
+  }
+
+  function scenarioCard({ name, map, meta, kind, onDelete }) {
+    const card = document.createElement("div");
+    card.className = `ed-card ${kind}`;
+    const main = document.createElement("button");
+    main.type = "button";
+    main.className = "ed-card-main";
+    const land = (map.tiles ?? []).filter((t) => Board.LAND.has(t.terrain)).length;
+    const g = clampGrid(map.grid ?? DEFAULT_GRID);
+    main.innerHTML = `
+      <span class="ed-card-thumb"></span>
+      <span class="ed-card-body">
+        <span class="ed-card-tag">${kind === "builtin" ? "Kant-en-klaar" : "Eigen"}</span>
+        <span class="ed-card-name"></span>
+        <span class="ed-card-meta"></span>
+      </span>`;
+    main.querySelector(".ed-card-thumb").append(thumbnail(map));
+    main.querySelector(".ed-card-name").textContent = name;
+    main.querySelector(".ed-card-meta").textContent =
+      `${meta ? `${meta} · ` : ""}${land} land · ${(map.harbors ?? []).length} havens · ${gridW(g)} × ${gridH(g)}`;
+    main.addEventListener("click", () => {
+      openMap(map, name);
+      showScenarios(false);
+      toast(`Scenario geladen: ${name}`);
+    });
+    card.append(main);
+
+    if (onDelete) {
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "ed-card-del";
+      del.title = "Verwijderen";
+      del.textContent = "×";
+      let armed = null;
+      del.addEventListener("click", () => {
+        if (!armed) {
+          del.textContent = "Verwijderen?";
+          del.classList.add("armed");
+          armed = setTimeout(() => { armed = null; del.textContent = "×"; del.classList.remove("armed"); }, 2500);
+          return;
+        }
+        clearTimeout(armed);
+        onDelete();
+      });
+      card.append(del);
+    }
+    return card;
+  }
+
+  function renderScenarios() {
+    const builtin = $("ed-list-builtin");
+    builtin.replaceChildren(...Scenarios.builtin.map((s) =>
+      scenarioCard({ name: s.name, map: s.map, meta: s.description, kind: "builtin" })));
+
+    const own = $("ed-list-own");
+    const list = loadOwn().sort((a, b) => (b.saved ?? 0) - (a.saved ?? 0));
+    if (!list.length) {
+      const p = document.createElement("p");
+      p.className = "ed-empty";
+      p.textContent = "Nog niets opgeslagen. Vul alle vakken van een kaart en klik op Opslaan.";
+      own.replaceChildren(p);
+      return;
+    }
+    own.replaceChildren(...list.map((s) => scenarioCard({
+      name: s.name,
+      map: s.map,
+      meta: s.saved ? new Date(s.saved).toLocaleDateString("nl-NL", { day: "numeric", month: "short" }) : "",
+      kind: "own",
+      onDelete: () => {
+        storeOwn(loadOwn().filter((x) => x.id !== s.id));
+        renderScenarios();
+        toast(`"${s.name}" verwijderd`);
+      },
+    })));
+  }
+
+  function showScenarios(open) {
+    if (open) renderScenarios();
+    $("ed-panel").classList.toggle("show-scenarios", open);
+    $("ed-panel").scrollTop = 0;
+  }
+
+  // ---------- Venster: naam geven (opslaan / opslaan en spelen) ----------
+  let modalMode = null;
+
+  function openModal(mode) {
+    modalMode = mode;
+    $("ed-modal-title").textContent = mode === "save" ? "Scenario opslaan" : "Spelen met deze kaart";
+    $("ed-modal-text").textContent = mode === "save"
+      ? "Geef de kaart een naam. Hij komt bij je eigen scenario's."
+      : "Wil je de kaart eerst bewaren bij je eigen scenario's? Dan kun je hem later weer kiezen.";
+    const actions = $("ed-modal-actions");
+    actions.replaceChildren();
+    const btn = (label, cls, fn, type = "button") => {
+      const b = document.createElement("button");
+      b.type = type;
+      b.textContent = label;
+      if (cls) b.className = cls;
+      if (fn) b.addEventListener("click", fn);
+      actions.append(b);
+      return b;
+    };
+    btn("Annuleren", "", closeModal);
+    if (mode === "play") btn("Gewoon spelen", "", () => play());
+    btn(mode === "save" ? "Opslaan" : "Opslaan en spelen", "primary", null, "submit");
+    const input = $("ed-name");
+    input.value = mapName;
+    updateNameHint();
+    $("ed-modal").classList.remove("hidden");
+    setTimeout(() => { input.focus(); input.select(); }, 50);
+  }
+
+  function closeModal() {
+    modalMode = null;
+    $("ed-modal").classList.add("hidden");
+  }
+
+  function updateNameHint() {
+    const name = $("ed-name").value.trim();
+    $("ed-name-hint").textContent = name && findOwn(name) ? "Er is al een eigen scenario met deze naam: het wordt overschreven." : "";
+  }
+
+  function submitModal() {
+    const input = $("ed-name");
+    const name = input.value.trim();
+    if (!name) {
+      input.classList.remove("shake");
+      void input.offsetWidth;
+      input.classList.add("shake");
+      input.focus();
+      return;
+    }
+    if (!saveScenario(name)) return;
+    const mode = modalMode;
+    closeModal();
+    if (mode === "play") play();
+  }
+
+  // Naar het spel: kaart klaarzetten en naar de instellingen (spelers kiezen)
+  function play() {
+    const name = $("ed-name").value.trim();
+    const map = { ...serialize(), name: mapName || name || "Eigen kaart" };
+    try { localStorage.setItem(PLAY_MAP_KEY, JSON.stringify(map)); } catch { toast("Kon de kaart niet doorgeven"); return; }
+    save();
+    location.href = "index.html#spelen";
+  }
+
   // ---------- Acties ----------
   let clearArmed = null;
   function bindActions() {
     const clearBtn = $("ed-clear");
     clearBtn.addEventListener("click", () => {
-      if (!placed.size) return;
+      if (!placed.size && !harbors.size) return;
       if (!clearArmed) {
         clearBtn.textContent = "Zeker weten?";
         clearBtn.classList.add("armed");
@@ -477,8 +983,10 @@ const Editor = (() => {
         return;
       }
       disarm();
+      for (const [hkey] of [...harbors]) removeHarbor(hkey);
       const keys = [...placed.keys()];
       keys.forEach((key, i) => setTimeout(() => erase(key), i * 18));
+      setTimeout(() => { mapName = ""; dirty = false; save(); renderMapName(); }, keys.length * 18 + 20);
     });
     function disarm() {
       clearTimeout(clearArmed);
@@ -487,11 +995,24 @@ const Editor = (() => {
       clearBtn.classList.remove("armed");
     }
 
+    $("ed-save").addEventListener("click", () => {
+      if (!isComplete()) { toast(`Eerst alle vakken vullen (nog ${cells.size - placed.size} leeg)`); return; }
+      openModal("save");
+    });
+    $("ed-play").addEventListener("click", () => openModal("play"));
+    $("ed-modal-form").addEventListener("submit", (e) => { e.preventDefault(); submitModal(); });
+    $("ed-name").addEventListener("input", updateNameHint);
+    $("ed-modal").addEventListener("click", (e) => { if (e.target === $("ed-modal")) closeModal(); });
+
+    $("ed-open-scenarios").addEventListener("click", () => showScenarios(true));
+    $("ed-close-scenarios").addEventListener("click", () => showScenarios(false));
+
     $("ed-export").addEventListener("click", () => {
       const blob = new Blob([JSON.stringify(serialize(), null, 2)], { type: "application/json" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = `kaart-${shape.id}-${new Date().toISOString().slice(0, 10)}.json`;
+      const slug = (mapName || "kaart").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "kaart";
+      a.download = `${slug}-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     });
@@ -502,12 +1023,10 @@ const Editor = (() => {
       e.target.value = "";
       if (!file) return;
       try {
-        load(JSON.parse(await file.text()));
-        document.body.classList.remove("ed-ready");
-        buildBoard();
-        renderShapes();
-        save();
-        requestAnimationFrame(() => document.body.classList.add("ed-ready"));
+        const data = JSON.parse(await file.text());
+        const map = data.map && data.map.tiles ? data.map : data; // ook een los opgeslagen scenario
+        if (!Array.isArray(map.tiles)) throw new Error("geen tegels");
+        openMap(map, map.name || data.name || "");
         toast(`Kaart geladen: ${placed.size} tegels`);
       } catch (err) {
         console.warn(err);
@@ -524,9 +1043,16 @@ const Editor = (() => {
 
     document.addEventListener("keydown", (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === "Escape") {
+        if (modalMode) closeModal();
+        else if ($("ed-panel").classList.contains("show-scenarios")) showScenarios(false);
+        else select(null);
+        return;
+      }
+      if (modalMode || e.target.closest?.("input, textarea")) return;
       const n = parseInt(e.key, 10);
       if (n >= 1 && n <= HOTKEYS.length) select(HOTKEYS[n - 1]);
-      else if (e.key === "Escape" || e.key === "0") select(null);
+      else if (e.key === "0") select(null);
       else if (e.key === "f" || e.key === "F") toggleFullscreen();
     });
   }
@@ -550,7 +1076,6 @@ const Editor = (() => {
     try { load(JSON.parse(localStorage.getItem(STORAGE_KEY))); } catch { load(null); }
     Sea.init($("sea"));
     renderPalette();
-    renderShapes();
     buildBoard();
     bindBoard();
     bindActions();
