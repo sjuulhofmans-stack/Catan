@@ -4,16 +4,36 @@
 const Board = (() => {
   const SVG_NS = "http://www.w3.org/2000/svg";
 
-  function createModel({ radius = 2, size = 1 } = {}) {
+  // Landtypen (alles wat geen zee/kust is). Alleen landtegels krijgen hoekpunten en randen.
+  const LAND = new Set(["hout", "wol", "graan", "steen", "erts", "goud", "woestijn", "meer", "vulkaan"]);
+  // Buurrichtingen (flat-top), zelfde volgorde als in de kaarteditor: boven, rechtsboven, rechtsonder, onder, linksonder, linksboven
+  const DIRS = [[0, -1], [1, -1], [1, 0], [0, 1], [-1, 1], [-1, 0]];
+
+  // map (optioneel): kaart uit de kaarteditor ({ tiles: [{q, r, terrain, variant}], harbors: [{q, r, dir, type}] }).
+  // Zonder map: het standaardbord 3-4-5-4-3 (terrein volgt via assignRandomTerrain).
+  function createModel({ radius = 2, size = 1, map = null } = {}) {
     const tiles = [];
     const vertices = new Map(); // pixelsleutel -> { id, x, y, tileIds }
     const edges = new Map();    // "vA|vB"      -> { id, a, b, tileIds }
 
     const vKey = (p) => `${p.x.toFixed(3)},${p.y.toFixed(3)}`;
 
-    for (const hex of Hex.generateHexagon(radius)) {
+    const mapTiles = map ? map.tiles.filter((t) => LAND.has(t.terrain)) : null;
+    const hexes = mapTiles ? mapTiles.map((t) => ({ q: t.q, r: t.r, s: -t.q - t.r, terrain: t.terrain, variant: t.variant })) : Hex.generateHexagon(radius);
+
+    // Een kaart uit de editor ligt niet per se rond (0,0): verschuif zodat het eiland in het midden ligt
+    // (bootjes, lichtdans en dobbelstenen rekenen vanaf het midden).
+    let off = { x: 0, y: 0 };
+    if (mapTiles && hexes.length) {
+      const cs = hexes.map((h) => Hex.toPixel(h, size));
+      const xs = cs.map((c) => c.x), ys = cs.map((c) => c.y);
+      off = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
+    }
+    const pixel = (h) => { const p = Hex.toPixel(h, size); return { x: p.x - off.x, y: p.y - off.y }; };
+
+    for (const hex of hexes) {
       const id = Hex.key(hex);
-      const center = Hex.toPixel(hex, size);
+      const center = pixel(hex);
       const pts = Hex.corners(center, size);
 
       const vertexIds = pts.map((p) => {
@@ -33,9 +53,14 @@ const Board = (() => {
         return e.id;
       });
 
-      const ring = Hex.distance(hex, { q: 0, r: 0, s: 0 });
+      const ring = Math.round(Math.hypot(center.x, center.y) / (Math.sqrt(3) * size));
       tiles.push({ id, ...hex, ring, center, corners: pts, vertexIds, edgeIds });
     }
+
+    // Kusttegels uit de editor: alleen decor (geen hoekpunten/randen)
+    const decor = (map?.tiles ?? [])
+      .filter((t) => t.terrain === "kust")
+      .map((t) => ({ center: pixel(t), src: t.variant <= 6 ? `assets/tiles/zee/kust1_${t.variant}.webp` : `assets/tiles/zee/kust2_${t.variant - 6}.webp` }));
 
     // Omhullende van het bord (voor de viewBox)
     const all = tiles.flatMap((t) => t.corners);
@@ -46,9 +71,23 @@ const Board = (() => {
       maxY: Math.max(...all.map((p) => p.y)),
     };
 
-    const model = { size, tiles, vertices: [...vertices.values()], edges: [...edges.values()], bounds };
-    model.harbors = placeHarbors(model);
+    const model = { size, tiles, decor, vertices: [...vertices.values()], edges: [...edges.values()], bounds, fromMap: Boolean(map) };
+    model.harbors = map ? mapHarbors(map, pixel, size) : placeHarbors(model);
     return model;
+  }
+
+  // Havens uit de editor: op rand `dir` van landtegel (q, r), richting zee
+  function mapHarbors(map, pixel, size) {
+    const land = new Set((map.tiles ?? []).filter((t) => LAND.has(t.terrain)).map((t) => `${t.q},${t.r}`));
+    return (map.harbors ?? [])
+      .filter((h) => land.has(`${h.q},${h.r}`) && DIRS[h.dir])
+      .map((h, i) => {
+        const c = pixel(h);
+        const n = pixel({ q: h.q + DIRS[h.dir][0], r: h.r + DIRS[h.dir][1] });
+        const len = Math.hypot(n.x - c.x, n.y - c.y);
+        const x = (c.x + n.x) / 2, y = (c.y + n.y) / 2;
+        return { id: `h${i}`, tileId: `${h.q},${h.r}`, type: h.type, x, y, nx: (n.x - c.x) / len, ny: (n.y - c.y) / len, angle: Math.atan2(y, x), size };
+      });
   }
 
   // ---------- Havens ----------
@@ -66,7 +105,57 @@ const Board = (() => {
       return { edgeId: e.id, tileId: t.id, x, y, nx: (x - t.center.x) / len, ny: (y - t.center.y) / len, angle: Math.atan2(y, x) };
     }).sort((p, q) => p.angle - q.angle);
     const step = coast.length / HARBOR_COUNT;
-    return Array.from({ length: HARBOR_COUNT }, (_, i) => ({ id: `h${i}`, ...coast[Math.floor(i * step + step / 2) % coast.length] }));
+    const types = shuffle(["algemeen", "algemeen", "algemeen", "algemeen", "hout", "wol", "graan", "steen", "erts"]);
+    return Array.from({ length: HARBOR_COUNT }, (_, i) => ({ id: `h${i}`, type: types[i], ...coast[Math.floor(i * step + step / 2) % coast.length] }));
+  }
+
+  // Haven tekenen: houten steiger vanaf de rand (x, y) in richting (nx, ny), plus een rond bordje
+  // op het land met het soort haven (3:1 of een plaatje van de grondstof). Gedeeld met de kaarteditor.
+  // Geeft { pier, badge } terug, zodat de steiger onder en het bordje boven de tegels kan liggen.
+  const HARBOR_TYPES = ["algemeen", "hout", "wol", "graan", "steen", "erts"];
+
+  function ensureHarborDefs(svg) {
+    if (svg.querySelector("#harbor-clip")) return;
+    const defs = el("defs");
+    const clip = el("clipPath", { id: "harbor-clip", clipPathUnits: "objectBoundingBox" });
+    clip.append(el("circle", { cx: 0.5, cy: 0.5, r: 0.5 }));
+    defs.append(clip);
+    svg.prepend(defs);
+  }
+
+  function drawHarbor({ x, y, nx, ny, type }, { size = 1, cls = "harbor" } = {}) {
+    const s = size;
+    const deg = (Math.atan2(ny, nx) * 180) / Math.PI;
+    const pier = el("g", { class: `${cls} harbor-pier`, transform: `translate(${x} ${y}) rotate(${deg})` });
+    pier.append(el("rect", { class: "pier-post", x: 0.30 * s, y: -0.07 * s, width: 0.05 * s, height: 0.14 * s, rx: 0.01 * s }));
+    pier.append(el("rect", { class: "pier", x: -0.08 * s, y: -0.045 * s, width: 0.44 * s, height: 0.09 * s, rx: 0.01 * s }));
+    for (let i = 0; i < 6; i++) {
+      const px = (-0.04 + i * 0.065) * s;
+      pier.append(el("line", { class: "pier-plank", x1: px, y1: -0.045 * s, x2: px, y2: 0.045 * s }));
+    }
+    if (!type) return { pier, badge: null };
+
+    // Bordje net binnen de kustrand, rechtop (niet meegedraaid)
+    const R = 0.17 * s;
+    const bx = x - nx * 0.27 * s, by = y - ny * 0.27 * s;
+    const badge = el("g", { class: `${cls} harbor-badge`, "data-type": type, transform: `translate(${bx} ${by})` });
+    badge.append(el("circle", { class: "harbor-badge-shadow", cx: 0.015 * s, cy: 0.025 * s, r: R }));
+    if (type === "algemeen") {
+      badge.append(el("circle", { class: "harbor-badge-disc", r: R }));
+      const t = el("text", { class: "harbor-badge-text", y: 0.004 * s });
+      t.textContent = "3:1";
+      badge.append(t);
+    } else {
+      badge.append(el("image", {
+        href: `${TILE_PATH}${type}_1.webp`, x: -R, y: -R, width: 2 * R, height: 2 * R,
+        preserveAspectRatio: "xMidYMid slice", "clip-path": "url(#harbor-clip)",
+      }));
+      badge.append(el("circle", { class: "harbor-badge-ring", r: R }));
+      const t = el("text", { class: "harbor-badge-ratio", y: R + 0.06 * s });
+      t.textContent = "2:1";
+      badge.append(t);
+    }
+    return { pier, badge };
   }
 
   // ---------- Terrein ----------
@@ -147,19 +236,16 @@ const Board = (() => {
 
     const tileLayer = el("g", { id: "layer-tiles" });
     const harborLayer = el("g", { id: "layer-harbors" });
+    const badgeLayer = el("g", { id: "layer-harbor-badges" });
+    const decorLayer = el("g", { id: "layer-decor" });
+    ensureHarborDefs(svg);
 
-    // Steiger: houten pier vanaf de kust de zee in (de bootjes leggen ernaast aan)
+    // Steiger: houten pier vanaf de kust de zee in (de bootjes leggen ernaast aan); bordje boven de tegels
     for (const h of model.harbors) {
-      const s = model.size;
-      const deg = (Math.atan2(h.ny, h.nx) * 180) / Math.PI;
-      const g = el("g", { class: "harbor", "data-harbor": h.id, transform: `translate(${h.x} ${h.y}) rotate(${deg})` });
-      g.append(el("rect", { class: "pier-post", x: 0.30 * s, y: -0.07 * s, width: 0.05 * s, height: 0.14 * s, rx: 0.01 * s }));
-      g.append(el("rect", { class: "pier", x: -0.08 * s, y: -0.045 * s, width: 0.44 * s, height: 0.09 * s, rx: 0.01 * s }));
-      for (let i = 0; i < 6; i++) {
-        const px = (-0.04 + i * 0.065) * s;
-        g.append(el("line", { class: "pier-plank", x1: px, y1: -0.045 * s, x2: px, y2: 0.045 * s }));
-      }
-      harborLayer.append(g);
+      const { pier, badge } = drawHarbor(h, { size: model.size });
+      pier.dataset.harbor = h.id;
+      harborLayer.append(pier);
+      if (badge) badgeLayer.append(badge);
     }
     const tokenLayer = el("g", { id: "layer-tokens" });
     const debugLayer = el("g", { id: "layer-debug", class: "debug" });
@@ -167,6 +253,10 @@ const Board = (() => {
     const s = model.size;
     const w = 2 * s * 1.004;            // flat-top: breedte = 2 × straal (heel licht groter: geen naadjes)
     const h = Math.sqrt(3) * s * 1.004; // hoogte = √3 × straal
+
+    for (const d of model.decor ?? []) {
+      decorLayer.append(el("image", { class: "tile-decor", href: d.src, x: d.center.x - w / 2, y: d.center.y - h / 2, width: w, height: h, preserveAspectRatio: "none" }));
+    }
 
     for (const t of model.tiles) {
       const g = el("g", { class: "tile", "data-tile": t.id, style: `--ring: ${t.ring}` });
@@ -197,9 +287,9 @@ const Board = (() => {
       debugLayer.append(el("circle", { class: "vertex", cx: v.x, cy: v.y, r: 0.05 * model.size, "data-vertex": v.id }));
     }
 
-    if (tokenSvg) { svg.append(harborLayer, tileLayer, debugLayer); tokenSvg.append(tokenLayer); }
-    else svg.append(harborLayer, tileLayer, tokenLayer, debugLayer);
+    if (tokenSvg) { svg.append(decorLayer, harborLayer, tileLayer, badgeLayer, debugLayer); tokenSvg.append(tokenLayer); }
+    else svg.append(decorLayer, harborLayer, tileLayer, badgeLayer, tokenLayer, debugLayer);
   }
 
-  return { createModel, render, assignRandomTerrain, assignNumbers };
+  return { createModel, render, assignRandomTerrain, assignNumbers, drawHarbor, ensureHarborDefs, HARBOR_TYPES, LAND, DIRS };
 })();

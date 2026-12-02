@@ -1,24 +1,51 @@
 // Opstart van de bordpagina: menu -> instellingen -> lobby -> spel.
 const $ = (id) => document.getElementById(id);
 
-// ---------- Bord (wordt meteen getekend, maar blijft verborgen tot de start) ----------
-const model = Board.createModel({ radius: 2, size: 1 });
+// ---------- Kaart: standaardbord of een kaart uit de kaarteditor ----------
+// De editor zet bij "Spelen" de kaart in localStorage (PLAY_MAP_KEY) en opent index.html#spelen.
+const PLAY_MAP_KEY = "hexbord-play-map";
+let playMap = null;
+try {
+  const m = JSON.parse(localStorage.getItem(PLAY_MAP_KEY));
+  if (m && Array.isArray(m.tiles) && m.tiles.some((t) => Board.LAND.has(t.terrain))) playMap = m;
+} catch { /* geen kaart */ }
 
-// Nieuwe (voorlopig willekeurige) verdeling van de landtegels
+function useStandardBoard() {
+  playMap = null;
+  try { localStorage.removeItem(PLAY_MAP_KEY); } catch { /* opslag geblokkeerd */ }
+  renderMapChoice();
+}
+
+function renderMapChoice() {
+  $("map-name").textContent = playMap ? playMap.name || "Eigen kaart" : "Standaardbord (willekeurig)";
+  $("btn-map-standard").hidden = !playMap;
+  $("btn-map-edit").textContent = playMap ? "Aanpassen in editor" : "Kaart kiezen";
+}
+
+// ---------- Bord (wordt meteen getekend, maar blijft verborgen tot de start) ----------
+// Eén modelobject dat bij een andere kaart van inhoud wisselt (bootjes houden er een verwijzing naar).
+const model = {};
+
+// Nieuw bord: kaart uit de editor (vast terrein) of het standaardbord met willekeurig terrein
 function newBoard() {
   Glow.stop();
-  Board.assignRandomTerrain(model);
+  for (const k of Object.keys(model)) delete model[k];
+  Object.assign(model, Board.createModel({ radius: 2, size: 1, map: playMap }));
+  if (!playMap) Board.assignRandomTerrain(model);
   Board.assignNumbers(model);
   Board.render($("board"), model, { tokenSvg: $("tokens") });
+  Sea.setBoard($("board"), model);
+  Glow.setModel(model);
 }
-newBoard();
-window.board = model; // handig om in de console te bekijken
 
 // Zee-achtergrond, met de kust langs de tegels
 Sea.init($("sea"));
-Sea.setBoard($("board"), model);
+newBoard();
+window.board = model; // handig om in de console te bekijken
 Boats.init($("boats"), $("board"), model);
 Glow.init($("glow"), $("board"), $("tokens"), model);
+TurnFx.init($("turnfx"));
+Rover.init($("rover"), $("board"), model, $("rover-hint"));
 
 // ---------- Spelinstellingen ----------
 let gameConfig = null;
@@ -77,7 +104,10 @@ function startGame() {
     Sea.resize();
     Sea.setShore(true); // ondiep water + branding rond het eiland
     Boats.start();      // bootjes varen af en aan naar de havens
+    setTimeout(() => { if (gameStarted) Rover.reset(); }, 2400); // rover verschijnt op de woestijn
   }, 800);
+  // Eerste speler aankondigen zodra de spelersvakken zichtbaar zijn
+  setTimeout(() => { if (gameStarted) announceTurn(null); }, 4200);
 }
 
 // ---------- Menu ----------
@@ -87,6 +117,7 @@ function openSettings(phones) {
   withPhones = phones;
   $("btn-settings-next").textContent = phones ? "Verder naar lobby" : "Start testbord";
   Settings.render();
+  renderMapChoice();
   showScreen("settings");
 }
 
@@ -94,8 +125,16 @@ $("btn-new").addEventListener("click", () => openSettings(true));
 $("btn-solo").addEventListener("click", () => openSettings(false));
 $("btn-editor").addEventListener("click", () => { location.href = "editor.html"; });
 
+// Vanuit de kaarteditor ("Spelen"): meteen naar de instellingen
+if (location.hash === "#spelen") {
+  history.replaceState(null, "", location.pathname + location.search);
+  openSettings(true);
+}
+
 // ---------- Instellingen ----------
 Settings.mount();
+$("btn-map-standard").addEventListener("click", useStandardBoard);
+$("btn-map-edit").addEventListener("click", () => { location.href = "editor.html"; });
 $("btn-settings-back").addEventListener("click", () => showScreen("menu"));
 $("btn-settings-next").addEventListener("click", () => {
   applyConfig(Settings.getConfig());
@@ -265,10 +304,20 @@ $("btn-test-action").addEventListener("click", (e) => {
 function endTurn() {
   if (!gameStarted || phase !== "rolled" || Date.now() < lockUntil) return;
   stopTimer();
+  const prevSeat = turnOrder[turnIndex];
   turnIndex = (turnIndex + 1) % turnOrder.length;
   phase = "roll";
-  highlightTurn(); // later: animatie "volgende speler is aan de beurt"
   broadcastState();
+  // Lichtkomeet naar de volgende speler; het vak licht op als hij aankomt
+  document.querySelectorAll(".player-panel.active-turn").forEach((p) => p.classList.remove("active-turn"));
+  Rover.cancel(); // niet verzet? dan blijft hij staan
+  announceTurn(prevSeat);
+}
+
+function announceTurn(fromSeat) {
+  const p = currentPlayer();
+  if (!p) { highlightTurn(); return; }
+  TurnFx.play({ fromSeat, toSeat: p.seat, color: p.color, name: p.name, onArrive: highlightTurn });
 }
 
 function startTimer() {
@@ -330,13 +379,21 @@ function clearAfterRoll() {
 
 function afterRoll(sum) {
   clearAfterRoll();
-  if (!diceRoller) { Glow.play(sum); return; } // zonder 3D-stenen meteen de dans
+  // Bij een 7: na de lichtdans de rover laten verplaatsen door de speler die gooide
+  const opts = sum === 7 ? { onDone: () => { if (gameStarted && phase === "rolled") moveRover(); } } : {};
+  if (!diceRoller) { Glow.play(sum, opts); return; } // zonder 3D-stenen meteen de dans
   afterRollTimers.push(setTimeout(() => $("dice-layer").classList.add("vanish"), DICE_HOLD_MS));
   afterRollTimers.push(setTimeout(() => {
     diceRoller.hide();
     $("dice-layer").classList.remove("vanish");
-    if (gameStarted) Glow.play(sum);
+    if (gameStarted) Glow.play(sum, opts);
   }, DICE_HOLD_MS + DICE_VANISH_MS));
+}
+
+// ---------- Rover (js/rover.js) ----------
+function moveRover() {
+  if (!gameStarted) return;
+  Rover.choose({ color: currentPlayer()?.color });
 }
 
 // ---------- Dobbelstenen (3D, js/dice-roller.js) ----------
@@ -427,9 +484,10 @@ const toggleDebug = () => document.body.classList.toggle("show-debug");
 $("btn-debug").addEventListener("click", toggleDebug);
 
 document.addEventListener("keydown", (e) => {
-  if (e.target.closest("input, select, textarea")) return; // niet tijdens typen (bijv. een naam met een f)
+  if (e.target.closest?.("input, select, textarea")) return; // niet tijdens typen (bijv. een naam met een f)
   if (e.key === "f" || e.key === "F") toggleFullscreen();
   if (e.key === "d" || e.key === "D") toggleDebug();
+  if ((e.key === "r" || e.key === "R") && gameStarted) { Rover.choosing ? Rover.cancel() : moveRover(); } // bijv. ridderkaart
   if (e.key === " " && gameStarted) { e.preventDefault(); mainAction(); } // spatie = telefoonknop
 });
 
@@ -481,6 +539,8 @@ function goToMainMenu() {
   resetTurns();
   Sea.setShore(false);
   diceRoller?.hide();
+  TurnFx.stop();
+  Rover.hide();
   clearAfterRoll();
   setTimeout(() => { if (!gameStarted) Boats.stop(); }, 1000); // na het uitfaden van het bord
   Lobby.close();

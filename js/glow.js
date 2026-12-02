@@ -46,14 +46,19 @@ const Glow = (() => {
     ctx = canvas.getContext("2d");
     boardSvg = svgEl;
     tokenSvg = tokenSvgEl;
+    setModel(boardModel);
+    addEventListener("resize", resize);
+    resize();
+  }
+
+  // Ander bord (bijv. een kaart uit de editor): tegels en buren opnieuw bepalen
+  function setModel(boardModel) {
     model = boardModel;
     tiles = model.tiles.map((t, i) => ({
       i, src: t, id: t.id, x: t.center.x / model.size, y: t.center.y / model.size,
       ring: t.ring, angle: Math.atan2(t.center.y, t.center.x), nb: [],
     }));
     tiles.forEach((a) => tiles.forEach((b) => { if (a !== b && dist(a, b) < 1.8) a.nb.push(b); }));
-    addEventListener("resize", resize);
-    resize();
   }
 
   function resize() {
@@ -521,5 +526,5 @@ const Glow = (() => {
     ctx.globalCompositeOperation = "source-over";
   }
 
-  return { init, play, stop, THEMES };
+  return { init, setModel, play, stop, THEMES };
 })();

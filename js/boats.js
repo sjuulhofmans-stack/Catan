@@ -13,8 +13,10 @@
 //    (de boeg blijft buiten de steiger) en pas daarna vooruit weg.
 const Boats = (() => {
   const MAX_BOATS = 5;
-  const COAST_R = 4.95;      // vaarcirkel om het eiland (kust ≤ 4,33, steigerkop ≤ 4,70)
-  const CLEAR_R = 4.85;      // een recht stuk dat dichter bij het midden komt, gaat via de vaarcirkel
+  // Vaarcirkel om het eiland: net buiten de verste kust en steigerkop (standaardbord: 4,95).
+  // Wordt bij start() uit het bord berekend, zodat ook grotere kaarten uit de editor kloppen.
+  let COAST_R = 4.95;
+  let CLEAR_R = 4.85;        // een recht stuk dat dichter bij het midden komt, gaat via de vaarcirkel
   const ARC_STEP = (15 * Math.PI) / 180;
   const WAKE_LIFE = 4.5;     // seconden dat het kielzog zichtbaar blijft
   const PIER_LEN = 0.36;     // steiger vanaf de kustrand (zie board.js)
@@ -48,6 +50,14 @@ const Boats = (() => {
   function start() {
     if (running || !canvas) return;
     running = true;
+    const s = model.size || 1;
+    const far = Math.max(
+      2,
+      ...model.tiles.map((t) => Math.hypot(t.center.x, t.center.y) / s + 1),
+      ...model.harbors.map((h) => Math.hypot(h.x / s + h.nx * PIER_LEN, h.y / s + h.ny * PIER_LEN)),
+    );
+    COAST_R = far + 0.25;
+    CLEAR_R = far + 0.15;
     boats = [];
     reserved.clear();
     nextSpawn = clock + 3.5; // eerst de tegels laten verschijnen
@@ -156,7 +166,7 @@ const Boats = (() => {
   function approachPath(boat, startPts, h) {
     const g = dockGeo(h, boat.side, boat);
     let nFar = g.clearN + 0.35;
-    while (nFar < 4 && Math.hypot(g.at(nFar, g.ts).x, g.at(nFar, g.ts).y) < boat.lane) nFar += 0.05;
+    while (nFar < COAST_R + 1 &&Math.hypot(g.at(nFar, g.ts).x, g.at(nFar, g.ts).y) < boat.lane) nFar += 0.05;
     const A = g.at(nFar, g.ts);
     const pts = [...startPts.slice(0, -1), ...route(startPts[startPts.length - 1], A, boat.lane)];
     pts.push(g.at((nFar + g.clearN) / 2, g.ts), g.at(g.clearN, g.ts), g.at(g.dockN, g.ts));

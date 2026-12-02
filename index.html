@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>De kolonisten van Gennep</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-  <link rel="stylesheet" href="css/style.css?v=27">
+  <link rel="stylesheet" href="css/style.css?v=28">
 </head>
 <body>
   <canvas id="sea" aria-hidden="true"></canvas>
 
   <!-- Startmenu -->
   <section id="screen-menu" class="screen">
-    <h1 class="title"><img class="logo" src="assets/logo.svg?v=27" alt="De kolonisten van Gennep"></h1>
+    <h1 class="title"><img class="logo" src="assets/logo.svg?v=28" alt="De kolonisten van Gennep"></h1>
     <div class="menu">
       <button id="btn-new" type="button">Nieuw spel</button>
       <button id="btn-solo" type="button" class="secondary">Testbord</button>
@@ -25,6 +25,13 @@
   <section id="screen-settings" class="screen hidden">
     <h2>Instellingen</h2>
     <div class="settings">
+      <div class="setting-row">
+        <span class="setting-label">Kaart</span>
+        <span id="map-name" class="map-name"></span>
+        <button id="btn-map-edit" type="button" class="map-btn">Kaart kiezen</button>
+        <button id="btn-map-standard" type="button" class="map-btn" hidden>Standaardbord</button>
+      </div>
+
       <div class="setting-row">
         <span class="setting-label">Aantal spelers</span>
         <div id="player-count" class="segmented">
@@ -102,6 +109,10 @@
     <canvas id="glow" aria-hidden="true"></canvas>
     <svg id="tokens" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" aria-hidden="true"></svg>
 
+    <!-- Rover (js/rover.js): verduistert zijn tegel incl. fiche; klikbaar in de kiesmodus -->
+    <svg id="rover" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet"></svg>
+    <div id="rover-hint" class="rover-hint"><b>Rover verplaatsen</b><span>klik op een tegel</span><span>Esc = annuleren</span></div>
+
     <!-- 3D-dobbelstenen boven het bord (canvas wordt door js/dice-roller.js toegevoegd) -->
     <div id="dice-layer" class="dice-layer" aria-hidden="true"></div>
 
@@ -109,6 +120,9 @@
     <section class="player-panel corner-tr" data-seat="tr"></section>
     <section class="player-panel corner-bl" data-seat="bl"></section>
     <section class="player-panel corner-br" data-seat="br"></section>
+
+    <!-- Beurtwissel: lichtkomeet + banier (js/turn-fx.js), boven bord en vakken -->
+    <canvas id="turnfx" aria-hidden="true"></canvas>
 
     <!-- Zijmenu: schuift uit als de muis de linkerrand raakt -->
     <nav id="side-menu" class="side-menu" aria-label="Spelmenu">
@@ -141,15 +155,17 @@
 
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-  <script src="js/hex.js?v=27"></script>
-  <script src="js/board.js?v=27"></script>
-  <script src="js/sea.js?v=27"></script>
-  <script src="js/boat-types.js?v=27"></script>
-  <script src="js/boats.js?v=27"></script>
-  <script src="js/glow.js?v=27"></script>
-  <script src="js/lobby.js?v=27"></script>
-  <script src="js/settings.js?v=27"></script>
-  <script src="js/main.js?v=27"></script>
-  <script type="module" src="js/dice-roller.js?v=27"></script>
+  <script src="js/hex.js?v=28"></script>
+  <script src="js/board.js?v=28"></script>
+  <script src="js/sea.js?v=28"></script>
+  <script src="js/boat-types.js?v=28"></script>
+  <script src="js/boats.js?v=28"></script>
+  <script src="js/glow.js?v=28"></script>
+  <script src="js/turn-fx.js?v=28"></script>
+  <script src="js/rover.js?v=28"></script>
+  <script src="js/lobby.js?v=28"></script>
+  <script src="js/settings.js?v=28"></script>
+  <script src="js/main.js?v=28"></script>
+  <script type="module" src="js/dice-roller.js?v=28"></script>
 </body>
 </html>
