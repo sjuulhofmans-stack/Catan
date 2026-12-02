@@ -534,6 +534,16 @@ body.game-started .token {
   mix-blend-mode: screen; /* licht telt op bij de tegels */
 }
 
+/* ---------- Weer (js/weather.js) ---------- */
+#weather {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
 /* ---------- Beurtwissel (js/turn-fx.js) ---------- */
 #turnfx {
   position: absolute;
