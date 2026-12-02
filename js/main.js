@@ -46,6 +46,7 @@ Boats.init($("boats"), $("board"), model);
 Glow.init($("glow"), $("board"), $("tokens"), model);
 TurnFx.init($("turnfx"));
 Rover.init($("rover"), $("board"), model, $("rover-hint"));
+Weather.init($("weather"), $("board"), model);
 
 // ---------- Spelinstellingen ----------
 let gameConfig = null;
@@ -104,6 +105,7 @@ function startGame() {
     Sea.resize();
     Sea.setShore(true); // ondiep water + branding rond het eiland
     Boats.start();      // bootjes varen af en aan naar de havens
+    Weather.start();    // wolkenschaduwen, buien, mist
     setTimeout(() => { if (gameStarted) Rover.reset(); }, 2400); // rover verschijnt op de woestijn
   }, 800);
   // Eerste speler aankondigen zodra de spelersvakken zichtbaar zijn
@@ -541,6 +543,7 @@ function goToMainMenu() {
   diceRoller?.hide();
   TurnFx.stop();
   Rover.hide();
+  setTimeout(() => { if (!gameStarted) Weather.stop(); }, 1000); // na het uitfaden van het bord
   clearAfterRoll();
   setTimeout(() => { if (!gameStarted) Boats.stop(); }, 1000); // na het uitfaden van het bord
   Lobby.close();
