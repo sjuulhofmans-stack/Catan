@@ -95,6 +95,9 @@ const Editor = (() => {
   }
 
   const isComplete = () => cells.size > 0 && placed.size === cells.size;
+  const hasDesert = () => [...placed.values()].some((t) => t.terrain === "woestijn");
+  const DESERT_MSG = "Leg minstens één woestijn: zonder woestijn kun je niet opslaan of spelen";
+  let missingDesert = false; // vorige stand, voor de melding bij het volmaken
 
   // ---------- Opslaan / laden ----------
   function serialize() {
@@ -502,6 +505,8 @@ const Editor = (() => {
     const pool = Object.entries(FILL_MIX).filter(([id]) => id !== "woestijn").flatMap(([id, w]) => Array(w).fill(id));
     while (bag.length < landRoom) bag.push(pool[Math.floor(Math.random() * pool.length)]);
     bag.length = landRoom;
+    // Er moet altijd minstens één woestijn liggen
+    if (landRoom > 0 && !hasDesert() && !bag.includes("woestijn")) bag[0] = "woestijn";
     while (bag.length < empty.length) bag.push("zee");
     for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; }
 
@@ -716,15 +721,25 @@ const Editor = (() => {
       c.hidden = !n;
     });
     const complete = isComplete();
-    const playable = complete && landCount() > 0;
+    const desert = hasDesert();
+    const playable = complete && desert;
     const play = $("ed-play");
     // Altijd zichtbaar (geen verspringende knoppen); grijs zolang de kaart niet speelbaar is
     if (playable && play.disabled) { play.classList.remove("pop"); void play.offsetWidth; play.classList.add("pop"); }
+    const notReady = !complete ? `Eerst alle vakken vullen (nog ${cells.size - placed.size})` : !desert ? "Leg minstens één woestijn" : "";
     play.disabled = !playable;
-    play.title = playable ? "Deze kaart spelen" : !complete ? `Eerst alle vakken vullen (nog ${cells.size - placed.size})` : "Leg minstens één landtegel";
+    play.title = playable ? "Deze kaart spelen" : notReady;
     const saveBtn = $("ed-save");
-    saveBtn.disabled = !complete;
-    saveBtn.title = complete ? "Opslaan als eigen scenario" : `Eerst alle vakken vullen (nog ${cells.size - placed.size})`;
+    saveBtn.disabled = !playable;
+    saveBtn.title = playable ? "Opslaan als eigen scenario" : notReady;
+
+    // Vol maar geen woestijn: vaste melding onder de knoppen, en een toast zodra het zo wordt
+    const missing = complete && !desert;
+    $("ed-warn").textContent = missing ? DESERT_MSG : "";
+    $("ed-warn").hidden = !missing;
+    document.querySelector('.ed-swatch[data-terrain="woestijn"]')?.classList.toggle("needed", missing);
+    if (missing && !missingDesert) toast(DESERT_MSG);
+    missingDesert = missing;
     const fillBtn = $("ed-fill");
     fillBtn.disabled = complete;
     fillBtn.title = complete ? "Alle vakken zijn gevuld" : `Vul de ${cells.size - placed.size} lege vakken met willekeurige tegels`;
@@ -1066,6 +1081,10 @@ const Editor = (() => {
   // De werkkaart in de editor blijft zoals hij was.
   function playPreview(asTestBoard) {
     if (!previewing) return;
+    if (!(previewing.map.tiles || []).some((t) => t.terrain === "woestijn")) {
+      toast("Deze kaart heeft geen woestijn: kies Bewerken en leg er een");
+      return;
+    }
     const map = { ...previewing.map, name: previewing.name };
     try { localStorage.setItem(PLAY_MAP_KEY, JSON.stringify(map)); } catch { toast("Kon de kaart niet doorgeven"); return; }
     location.href = asTestBoard ? "index.html#testbord" : "index.html#spelen";
@@ -1075,6 +1094,7 @@ const Editor = (() => {
   let modalMode = null;
 
   function openModal(mode) {
+    if (!isComplete() || !hasDesert()) { toast(!isComplete() ? `Eerst alle vakken vullen (nog ${cells.size - placed.size} leeg)` : DESERT_MSG); return; }
     modalMode = mode;
     $("ed-modal-title").textContent = mode === "save" ? "Scenario opslaan" : "Spelen met deze kaart";
     $("ed-modal-text").textContent = mode === "save"

@@ -55,7 +55,7 @@ const Scenarios = (() => {
         ".##M##.",
         "..#.#..",
       ],
-      mix: { hout: 4, wol: 4, graan: 4, steen: 3, erts: 3, goud: 2 },
+      mix: { hout: 4, wol: 4, graan: 4, steen: 3, erts: 3, goud: 1, woestijn: 1 }, // altijd minstens één woestijn
       harbors: ["algemeen", "algemeen", "algemeen", ...RES],
     },
     {
