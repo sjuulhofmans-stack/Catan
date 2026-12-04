@@ -301,5 +301,8 @@ const TileLife = (() => {
     raf = requestAnimationFrame(frame);
   }
 
-  return { init, start, stop };
+  // Een tegel is veranderd (bijv. mist opgetrokken): leven opnieuw opbouwen
+  function refresh() { if (running) build(); }
+
+  return { init, start, stop, refresh };
 })();

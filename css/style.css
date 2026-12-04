@@ -369,6 +369,35 @@ body.game-started .tile {
   to   { opacity: 1; }
 }
 
+/* ---------- Mist: verborgen tegel, klik = de mist trekt op ---------- */
+.tile[data-terrain="mist"] polygon { fill: transparent; } /* zachte mistrand: zee eronder blijft zichtbaar */
+body.game-started .tile[data-terrain="mist"] { cursor: pointer; }
+.tile[data-terrain="mist"]:hover .mist-base { filter: brightness(1.07); }
+.mist-wisp {
+  opacity: 0.55;
+  animation: mist-drift 56s ease-in-out infinite alternate;
+}
+.mist-wisp.w2 { opacity: 0.4; animation-name: mist-drift-back; animation-duration: 74s; }
+@keyframes mist-drift      { from { transform: translate(-0.6px, -0.05px); } to { transform: translate(0.6px, 0.08px); } }
+@keyframes mist-drift-back { from { transform: translate(0.55px, 0.06px); }  to { transform: translate(-0.55px, -0.06px); } }
+
+.mist-cover { transform-box: fill-box; transform-origin: center; }
+.mist-cover.lifting { animation: mist-lift 2.6s cubic-bezier(0.4, 0, 0.3, 1) forwards; pointer-events: none; }
+@keyframes mist-lift {
+  0%   { opacity: 1; transform: scale(1); }
+  25%  { opacity: 0.92; transform: scale(1.04); }
+  100% { opacity: 0; transform: scale(1.35); }
+}
+.mist-revealed { animation: mist-revealed-in 2.2s ease both 0.3s; }
+@keyframes mist-revealed-in {
+  from { opacity: 0; filter: brightness(1.8) saturate(0.3); }
+  to   { opacity: 1; filter: none; }
+}
+/* Fiche van een onthulde tegel: springt op als de mist bijna weg is */
+body.game-started .token.token-reveal { animation: fade-in 0.35s ease forwards 1.6s; }
+.token.token-reveal .token-inner { animation: token-pop 0.8s cubic-bezier(0.3, 1.6, 0.5, 1) both 1.6s; }
+@keyframes token-pop { from { transform: scale(0.2); } to { transform: scale(1); } }
+
 /* Debuglaag: coördinaten en hoekpunten */
 .debug { display: none; }
 body.show-debug .debug { display: inline; }

@@ -30,7 +30,9 @@ const Editor = (() => {
     ...[
       ["goud", "Goud"], ["woestijn", "Woestijn"], ["meer", "Meer"], ["vulkaan", "Vulkaan"],
     ].map(([id, name]) => ({ id, name, kind: "land", count: 6, group: "speciaal" })),
-    { id: "zee",  name: "Zee",  kind: "sea",   count: 1,  group: "speciaal" },
+    // Mist: verborgen tegel; in het spel trekt de mist op en ligt er een basistegel of goud onder
+    { id: "mist", name: "Mist", kind: "mist",  count: 1,  group: "speciaal" },
+    { id: "zee",  name: "Zee",  kind: "sea",   count: 1,  group: "haven" },
     ...[
       ["algemeen", "3:1"], ["hout", "Hout"], ["wol", "Wol"], ["graan", "Graan"], ["steen", "Steen"], ["erts", "Erts"],
     ].map(([type, name]) => ({ id: `haven_${type}`, type, name, kind: "harbor", group: "haven" })),
@@ -42,6 +44,7 @@ const Editor = (() => {
   function tileSrc(id, variant) {
     const t = TILE[id];
     if (t.kind === "land") return `assets/tiles/land/${id}_${variant}.webp`;
+    if (t.kind === "mist") return "assets/tiles/mist.svg";
     if (t.kind === "coast") return variant <= 6 ? `assets/tiles/zee/kust1_${variant}.webp` : `assets/tiles/zee/kust2_${variant - 6}.webp`;
     return null;
   }
@@ -77,7 +80,10 @@ const Editor = (() => {
   const keyOf = (q, r) => `${q},${r}`;
   const neighborKey = (cell, i) => keyOf(cell.q + DIRS[i][0], cell.r + DIRS[i][1]);
   const isLand = (key) => TILE[placed.get(key)?.terrain]?.kind === "land";
-  const landCount = () => [...placed.values()].filter((t) => TILE[t.terrain].kind === "land").length;
+  // Land of mist (mist wordt in het spel land): telt mee voor de max. en een haven mag er niet naar wijzen
+  const isSolidKind = (terrain) => ["land", "mist"].includes(TILE[terrain]?.kind);
+  const isSolid = (key) => isSolidKind(placed.get(key)?.terrain);
+  const landCount = () => [...placed.values()].filter((t) => isSolidKind(t.terrain)).length;
 
   // Offset-rijen: kolom q, rij = r + floor(q/2). Oneven kolommen liggen een halve tegel lager.
   const rowOf = (q, r) => r + Math.floor(q / 2);
@@ -437,7 +443,7 @@ const Editor = (() => {
     const old = placed.get(key);
     if (old?.terrain === selected) return;
     const wasLand = TILE[old?.terrain]?.kind === "land";
-    if (TILE[selected].kind === "land" && !wasLand && landCount() >= MAX_LAND) { toast(`Maximaal ${MAX_LAND} landtegels`); return; }
+    if (isSolidKind(selected) && !isSolidKind(old?.terrain) && landCount() >= MAX_LAND) { toast(`Maximaal ${MAX_LAND} land- en misttegels`); return; }
     if (old) {
       // Oude tegel zakt weg terwijl de nieuwe erop valt
       placed.delete(key);
@@ -561,7 +567,7 @@ const Editor = (() => {
     return null;
   }
 
-  const harborValid = (h) => isLand(keyOf(h.q, h.r)) && !isLand(keyOf(h.q + DIRS[h.dir][0], h.r + DIRS[h.dir][1]));
+  const harborValid = (h) => isLand(keyOf(h.q, h.r)) && !isSolid(keyOf(h.q + DIRS[h.dir][0], h.r + DIRS[h.dir][1]));
 
   // Dichtstbijzijnde geldige rand bij punt p (bordcoördinaten)
   function nearestEdge(p) {
@@ -651,9 +657,9 @@ const Editor = (() => {
   }
 
   // ---------- Paneel ----------
-  // Sneltoetsen: 1-9 voor land, 0 voor zee
-  const HOTKEYS = TILES.filter((t) => t.kind !== "harbor").map((t) => t.id);
-  const hotLabel = (id) => { const i = HOTKEYS.indexOf(id); return i < 0 ? "" : String((i + 1) % 10); };
+  // Sneltoetsen: 1-9 voor land, 0 voor zee, M voor mist
+  const HOTKEYS = [...TILES.filter((t) => t.kind === "land").map((t) => t.id), "zee"];
+  const hotLabel = (id) => { if (id === "mist") return "M"; const i = HOTKEYS.indexOf(id); return i < 0 ? "" : String((i + 1) % 10); };
 
   function harborPreview(type) {
     const s = el("svg", { viewBox: "-0.62 -0.5 1.24 1", class: "ed-harbor-preview" });
@@ -669,15 +675,6 @@ const Editor = (() => {
     for (const group of ["basis", "speciaal", "haven"]) {
       const wrap = $(`ed-palette-${group}`);
       wrap.replaceChildren();
-      // Speciaal en zee delen één rij van vijf, elk met een eigen kopje (uitgelijnd met de basisrij)
-      if (group === "speciaal") {
-        for (const [cls, text] of [["ed-sub-speciaal", "Speciaal"], ["ed-sub-zee", "Zee"]]) {
-          const h = document.createElement("h3");
-          h.className = `ed-sublabel ${cls}`;
-          h.textContent = text;
-          wrap.append(h);
-        }
-      }
       for (const t of TILES.filter((x) => x.group === group)) {
         const hot = hotLabel(t.id);
         const b = document.createElement("button");
@@ -686,7 +683,7 @@ const Editor = (() => {
         b.dataset.terrain = t.id;
         b.title = t.kind === "harbor" ? `Haven ${t.name}` : hot ? `${t.name} (${hot})` : t.name;
         // Voorbeeld: kust met twee zijden, zee als water, haven als steiger met bordje
-        const preview = t.kind === "land" || t.kind === "coast" ? tileSrc(t.id, t.kind === "coast" ? 8 : 1) : null;
+        const preview = ["land", "coast", "mist"].includes(t.kind) ? tileSrc(t.id, t.kind === "coast" ? 8 : 1) : null;
         b.innerHTML = `
           <span class="ed-swatch-img">${preview ? `<img alt="" draggable="false" src="${preview}">` : t.kind === "sea" ? `<span class="ed-swatch-water"></span>` : ""}</span>
           <span class="ed-swatch-name"></span>
@@ -1245,6 +1242,7 @@ const Editor = (() => {
       if (modalMode || e.target.closest?.("input, textarea")) return;
       const n = parseInt(e.key, 10);
       if (n >= 0 && n <= 9 && HOTKEYS[(n + 9) % 10]) select(HOTKEYS[(n + 9) % 10]); // 1-9 land, 0 zee
+      else if (e.key === "m" || e.key === "M") select("mist");
       else if (e.key === "f" || e.key === "F") toggleFullscreen();
     });
   }

@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 173.2" width="512" height="443">
+  <!-- Misttegel: dichte mistbank op de zeshoek (flat-top, zelfde verhouding als de landtegels). Eigen ontwerp. -->
+  <defs>
+    <!-- Zachte rand: de mist loopt binnen de zeshoek uit -->
+    <filter id="soft" x="-10%" y="-10%" width="120%" height="120%">
+      <feGaussianBlur stdDeviation="3.5"/>
+    </filter>
+    <mask id="hex" maskUnits="userSpaceOnUse" x="0" y="0" width="200" height="173.2">
+      <polygon points="53,4 147,4 194,86.6 147,169.2 53,169.2 6,86.6" fill="#fff" filter="url(#soft)"/>
+    </mask>
+    <!-- Donkere plooien tussen de wolkenbollen -->
+    <filter id="creases" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.022 0.03" numOctaves="3" seed="3"/>
+      <feColorMatrix type="matrix" values="
+        0 0 0 0 0.36
+        0 0 0 0 0.42
+        0 0 0 0 0.49
+        -2.2 0 0 0 1.15"/>
+      <feGaussianBlur stdDeviation="2.5"/>
+    </filter>
+    <!-- Lichte wolkenbollen -->
+    <filter id="puffs" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.016 0.024" numOctaves="4" seed="11"/>
+      <feColorMatrix type="matrix" values="
+        0 0 0 0 0.97
+        0 0 0 0 0.98
+        0 0 0 0 1
+        2.6 0 0 0 -1.0"/>
+      <feGaussianBlur stdDeviation="1.4"/>
+    </filter>
+    <radialGradient id="base" cx="48%" cy="44%" r="64%">
+      <stop offset="0" stop-color="#d3dae0"/>
+      <stop offset="0.65" stop-color="#aeb9c2"/>
+      <stop offset="1" stop-color="#8996a2"/>
+    </radialGradient>
+    <!-- Licht van linksboven, schaduw rechtsonder: de bank krijgt volume -->
+    <linearGradient id="light" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.35"/>
+      <stop offset="0.5" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#3f4b57" stop-opacity="0.3"/>
+    </linearGradient>
+  </defs>
+  <g mask="url(#hex)">
+    <rect width="200" height="173.2" fill="url(#base)"/>
+    <rect width="200" height="173.2" filter="url(#creases)"/>
+    <rect width="200" height="173.2" filter="url(#puffs)"/>
+    <rect width="200" height="173.2" fill="url(#light)"/>
+  </g>
+</svg>

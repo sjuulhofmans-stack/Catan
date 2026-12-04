@@ -595,11 +595,10 @@ body.editor { --panel-w: clamp(310px, min(28vw, 55vh), 540px); }
   text-transform: uppercase;
   color: #7d8681;
 }
-.ed-palette-speciaal { margin-top: 4px; }
-.ed-palette-speciaal .ed-sublabel { margin: 0; }
-.ed-palette-speciaal .ed-sub-speciaal { grid-column: 1 / 5; grid-row: 1; }
-.ed-palette-speciaal .ed-sub-zee { grid-column: 5; grid-row: 1; }
-.ed-palette-speciaal .ed-swatch[data-terrain="zee"] { grid-column: 5; grid-row: 2; }
+.ed-sublabel-speciaal { margin-top: 4px; }
+/* Zee en havens: zee vooraan, dan de zes havens (7 naast elkaar) */
+.ed-view-main .ed-palette-haven { grid-template-columns: repeat(7, 1fr); }
+.ed-palette-haven .ed-swatch[data-terrain="zee"] .ed-swatch-water { width: 82%; height: 82%; margin: auto; }
 
 /* ---------- Knoppen in de hoofdkolom: allemaal even hoog, max. twee naast elkaar ---------- */
 .ed-actions { grid-template-columns: 1fr 1fr; }
@@ -659,10 +658,8 @@ body.editor { --panel-w: clamp(310px, min(28vw, 55vh), 540px); }
   .ed-tips { display: none; }
 }
 @media (max-height: 700px) {
-  /* Kopjes Basis/Speciaal/Zee weg, zee gewoon achter de speciale tegels */
+  /* Kopjes Basis/Speciaal weg */
   .ed-view-main .ed-sublabel { display: none; }
-  .ed-palette-speciaal .ed-swatch[data-terrain="zee"] { grid-row: 1; }
-  .ed-palette-speciaal { margin-top: 0; }
   .ed-view-main .ed-actions button,
   .ed-view-main .ed-scenarios-btn,
   .ed-view-main .ed-footer-btn { height: 30px; }
