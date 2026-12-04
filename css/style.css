@@ -370,37 +370,9 @@ body.game-started .tile {
 }
 
 /* ---------- Mist: verborgen tegel, klik = de mist trekt op ---------- */
-.tile[data-terrain="mist"] polygon { fill: transparent; } /* zachte mistrand: zee eronder blijft zichtbaar */
+/* De tegel zelf is alleen klikvlak; de mist tekent js/mist.js op canvas #mist erboven (één masker voor alle mist) */
+.tile[data-terrain="mist"] polygon { fill: transparent; }
 body.game-started .tile[data-terrain="mist"] { cursor: pointer; }
-.tile[data-terrain="mist"]:hover .mist-base { filter: brightness(1.07); }
-/* Rustig maar zichtbaar: wolkenlagen kolken (draaien tegen elkaar in), slierten drijven over de tegel */
-.mist-clouds {
-  transform-box: fill-box;
-  transform-origin: center;
-  opacity: 0.75;
-  animation: mist-swirl 48s ease-in-out infinite alternate;
-}
-.mist-clouds.c2 { opacity: 0.55; animation-name: mist-swirl-back; animation-duration: 37s; }
-@keyframes mist-swirl      { from { transform: rotate(-14deg) translate(-0.18px, 0.06px); } to { transform: rotate(14deg) translate(0.18px, -0.06px); } }
-@keyframes mist-swirl-back { from { transform: rotate(12deg) translate(0.15px, 0.1px); }    to { transform: rotate(-12deg) translate(-0.15px, -0.1px); } }
-.mist-wisp {
-  opacity: 0.7;
-  animation: mist-drift 26s ease-in-out infinite alternate;
-}
-.mist-wisp.w2 { opacity: 0.5; animation-name: mist-drift-back; animation-duration: 34s; }
-@keyframes mist-drift      { from { transform: translate(-0.9px, -0.08px); } to { transform: translate(0.9px, 0.1px); } }
-@keyframes mist-drift-back { from { transform: translate(0.85px, 0.1px); }   to { transform: translate(-0.85px, -0.08px); } }
-/* De hele bank ademt heel licht (helderder/doffer) */
-.tile[data-terrain="mist"] .mist-base { animation: mist-breathe 11s ease-in-out infinite alternate; }
-@keyframes mist-breathe { from { filter: brightness(0.94); } to { filter: brightness(1.06); } }
-
-.mist-cover { transform-box: fill-box; transform-origin: center; }
-.mist-cover.lifting { animation: mist-lift 2.6s cubic-bezier(0.4, 0, 0.3, 1) forwards; pointer-events: none; }
-@keyframes mist-lift {
-  0%   { opacity: 1; transform: scale(1); }
-  25%  { opacity: 0.92; transform: scale(1.04); }
-  100% { opacity: 0; transform: scale(1.35); }
-}
 .mist-revealed { animation: mist-revealed-in 2.2s ease both 0.3s; }
 @keyframes mist-revealed-in {
   from { opacity: 0; filter: brightness(1.8) saturate(0.3); }
@@ -578,6 +550,7 @@ body.game-started .token {
 }
 
 /* ---------- Weer (js/weather.js) en leven op de tegels (js/tile-life.js) ---------- */
+#mist,
 #life,
 #weather {
   position: absolute;

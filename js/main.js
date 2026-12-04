@@ -51,6 +51,7 @@ $("board").addEventListener("click", (e) => {
   if (!g || !gameStarted || Rover.choosing) return;
   const t = Board.revealMist($("board"), $("tokens"), model, g.dataset.tile);
   if (!t) return;
+  Mist.lift(t.id); // de mistbank boven deze tegel trekt op
   const NAMES = { hout: "Hout", wol: "Wol", graan: "Graan", steen: "Steen", erts: "Erts", goud: "Goud" };
   setTimeout(() => {
     if (!gameStarted) return;
@@ -71,6 +72,7 @@ TurnFx.init($("turnfx"));
 Rover.init($("rover"), $("board"), model, $("rover-hint"));
 Weather.init($("weather"), $("board"), model);
 TileLife.init($("life"), $("board"), model, { skipTile: () => Rover.tile });
+Mist.init($("mist"), $("board"), model);
 
 // ---------- Spelinstellingen ----------
 let gameConfig = null;
@@ -131,6 +133,7 @@ function startGame() {
     Boats.start();      // bootjes varen af en aan naar de havens
     Weather.start();    // wolkenschaduwen, buien, mist
     TileLife.start();   // rook, kringen, glinsteringen, schapen, vogels
+    Mist.start();       // mistbank boven de verborgen tegels (fadet in met de tegels mee)
     setTimeout(() => { if (gameStarted) Rover.reset(); }, 2400); // rover verschijnt op de woestijn
   }, 800);
   // Eerste speler aankondigen zodra de spelersvakken zichtbaar zijn
@@ -586,7 +589,7 @@ function goToMainMenu() {
   diceRoller?.hide();
   TurnFx.stop();
   Rover.hide();
-  setTimeout(() => { if (!gameStarted) { Weather.stop(); TileLife.stop(); } }, 1000); // na het uitfaden van het bord
+  setTimeout(() => { if (!gameStarted) { Weather.stop(); TileLife.stop(); Mist.stop(); } }, 1000); // na het uitfaden van het bord
   clearAfterRoll();
   setTimeout(() => { if (!gameStarted) Boats.stop(); }, 1000); // na het uitfaden van het bord
   Lobby.close();
