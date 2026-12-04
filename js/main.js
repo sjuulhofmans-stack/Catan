@@ -403,6 +403,7 @@ function roll() {
   const resultText = `${player ? player.name : "Worp"}: ${d1} + ${d2} = ${d1 + d2}`;
   phase = "rolled";
   lockUntil = Date.now() + END_TURN_LOCK_MS;
+  Board.setRolled($("board"), model, []); // markering van de vorige worp vervaagt
   if (gameConfig.timer.enabled) startTimer();
   broadcastState();
   const landed = () => { showToast(resultText); afterRoll(d1 + d2); };
@@ -424,7 +425,11 @@ function clearAfterRoll() {
 function afterRoll(sum) {
   clearAfterRoll();
   // Bij een 7: na de lichtdans de rover laten verplaatsen door de speler die gooide
-  const opts = sum === 7 ? { onDone: () => { if (gameStarted && phase === "rolled") moveRover(); } } : {};
+  // Anders: na de lichtdans blijven de gegooide tegels rustig gemarkeerd tot de volgende worp
+  const markRolled = () => {
+    if (gameStarted) Board.setRolled($("board"), model, model.tiles.filter((t) => t.number === sum).map((t) => t.id));
+  };
+  const opts = sum === 7 ? { onDone: () => { if (gameStarted && phase === "rolled") moveRover(); } } : { onDone: markRolled };
   if (!diceRoller) { Glow.play(sum, opts); return; } // zonder 3D-stenen meteen de dans
   afterRollTimers.push(setTimeout(() => $("dice-layer").classList.add("vanish"), DICE_HOLD_MS));
   afterRollTimers.push(setTimeout(() => {
@@ -591,6 +596,7 @@ function goToMainMenu() {
   Rover.hide();
   setTimeout(() => { if (!gameStarted) { Weather.stop(); TileLife.stop(); Mist.stop(); } }, 1000); // na het uitfaden van het bord
   clearAfterRoll();
+  Board.setRolled($("board"), model, []);
   setTimeout(() => { if (!gameStarted) Boats.stop(); }, 1000); // na het uitfaden van het bord
   Lobby.close();
   $("table").classList.add("hidden");
