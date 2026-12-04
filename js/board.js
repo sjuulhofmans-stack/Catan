@@ -9,9 +9,6 @@ const Board = (() => {
   // Misttegel: verborgen; bij het onthullen wordt het een van deze typen
   const MIST = "mist";
   const MIST_REVEALS = ["hout", "wol", "graan", "steen", "erts", "goud"];
-  const MIST_SRC = "assets/tiles/mist.svg";
-  const MIST_WISP_SRC = "assets/tiles/mist-sliert.svg";
-  const MIST_CLOUD_SRC = "assets/tiles/mist-wolken.svg";
   // Buurrichtingen (flat-top), zelfde volgorde als in de kaarteditor: boven, rechtsboven, rechtsonder, onder, linksonder, linksboven
   const DIRS = [[0, -1], [1, -1], [1, 0], [0, 1], [-1, 1], [-1, 0]];
 
@@ -247,35 +244,7 @@ const Board = (() => {
   }
 
   // ---------- Mist ----------
-  // Dichte mistbank op de tegel, met twee slierten die er langzaam (geclipt op de zeshoek) overheen drijven
-  function drawMist(t, i, defs, w, h) {
-    const clipId = `mist-clip-${i}`;
-    const clip = el("clipPath", { id: clipId });
-    clip.append(el("polygon", { points: Hex.corners(t.center, 0.97 * w / 2).map((c) => `${c.x},${c.y}`).join(" ") }));
-    defs.append(clip);
-    const cover = el("g", { class: "mist-cover" });
-    cover.append(el("image", { class: "mist-base", href: MIST_SRC, x: t.center.x - w / 2, y: t.center.y - h / 2, width: w, height: h, preserveAspectRatio: "none" }));
-    const wisps = el("g", { "clip-path": `url(#${clipId})` });
-    // Twee wolkenlagen die traag tegen elkaar in draaien en drijven: de mistbank kolkt
-    for (const k of [1, 2]) {
-      const img = el("image", {
-        class: `mist-clouds c${k}`, href: MIST_CLOUD_SRC,
-        x: t.center.x - w * 1.1, y: t.center.y - w * 1.1, width: w * 2.2, height: w * 2.2, preserveAspectRatio: "none",
-      });
-      img.style.animationDelay = `${-Math.random() * 80}s`;
-      wisps.append(img);
-    }
-    for (const k of [1, 2]) {
-      const img = el("image", {
-        class: `mist-wisp w${k}`, href: MIST_WISP_SRC,
-        x: t.center.x - w * 1.3, y: t.center.y - h * 0.65, width: w * 2.6, height: h * 1.3, preserveAspectRatio: "none",
-      });
-      img.style.animationDelay = `${-Math.random() * 60}s`;
-      wisps.append(img);
-    }
-    cover.append(wisps);
-    return cover;
-  }
+  // De mist zelf tekent js/mist.js (canvas #mist boven de tegels); hier alleen model, klikvlak en onthullen.
 
   // Fiche voor een onthulde misttegel: willekeurig uit de gewone reeks, geen 6/8 naast een 6/8
   function revealNumber(model, t) {
@@ -296,20 +265,15 @@ const Board = (() => {
     t.number = revealNumber(model, t);
 
     const g = svg.querySelector(`.tile[data-tile="${tileId}"]`);
-    const cover = g?.querySelector(".mist-cover");
     if (g) {
       const s = model.size, w = 2 * s * 1.004, h = Math.sqrt(3) * s * 1.004;
       g.dataset.terrain = t.terrain;
-      const img = el("image", {
+      g.append(el("image", {
         class: "mist-revealed", href: `${TILE_PATH}${t.terrain}_${t.variant}.webp`,
         x: t.center.x - w / 2, y: t.center.y - h / 2, width: w, height: h, preserveAspectRatio: "none",
-      });
-      if (cover) g.insertBefore(img, cover); else g.append(img);
+      }));
     }
-    if (cover) {
-      cover.classList.add("lifting");
-      setTimeout(() => cover.remove(), MIST_LIFT_MS + 100);
-    }
+    // De mist zelf trekt op in js/mist.js (Mist.lift, vanuit main.js)
     const layer = (tokenSvg || svg).querySelector("#layer-tokens");
     if (layer && t.number != null) {
       const tok = renderToken(t);
@@ -366,13 +330,11 @@ const Board = (() => {
       decorLayer.append(el("image", { class: "tile-decor", href: d.src, x: d.center.x - w / 2, y: d.center.y - h / 2, width: w, height: h, preserveAspectRatio: "none" }));
     }
 
-    const defs = svg.querySelector("defs");
-    model.tiles.forEach((t, i) => {
+    for (const t of model.tiles) {
       const g = el("g", { class: "tile", "data-tile": t.id, style: `--ring: ${t.ring}` });
-      g.append(el("polygon", { points: t.corners.map((c) => `${c.x},${c.y}`).join(" ") })); // terugval zonder afbeelding
+      g.append(el("polygon", { points: t.corners.map((c) => `${c.x},${c.y}`).join(" ") })); // terugval zonder afbeelding (bij mist: klikvlak)
       if (t.terrain === MIST) {
-        g.dataset.terrain = MIST;
-        g.append(drawMist(t, i, defs, w, h));
+        g.dataset.terrain = MIST; // de mist zelf staat in #layer-mist
       } else if (t.terrain) {
         g.dataset.terrain = t.terrain;
         g.append(el("image", {
@@ -393,7 +355,7 @@ const Board = (() => {
       const label = el("text", { class: "tile-label", x: t.center.x, y: t.center.y });
       label.textContent = t.id;
       debugLayer.append(label);
-    });
+    }
 
     for (const v of model.vertices) {
       debugLayer.append(el("circle", { class: "vertex", cx: v.x, cy: v.y, r: 0.05 * model.size, "data-vertex": v.id }));

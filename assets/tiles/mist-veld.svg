@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" width="600" height="600">
+  <!-- Mistveld voor het speelbord: wolkige mist zonder vaste vorm, randen lopen zacht uit.
+       Ligt per misttegel onder één gezamenlijk masker, zodat aangrenzende misttegels één geheel worden. Eigen ontwerp. -->
+  <defs>
+    <filter id="creases" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.016 0.022" numOctaves="3" seed="3"/>
+      <feColorMatrix type="matrix" values="
+        0 0 0 0 0.36
+        0 0 0 0 0.42
+        0 0 0 0 0.49
+        -2.2 0 0 0 1.15"/>
+      <feGaussianBlur stdDeviation="3"/>
+    </filter>
+    <filter id="puffs" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.012 0.018" numOctaves="4" seed="11"/>
+      <feColorMatrix type="matrix" values="
+        0 0 0 0 0.97
+        0 0 0 0 0.98
+        0 0 0 0 1
+        2.6 0 0 0 -1.0"/>
+      <feGaussianBlur stdDeviation="1.8"/>
+    </filter>
+    <radialGradient id="body" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#d3dae0"/>
+      <stop offset="0.7" stop-color="#b7c1ca"/>
+      <stop offset="1" stop-color="#b3bec7"/>
+    </radialGradient>
+    <radialGradient id="fade" cx="50%" cy="50%" r="50%">
+      <stop offset="0.5" stop-color="#fff"/>
+      <stop offset="1" stop-color="#000"/>
+    </radialGradient>
+    <mask id="edge" maskUnits="userSpaceOnUse" x="0" y="0" width="300" height="300">
+      <rect width="300" height="300" fill="url(#fade)"/>
+    </mask>
+  </defs>
+  <g mask="url(#edge)">
+    <rect width="300" height="300" fill="url(#body)"/>
+    <rect width="300" height="300" filter="url(#creases)"/>
+    <rect width="300" height="300" filter="url(#puffs)"/>
+  </g>
+</svg>
