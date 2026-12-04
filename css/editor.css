@@ -700,7 +700,7 @@ body.editor .modal-backdrop { position: fixed; }
   border-top: 1px solid var(--ed-line);
   box-shadow: 0 -12px 30px rgba(0, 0, 0, 0.45);
 }
-.ed-scen-bottom:has(.ed-preview:not([hidden])) { border-top-color: var(--ed-gold); }
+.ed-scen-bottom:has(.ed-preview-name:not(.empty)) { border-top-color: var(--ed-gold); }
 .ed-back-btn {
   height: clamp(34px, 4.6vh, 42px);
   padding: 0 10px;
@@ -713,3 +713,15 @@ body.editor .modal-backdrop { position: fixed; }
   transition: background 0.2s, border-color 0.2s;
 }
 .ed-back-btn:hover { background: var(--ed-card-hover); border-color: #46564f; }
+
+/* Nog geen scenario gekozen: naam als aanwijzing, knoppen massief grijs (nooit doorzichtig) */
+.ed-preview-name.empty { font-size: 14px; font-weight: 600; color: var(--muted); }
+.ed-preview button:disabled,
+.ed-preview button:disabled:hover {
+  color: #7d8681;
+  background: #2b302e;
+  border: 1px solid #2b302e;
+  box-shadow: none;
+  cursor: default;
+}
+.ed-preview button:disabled span { color: #7d8681; }

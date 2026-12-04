@@ -1027,7 +1027,15 @@ const Editor = (() => {
     $("ed-panel").scrollTop = 0;
     document.querySelector(".ed-scen-scroll").scrollTop = 0;
     document.body.classList.toggle("ed-previewing", Boolean(open && previewing));
-    $("ed-preview").hidden = !(open && previewing);
+    updatePreviewBar();
+  }
+
+  // Keuzebalk onderin staat er altijd; zonder gekozen scenario zijn de knoppen grijs
+  function updatePreviewBar() {
+    const name = $("ed-preview-name");
+    name.textContent = previewing ? previewing.name : "Kies hierboven een scenario";
+    name.classList.toggle("empty", !previewing);
+    for (const id of ["ed-preview-play", "ed-preview-edit", "ed-preview-test"]) $(id).disabled = !previewing;
   }
 
   // ---------- Scenario bekijken: eerst op het bord, dan spelen / bewerken / testbord ----------
@@ -1048,12 +1056,7 @@ const Editor = (() => {
     document.querySelectorAll(".ed-card.selected").forEach((c) => c.classList.remove("selected"));
     card.classList.add("selected");
     document.body.classList.add("ed-previewing");
-    $("ed-preview-name").textContent = name;
-    const box = $("ed-preview");
-    box.hidden = false;
-    box.classList.remove("pop");
-    void box.offsetWidth;
-    box.classList.add("pop");
+    updatePreviewBar();
   }
 
   function restoreWorkMap() {
