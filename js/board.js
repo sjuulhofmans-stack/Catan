@@ -6,6 +6,11 @@ const Board = (() => {
 
   // Landtypen (alles wat geen zee/kust is). Alleen landtegels krijgen hoekpunten en randen.
   const LAND = new Set(["hout", "wol", "graan", "steen", "erts", "goud", "woestijn", "meer", "vulkaan"]);
+  // Misttegel: verborgen; bij het onthullen wordt het een van deze typen
+  const MIST = "mist";
+  const MIST_REVEALS = ["hout", "wol", "graan", "steen", "erts", "goud"];
+  const MIST_SRC = "assets/tiles/mist.svg";
+  const MIST_WISP_SRC = "assets/tiles/mist-sliert.svg";
   // Buurrichtingen (flat-top), zelfde volgorde als in de kaarteditor: boven, rechtsboven, rechtsonder, onder, linksonder, linksboven
   const DIRS = [[0, -1], [1, -1], [1, 0], [0, 1], [-1, 1], [-1, 0]];
 
@@ -18,7 +23,8 @@ const Board = (() => {
 
     const vKey = (p) => `${p.x.toFixed(3)},${p.y.toFixed(3)}`;
 
-    const mapTiles = map ? map.tiles.filter((t) => LAND.has(t.terrain)) : null;
+    // Misttegels horen bij het spelbord (hoekpunten/randen), maar zijn nog geen land: in het spel trekt de mist op
+    const mapTiles = map ? map.tiles.filter((t) => LAND.has(t.terrain) || t.terrain === MIST) : null;
     const hexes = mapTiles ? mapTiles.map((t) => ({ q: t.q, r: t.r, s: -t.q - t.r, terrain: t.terrain, variant: t.variant })) : Hex.generateHexagon(radius);
 
     // Een kaart uit de editor ligt niet per se rond (0,0): verschuif zodat het eiland in het midden ligt
@@ -206,7 +212,7 @@ const Board = (() => {
   // Nummerfiches: 2–12 zonder 7, elk getal twee keer behalve 2 en 12. Geen 6 en 8 naast elkaar.
   // Tegels zonder opbrengst (woestijn, meer, vulkaan) krijgen geen fiche.
   const NUMBERS = [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12];
-  const NO_NUMBER = new Set(["woestijn", "meer", "vulkaan"]);
+  const NO_NUMBER = new Set(["woestijn", "meer", "vulkaan", MIST]); // mist krijgt pas een fiche bij het onthullen
 
   function assignNumbers(model) {
     const hot = (t) => t.number === 6 || t.number === 8;
@@ -237,6 +243,77 @@ const Board = (() => {
     }
     g.append(inner);
     return g;
+  }
+
+  // ---------- Mist ----------
+  // Dichte mistbank op de tegel, met twee slierten die er langzaam (geclipt op de zeshoek) overheen drijven
+  function drawMist(t, i, defs, w, h) {
+    const clipId = `mist-clip-${i}`;
+    const clip = el("clipPath", { id: clipId });
+    clip.append(el("polygon", { points: Hex.corners(t.center, 0.97 * w / 2).map((c) => `${c.x},${c.y}`).join(" ") }));
+    defs.append(clip);
+    const cover = el("g", { class: "mist-cover" });
+    cover.append(el("image", { class: "mist-base", href: MIST_SRC, x: t.center.x - w / 2, y: t.center.y - h / 2, width: w, height: h, preserveAspectRatio: "none" }));
+    const wisps = el("g", { "clip-path": `url(#${clipId})` });
+    for (const k of [1, 2]) {
+      const img = el("image", {
+        class: `mist-wisp w${k}`, href: MIST_WISP_SRC,
+        x: t.center.x - w * 1.3, y: t.center.y - h * 0.65, width: w * 2.6, height: h * 1.3, preserveAspectRatio: "none",
+      });
+      img.style.animationDelay = `${-Math.random() * 60}s`;
+      wisps.append(img);
+    }
+    cover.append(wisps);
+    return cover;
+  }
+
+  // Fiche voor een onthulde misttegel: willekeurig uit de gewone reeks, geen 6/8 naast een 6/8
+  function revealNumber(model, t) {
+    const hotNext = model.tiles.some((o) => o !== t && Hex.distance(o, t) === 1 && (o.number === 6 || o.number === 8));
+    const pool = NUMBERS.filter((n) => !hotNext || (n !== 6 && n !== 8));
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
+  // Misttegel onthullen: terrein (basistegel of goud) + variant + fiche kiezen, de mist laten optrekken
+  // en het fiche laten verschijnen. Geeft de onthulde tegel terug (of null).
+  const MIST_LIFT_MS = 2600;
+
+  function revealMist(svg, tokenSvg, model, tileId) {
+    const t = model.tiles.find((x) => x.id === tileId);
+    if (!t || t.terrain !== MIST) return null;
+    t.terrain = MIST_REVEALS[Math.floor(Math.random() * MIST_REVEALS.length)];
+    t.variant = 1 + Math.floor(Math.random() * VARIANTS);
+    t.number = revealNumber(model, t);
+
+    const g = svg.querySelector(`.tile[data-tile="${tileId}"]`);
+    const cover = g?.querySelector(".mist-cover");
+    if (g) {
+      const s = model.size, w = 2 * s * 1.004, h = Math.sqrt(3) * s * 1.004;
+      g.dataset.terrain = t.terrain;
+      const img = el("image", {
+        class: "mist-revealed", href: `${TILE_PATH}${t.terrain}_${t.variant}.webp`,
+        x: t.center.x - w / 2, y: t.center.y - h / 2, width: w, height: h, preserveAspectRatio: "none",
+      });
+      if (cover) g.insertBefore(img, cover); else g.append(img);
+    }
+    if (cover) {
+      cover.classList.add("lifting");
+      setTimeout(() => cover.remove(), MIST_LIFT_MS + 100);
+    }
+    const layer = (tokenSvg || svg).querySelector("#layer-tokens");
+    if (layer && t.number != null) {
+      const tok = renderToken(t);
+      tok.style.setProperty("--ring", t.ring);
+      tok.classList.add("token-reveal");
+      layer.append(tok);
+      // Daarna een gewoon fiche (de lichtdans moet het weer kunnen laten opspringen)
+      setTimeout(() => {
+        tok.style.animation = "none";
+        tok.style.opacity = "1";
+        tok.classList.remove("token-reveal");
+      }, MIST_LIFT_MS + 200);
+    }
+    return t;
   }
 
   function el(name, attrs = {}) {
@@ -279,10 +356,14 @@ const Board = (() => {
       decorLayer.append(el("image", { class: "tile-decor", href: d.src, x: d.center.x - w / 2, y: d.center.y - h / 2, width: w, height: h, preserveAspectRatio: "none" }));
     }
 
-    for (const t of model.tiles) {
+    const defs = svg.querySelector("defs");
+    model.tiles.forEach((t, i) => {
       const g = el("g", { class: "tile", "data-tile": t.id, style: `--ring: ${t.ring}` });
       g.append(el("polygon", { points: t.corners.map((c) => `${c.x},${c.y}`).join(" ") })); // terugval zonder afbeelding
-      if (t.terrain) {
+      if (t.terrain === MIST) {
+        g.dataset.terrain = MIST;
+        g.append(drawMist(t, i, defs, w, h));
+      } else if (t.terrain) {
         g.dataset.terrain = t.terrain;
         g.append(el("image", {
           href: `${TILE_PATH}${t.terrain}_${t.variant}.webp`,
@@ -302,7 +383,7 @@ const Board = (() => {
       const label = el("text", { class: "tile-label", x: t.center.x, y: t.center.y });
       label.textContent = t.id;
       debugLayer.append(label);
-    }
+    });
 
     for (const v of model.vertices) {
       debugLayer.append(el("circle", { class: "vertex", cx: v.x, cy: v.y, r: 0.05 * model.size, "data-vertex": v.id }));
@@ -312,5 +393,8 @@ const Board = (() => {
     else svg.append(decorLayer, harborLayer, tileLayer, badgeLayer, tokenLayer, debugLayer);
   }
 
-  return { createModel, render, assignRandomTerrain, assignNumbers, drawHarbor, ensureHarborDefs, HARBOR_TYPES, PIER_T, LAND, DIRS };
+  return {
+    createModel, render, assignRandomTerrain, assignNumbers, drawHarbor, ensureHarborDefs, revealMist,
+    HARBOR_TYPES, PIER_T, LAND, DIRS, MIST, MIST_LIFT_MS,
+  };
 })();

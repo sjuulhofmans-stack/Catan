@@ -35,9 +35,31 @@ function newBoard() {
   if (playMap) MapGen.numbers(model);
   else MapGen.generate(model);
   Board.render($("board"), model, { tokenSvg: $("tokens") });
-  Sea.setBoard($("board"), model);
+  updateSeaShore();
   Glow.setModel(model);
 }
+
+// De kust (lagune + branding) volgt alleen echt land: onder de mist ligt nog open zee
+function updateSeaShore() {
+  Sea.setBoard($("board"), { size: model.size, tiles: model.tiles.filter((t) => t.terrain !== Board.MIST) });
+}
+
+// ---------- Mist: klik op een misttegel = de mist trekt op ----------
+// Het bord ziet de bootjes niet: wie een boot tegen een misttegel bouwt, klikt erop (laptop/muis).
+$("board").addEventListener("click", (e) => {
+  const g = e.target.closest?.(`.tile[data-terrain="${Board.MIST}"]`);
+  if (!g || !gameStarted || Rover.choosing) return;
+  const t = Board.revealMist($("board"), $("tokens"), model, g.dataset.tile);
+  if (!t) return;
+  const NAMES = { hout: "Hout", wol: "Wol", graan: "Graan", steen: "Steen", erts: "Erts", goud: "Goud" };
+  setTimeout(() => {
+    if (!gameStarted) return;
+    updateSeaShore();     // nu pas kust rond de nieuwe tegel
+    Glow.setModel(model); // lichtdans kent het nieuwe terrein + getal
+    TileLife.refresh();   // schaapjes, vogels, glinstering op de nieuwe tegel
+    showToast(`De mist trekt op: ${NAMES[t.terrain] ?? t.terrain} (${t.number})`);
+  }, Board.MIST_LIFT_MS * 0.6);
+});
 
 // Zee-achtergrond, met de kust langs de tegels
 Sea.init($("sea"));
