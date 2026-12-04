@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Kaarteditor · De kolonisten van Gennep</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-  <link rel="stylesheet" href="css/style.css?v=41">
-  <link rel="stylesheet" href="css/editor.css?v=41">
+  <link rel="stylesheet" href="css/style.css?v=42">
+  <link rel="stylesheet" href="css/editor.css?v=42">
 </head>
 <body class="editor">
   <canvas id="sea" aria-hidden="true"></canvas>
@@ -59,33 +59,37 @@
       </div>
     </div>
 
-    <!-- Scenario's -->
+    <!-- Scenario's: lijst scrolt, keuze + terugknop staan altijd onderin -->
     <div class="ed-view ed-view-scenarios">
-      <header class="ed-head">
-        <button id="ed-close-scenarios" type="button" class="ed-link ed-back-btn">← Terug naar de editor</button>
-        <h1 class="ed-title">Scenario's</h1>
-        <p class="ed-mapname">Kies een kaart om verder te bewerken of te spelen.</p>
-      </header>
+      <div class="ed-scen-scroll">
+        <header class="ed-head">
+          <h1 class="ed-title">Scenario's</h1>
+          <p class="ed-mapname">Kies een kaart om verder te bewerken of te spelen.</p>
+        </header>
 
-      <section class="ed-section">
-        <h2 class="ed-label">Kant-en-klaar</h2>
-        <div id="ed-list-builtin" class="ed-list"></div>
-      </section>
+        <section class="ed-section">
+          <h2 class="ed-label">Kant-en-klaar</h2>
+          <div id="ed-list-builtin" class="ed-list"></div>
+        </section>
 
-      <section class="ed-section ed-grow">
-        <h2 class="ed-label">Eigen scenario's</h2>
-        <div id="ed-list-own" class="ed-list"></div>
-      </section>
+        <section class="ed-section">
+          <h2 class="ed-label">Eigen scenario's</h2>
+          <div id="ed-list-own" class="ed-list"></div>
+        </section>
+      </div>
 
-      <!-- Gekozen scenario: staat op het bord; nu spelen, bewerken of (tijdelijk) als testbord -->
-      <div id="ed-preview" class="ed-preview" hidden>
-        <p class="ed-preview-label">Op het bord</p>
-        <p id="ed-preview-name" class="ed-preview-name"></p>
-        <div class="ed-preview-actions">
-          <button id="ed-preview-play" type="button" class="ed-play">Spelen</button>
-          <button id="ed-preview-edit" type="button" class="ed-preview-edit">Bewerken</button>
+      <div class="ed-scen-bottom">
+        <!-- Gekozen scenario: staat op het bord; nu spelen, bewerken of (tijdelijk) als testbord -->
+        <div id="ed-preview" class="ed-preview" hidden>
+          <p class="ed-preview-label">Op het bord</p>
+          <p id="ed-preview-name" class="ed-preview-name"></p>
+          <div class="ed-preview-actions">
+            <button id="ed-preview-play" type="button" class="ed-play">Spelen</button>
+            <button id="ed-preview-edit" type="button" class="ed-preview-edit">Bewerken</button>
+          </div>
+          <button id="ed-preview-test" type="button" class="ed-preview-test">Start als testbord <span>(tijdelijk)</span></button>
         </div>
-        <button id="ed-preview-test" type="button" class="ed-preview-test">Start als testbord <span>(tijdelijk)</span></button>
+        <button id="ed-close-scenarios" type="button" class="ed-back-btn">← Terug naar de editor</button>
       </div>
     </div>
   </aside>
@@ -110,10 +114,10 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="js/hex.js?v=41"></script>
-  <script src="js/board.js?v=41"></script>
-  <script src="js/sea.js?v=41"></script>
-  <script src="js/scenarios.js?v=41"></script>
-  <script src="js/editor.js?v=41"></script>
+  <script src="js/hex.js?v=42"></script>
+  <script src="js/board.js?v=42"></script>
+  <script src="js/sea.js?v=42"></script>
+  <script src="js/scenarios.js?v=42"></script>
+  <script src="js/editor.js?v=42"></script>
 </body>
 </html>

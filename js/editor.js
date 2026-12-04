@@ -1025,6 +1025,7 @@ const Editor = (() => {
     if (!open) previewing = null;
     $("ed-panel").classList.toggle("show-scenarios", open);
     $("ed-panel").scrollTop = 0;
+    document.querySelector(".ed-scen-scroll").scrollTop = 0;
     document.body.classList.toggle("ed-previewing", Boolean(open && previewing));
     $("ed-preview").hidden = !(open && previewing);
   }
