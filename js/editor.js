@@ -734,6 +734,7 @@ const Editor = (() => {
   }
 
   function renderMapName() {
+    if (!$("ed-mapname")) return; // kopregel staat niet meer in het paneel
     const left = cells.size - placed.size;
     const name = mapName ? `${mapName}${dirty ? " · aangepast" : ""}` : "Nieuwe kaart";
     $("ed-mapname").textContent = left ? `${name} · nog ${left} ${left === 1 ? "vak" : "vakken"} leeg` : `${name} · compleet`;

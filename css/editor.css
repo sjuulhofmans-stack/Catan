@@ -35,6 +35,7 @@ body.editor {
 }
 
 .ed-head { display: flex; flex-direction: column; gap: 2px; }
+.ed-head-main { align-items: center; text-align: center; }
 .ed-kicker {
   margin: 0;
   font-size: 11px;
