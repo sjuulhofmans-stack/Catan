@@ -383,6 +383,21 @@ body.game-started .token.token-reveal { animation: fade-in 0.35s ease forwards 1
 .token.token-reveal .token-inner { animation: token-pop 0.8s cubic-bezier(0.3, 1.6, 0.5, 1) both 1.6s; }
 @keyframes token-pop { from { transform: scale(0.2); } to { transform: scale(1); } }
 
+/* ---------- Gegooide tegels: blijven na de lichtdans rustig gemarkeerd tot de volgende worp ---------- */
+#layer-rolled { pointer-events: none; }
+.rolled-ring {
+  fill: none;
+  stroke-linejoin: round;
+  opacity: 0;
+  animation: rolled-in 1.4s ease forwards, rolled-pulse 3.2s ease-in-out 1.4s infinite alternate;
+}
+.rolled-glow { stroke: #ffd877; stroke-width: 0.2; stroke-opacity: 0.28; }  /* zachte gloed */
+.rolled-line { stroke: #fff4d2; stroke-width: 0.06; }                       /* lichte rand */
+.rolled-ring.out { animation: rolled-out 0.8s ease forwards; }
+@keyframes rolled-in    { from { opacity: 0; } to { opacity: 0.95; } }
+@keyframes rolled-pulse { from { opacity: 0.95; } to { opacity: 0.5; } }
+@keyframes rolled-out   { from { opacity: 0.7; } to { opacity: 0; } }
+
 /* Debuglaag: coördinaten en hoekpunten */
 .debug { display: none; }
 body.show-debug .debug { display: inline; }

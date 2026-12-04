@@ -290,6 +290,30 @@ const Board = (() => {
     return t;
   }
 
+  // ---------- Gegooide tegels ----------
+  // Na de lichtdans blijven de tegels met het gegooide getal gemarkeerd: een rustige lichte rand die
+  // langzaam een beetje in en uit fadet (CSS .rolled-ring). Leeg (ids = []) = markering vervaagt.
+  function setRolled(svg, model, ids = []) {
+    let layer = svg.querySelector("#layer-rolled");
+    if (!layer) {
+      layer = el("g", { id: "layer-rolled" });
+      const tiles = svg.querySelector("#layer-tiles");
+      if (tiles) tiles.after(layer); else svg.append(layer);
+    }
+    layer.querySelectorAll(".rolled-ring:not(.out)").forEach((r) => {
+      r.classList.add("out");
+      setTimeout(() => r.remove(), 900);
+    });
+    for (const id of ids) {
+      const t = model.tiles.find((x) => x.id === id);
+      if (!t) continue;
+      const points = Hex.corners(t.center, 0.94 * model.size).map((c) => `${c.x},${c.y}`).join(" ");
+      const ring = el("g", { class: "rolled-ring", "data-tile": id });
+      ring.append(el("polygon", { class: "rolled-glow", points }), el("polygon", { class: "rolled-line", points }));
+      layer.append(ring);
+    }
+  }
+
   function el(name, attrs = {}) {
     const node = document.createElementNS(SVG_NS, name);
     for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
@@ -366,7 +390,7 @@ const Board = (() => {
   }
 
   return {
-    createModel, render, assignRandomTerrain, assignNumbers, drawHarbor, ensureHarborDefs, revealMist,
+    createModel, render, assignRandomTerrain, assignNumbers, drawHarbor, ensureHarborDefs, revealMist, setRolled,
     HARBOR_TYPES, PIER_T, LAND, DIRS, MIST, MIST_LIFT_MS,
   };
 })();
