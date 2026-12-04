@@ -49,7 +49,8 @@ const Boats = (() => {
   }
 
   function start() {
-    if (running || !canvas) return;
+    if (!canvas) return;
+    if (running) stop(); // ander bord? dan alles opnieuw berekenen
     running = true;
     const s = model.size || 1;
     const far = Math.max(
@@ -59,6 +60,7 @@ const Boats = (() => {
     );
     COAST_R = far + 0.25;
     CLEAR_R = far + 0.15;
+    buildLand();
     boats = [];
     reserved.clear();
     nextSpawn = clock + 3.5; // eerst de tegels laten verschijnen
@@ -102,19 +104,181 @@ const Boats = (() => {
     return Math.hypot(p.x + t * dx, p.y + t * dy);
   }
 
-  // Vaarroute van p naar q zonder over het eiland of langs steigerkoppen: zo nodig via een boog
-  function route(p, q, r) {
-    if (segDist(p, q) >= CLEAR_R) return [p, q];
-    const a0 = Math.atan2(p.y, p.x);
-    const d = wrap(Math.atan2(q.y, q.x) - a0);
-    const n = Math.max(2, Math.ceil(Math.abs(d) / ARC_STEP));
-    const pts = [p];
-    for (let i = 1; i < n; i++) {
-      const a = a0 + (d * i) / n;
-      pts.push({ x: Math.cos(a) * r, y: Math.sin(a) * r });
+  // ---------- Land ----------
+  // Elke route wordt getoetst aan de echte landtegels (niet alleen aan een cirkel om het midden):
+  // bij baaien, kanalen en meerdere eilanden kan een recht stuk anders over land lopen.
+  const AP = Math.sqrt(3) / 2; // apothema van een tegel met straal 1
+  const CELL = 0.08;           // rooster om een vaarweg om het land heen te zoeken
+  const SEA_C = 0.18;          // minimale ruimte voor "bereikbaar vanaf open zee"
+  let S = 1;                   // tegelstraal in bordeenheden
+  let land = [];               // middelpunten van de landtegels
+  let grid = null;             // { x0, y0, w, h, gap, sea }
+
+  // Afstand (hexagonaal, bij benadering) van (x, y) tot het dichtstbijzijnde land; < 0 = op land.
+  // Begrensd op 3: verder weg doet er niet toe.
+  function landGap(x, y, skip) {
+    let best = 3;
+    for (const c of land) {
+      if (c === skip) continue;
+      const dx = Math.abs(x - c.x), dy = Math.abs(y - c.y);
+      if (dx > best + S || dy > best + S) continue;
+      const d = Math.max(dy, dx * AP + dy * 0.5) - AP * S;
+      if (d < best) best = d;
     }
-    pts.push(q);
-    return pts;
+    return best;
+  }
+
+  // Ligt het lijnstuk p-q overal minstens c van het land?
+  function segClear(p, q, c, skip) {
+    const n = Math.max(1, Math.ceil(Math.hypot(q.x - p.x, q.y - p.y) / 0.04));
+    for (let i = 0; i <= n; i++) {
+      if (landGap(p.x + ((q.x - p.x) * i) / n, p.y + ((q.y - p.y) * i) / n, skip) <= c) return false;
+    }
+    return true;
+  }
+
+  // Rooster met de vrije ruimte per cel + welke cellen vanaf open zee bereikbaar zijn
+  function buildLand() {
+    S = model.size || 1;
+    land = model.tiles.map((t) => ({ x: t.center.x, y: t.center.y }));
+    const R = COAST_R + 1.6;
+    const w = Math.ceil((2 * R) / CELL) + 1;
+    const gap = new Float32Array(w * w);
+    for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) gap[j * w + i] = landGap(-R + i * CELL, -R + j * CELL);
+    // Vanaf de rand van het rooster (open zee) vullen
+    const sea = new Uint8Array(w * w);
+    const stack = [];
+    for (let k = 0; k < w; k++) stack.push(k, (w - 1) * w + k, k * w, k * w + w - 1);
+    while (stack.length) {
+      const id = stack.pop();
+      if (sea[id] || gap[id] <= SEA_C) continue;
+      sea[id] = 1;
+      const i = id % w, j = (id - i) / w;
+      if (i > 0) stack.push(id - 1);
+      if (i < w - 1) stack.push(id + 1);
+      if (j > 0) stack.push(id - w);
+      if (j < w - 1) stack.push(id + w);
+    }
+    grid = { x0: -R, y0: -R, w, h: w, gap, sea };
+  }
+
+  const cellOf = (p) => {
+    const g = grid;
+    const i = Math.max(0, Math.min(g.w - 1, Math.round((p.x - g.x0) / CELL)));
+    const j = Math.max(0, Math.min(g.h - 1, Math.round((p.y - g.y0) / CELL)));
+    return j * g.w + i;
+  };
+  const cellPt = (id) => ({ x: grid.x0 + (id % grid.w) * CELL, y: grid.y0 + Math.floor(id / grid.w) * CELL });
+
+  // Is dit punt vanaf open zee te bereiken (geen ingesloten meertje)?
+  const fromSea = (p) => Boolean(grid?.sea[cellOf(p)]);
+
+  // Kortste vaarweg over het rooster (A*, 8 richtingen), daarna rechtgetrokken
+  function findPath(p, q, c) {
+    const g = grid;
+    const free = (id) => g.gap[id] > c;
+    const near = (p0) => {
+      // dichtstbijzijnde vrije cel (p ligt vaak vlak bij de kust)
+      const id0 = cellOf(p0);
+      if (free(id0)) return id0;
+      let best = -1, bd = Infinity;
+      const i0 = id0 % g.w, j0 = (id0 - i0) / g.w;
+      for (let dj = -6; dj <= 6; dj++) for (let di = -6; di <= 6; di++) {
+        const i = i0 + di, j = j0 + dj;
+        if (i < 0 || j < 0 || i >= g.w || j >= g.h || !free(j * g.w + i)) continue;
+        const d = di * di + dj * dj;
+        if (d < bd) { bd = d; best = j * g.w + i; }
+      }
+      return best;
+    };
+    const s = near(p), t = near(q);
+    if (s < 0 || t < 0) return null;
+    const ti = t % g.w, tj = (t - ti) / g.w;
+    const hFn = (id) => { const i = id % g.w, j = (id - i) / g.w; return Math.hypot(i - ti, j - tj); };
+    const cost = new Float32Array(g.w * g.h).fill(Infinity);
+    const prev = new Int32Array(g.w * g.h).fill(-1);
+    const heap = [[hFn(s), s]];
+    cost[s] = 0;
+    const push = (item) => {
+      heap.push(item);
+      let k = heap.length - 1;
+      while (k > 0) { const pk = (k - 1) >> 1; if (heap[pk][0] <= heap[k][0]) break; [heap[pk], heap[k]] = [heap[k], heap[pk]]; k = pk; }
+    };
+    const pop = () => {
+      const top = heap[0], end = heap.pop();
+      if (heap.length) {
+        heap[0] = end;
+        let k = 0;
+        for (;;) {
+          const a = 2 * k + 1, b = a + 1;
+          let m = k;
+          if (a < heap.length && heap[a][0] < heap[m][0]) m = a;
+          if (b < heap.length && heap[b][0] < heap[m][0]) m = b;
+          if (m === k) break;
+          [heap[m], heap[k]] = [heap[k], heap[m]];
+          k = m;
+        }
+      }
+      return top;
+    };
+    const N8 = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]];
+    let found = false;
+    while (heap.length) {
+      const [, id] = pop();
+      if (id === t) { found = true; break; }
+      const i = id % g.w, j = (id - i) / g.w;
+      for (const [di, dj, dc] of N8) {
+        const ni = i + di, nj = j + dj;
+        if (ni < 0 || nj < 0 || ni >= g.w || nj >= g.h) continue;
+        const nid = nj * g.w + ni;
+        if (!free(nid)) continue;
+        // liever wat verder van de kust af
+        const nc = cost[id] + dc * (1 + 0.6 * Math.max(0, 0.5 - g.gap[nid]));
+        if (nc < cost[nid]) { cost[nid] = nc; prev[nid] = id; push([nc + hFn(nid), nid]); }
+      }
+    }
+    if (!found) return null;
+    const cells = [];
+    for (let id = t; id !== -1; id = prev[id]) cells.push(cellPt(id));
+    cells.reverse();
+    const raw = [p, ...cells, q];
+    // Rechttrekken: steeds zo ver mogelijk vooruit in een rechte lijn
+    const out = [p];
+    let a = 0;
+    while (a < raw.length - 1) {
+      let b = a + 1;
+      while (b + 1 < raw.length && segClear(raw[a], raw[b + 1], c)) b++;
+      out.push(raw[b]);
+      a = b;
+    }
+    return out;
+  }
+
+  // Van p naar q over water: recht als dat kan, anders om het land heen
+  function seaPath(p, q, c) {
+    if (segClear(p, q, c)) return [p, q];
+    return findPath(p, q, c) || [p, q];
+  }
+
+  // Vaarroute van p naar q zonder over het eiland of langs steigerkoppen: zo nodig via een boog
+  // op straal r; elk stuk dat dan nog over land zou gaan, gaat om het land heen.
+  function route(p, q, r, c = 0.16) {
+    let pts;
+    if (segDist(p, q) >= CLEAR_R) pts = [p, q];
+    else {
+      const a0 = Math.atan2(p.y, p.x);
+      const d = wrap(Math.atan2(q.y, q.x) - a0);
+      const n = Math.max(2, Math.ceil(Math.abs(d) / ARC_STEP));
+      pts = [p];
+      for (let i = 1; i < n; i++) {
+        const a = a0 + (d * i) / n;
+        pts.push({ x: Math.cos(a) * r, y: Math.sin(a) * r });
+      }
+      pts.push(q);
+    }
+    const out = [pts[0]];
+    for (let i = 1; i < pts.length; i++) out.push(...seaPath(pts[i - 1], pts[i], c).slice(1));
+    return out;
   }
 
   // Catmull-Rom door de punten, als polylijn met afgelegde afstand
@@ -163,20 +327,40 @@ const Boats = (() => {
     };
   }
 
+  // De landtegel van de haven zelf (de boeg ligt vlak voor die rand; die telt niet mee als "land")
+  function ownTile(h) {
+    const x = h.x - h.nx * AP * S, y = h.y - h.ny * AP * S;
+    return land.find((c) => Math.hypot(c.x - x, c.y - y) < 0.05 * S);
+  }
+
+  // Recht naar binnen van n = nTo tot de ligplaats zonder de buren van de haventegel te raken?
+  function straightIn(h, g, boat, nTo) {
+    return segClear(g.at(g.dockN - boat.len / 2 + 0.02, g.ts), g.at(nTo + boat.len / 2, g.ts), boat.beam / 2 + 0.015, ownTile(h));
+  }
+
+  // Kan deze boot aan die kant van de steiger aanleggen (geen land in de weg, bereikbaar vanaf open zee)?
+  function dockable(h, side, boat) {
+    const g = dockGeo(h, side, boat);
+    return straightIn(h, g, boat, g.clearN + 0.35) && fromSea(g.at(g.clearN + 0.35, g.ts));
+  }
+
   // Route naar de steiger: via de vaarcirkel naar een punt recht voor de ligplaats, dan recht naar binnen
   function approachPath(boat, startPts, h) {
     const g = dockGeo(h, boat.side, boat);
     let nFar = g.clearN + 0.35;
-    while (nFar < COAST_R + 1 &&Math.hypot(g.at(nFar, g.ts).x, g.at(nFar, g.ts).y) < boat.lane) nFar += 0.05;
+    // zo ver mogelijk recht naar buiten (tot de vaarbaan), zolang er geen land in de weg ligt
+    while (nFar < COAST_R + 1 && Math.hypot(g.at(nFar, g.ts).x, g.at(nFar, g.ts).y) < boat.lane &&
+      straightIn(h, g, boat, nFar + 0.05)) nFar += 0.05;
     const A = g.at(nFar, g.ts);
-    const pts = [...startPts.slice(0, -1), ...route(startPts[startPts.length - 1], A, boat.lane)];
+    const pts = [...startPts.slice(0, -1), ...route(startPts[startPts.length - 1], A, boat.lane, boat.beam / 2 + 0.14)];
     pts.push(g.at((nFar + g.clearN) / 2, g.ts), g.at(g.clearN, g.ts), g.at(g.dockN, g.ts));
     return spline(pts);
   }
 
-  // Vrije haven, bij voorkeur aan de kant waar de boot vandaan komt
-  function chooseHarbor(from, exclude) {
-    const free = model.harbors.filter((h) => !reserved.has(h.id) && h.id !== exclude);
+  // Vrije haven waar deze boot kan aanleggen, bij voorkeur aan de kant waar de boot vandaan komt
+  function chooseHarbor(from, exclude, boat) {
+    const free = model.harbors.filter((h) => !reserved.has(h.id) && h.id !== exclude &&
+      (dockable(h, 1, boat) || dockable(h, -1, boat)));
     if (!free.length) return null;
     const a = Math.atan2(from.y, from.x);
     const weights = free.map((h) => 1.3 + Math.cos(wrap(h.angle - a)));
@@ -204,7 +388,7 @@ const Boats = (() => {
       if (boats.every((b) => Math.hypot(b.x - p.x, b.y - p.y) > (b.len + type.len) / 2 + 0.8)) start = p;
     }
     if (!start) return;
-    const harbor = chooseHarbor(start);
+    const harbor = chooseHarbor(start, null, type);
     if (!harbor) return;
     const boat = Object.assign(BoatTypes.make(type.id), {
       len: type.len,
@@ -229,6 +413,8 @@ const Boats = (() => {
     const from = startPts[startPts.length - 1];
     // Aanleggen aan de kant waar de boot vandaan komt, dan hoeft hij niet voor de steiger langs te kruisen
     boat.side = Math.sign((from.x - harbor.x) * -harbor.ny + (from.y - harbor.y) * harbor.nx) || 1;
+    // ligt daar land in de weg (binnenhoek van de kust)? dan aan de andere kant
+    if (!dockable(harbor, boat.side, boat) && dockable(harbor, -boat.side, boat)) boat.side = -boat.side;
     boat.legs.push({ path: approachPath(boat, startPts, harbor), easeIn: fromStop, easeOut: true, speed: boat.cruise, arrive: true });
     boat.legs.push({ wait: rand(5, 10), heading: dockGeo(harbor, boat.side, boat).heading });
     boat.legs.push({ then: "depart" });
@@ -238,7 +424,7 @@ const Boats = (() => {
   function depart(boat) {
     const h = boat.harbor, g = dockGeo(h, boat.side, boat);
     boat.visits++;
-    const next = boat.visits < 3 && Math.random() < 0.45 ? chooseHarbor(h, h.id) : null;
+    const next = boat.visits < 3 && Math.random() < 0.45 ? chooseHarbor(h, h.id, boat) : null;
     if (next) reserved.add(next.id);
     const target = next ? { x: next.x + next.nx * 1.5, y: next.y + next.ny * 1.5 }
       : offscreen((h.x >= 0 ? 0 : Math.PI) + rand(-0.4, 0.4));
@@ -247,14 +433,21 @@ const Boats = (() => {
     const R = 0.25 + boat.len * 0.5;
     const probe = g.at(g.clearN + R, g.ts);
     const pr = route(probe, target, boat.lane);
-    const e = Math.sign((pr[1].x - probe.x) * g.T.x + (pr[1].y - probe.y) * g.T.y) || boat.side;
+    let e = Math.sign((pr[1].x - probe.x) * g.T.x + (pr[1].y - probe.y) * g.T.y) || boat.side;
 
     // Achteruit: recht tot clearN, dan een kwartcirkel; de achtersteven zwaait naar -e, de boeg wijst daarna naar +e
-    const back = [g.at(g.dockN, g.ts), g.at((g.dockN + g.clearN) / 2, g.ts), g.at(g.clearN, g.ts)];
-    for (let i = 1; i <= 5; i++) {
-      const th = (i / 5) * (Math.PI / 2);
-      back.push(g.at(g.clearN + R * Math.sin(th), g.ts - e * R * (1 - Math.cos(th))));
-    }
+    const backPts = (e) => {
+      const pts = [g.at(g.dockN, g.ts), g.at((g.dockN + g.clearN) / 2, g.ts), g.at(g.clearN, g.ts)];
+      for (let i = 1; i <= 5; i++) {
+        const th = (i / 5) * (Math.PI / 2);
+        pts.push(g.at(g.clearN + R * Math.sin(th), g.ts - e * R * (1 - Math.cos(th))));
+      }
+      return pts;
+    };
+    // Indraaien naar de kant waar geen land ligt (de draaiende romp heeft ruimte nodig)
+    const room = (pts) => Math.min(...pts.slice(3).map((p) => landGap(p.x, p.y))) - boat.beam / 2 - boat.len * 0.3;
+    if (room(backPts(e)) < 0.02 && room(backPts(-e)) > room(backPts(e))) e = -e;
+    const back = backPts(e);
     boat.legs.push({ path: spline(back), reverse: true, easeIn: true, easeOut: true, speed: BACK_SPEED });
     boat.legs.push({ then: "release", id: h.id });
 
@@ -405,10 +598,12 @@ const Boats = (() => {
         ay = ay / al + ry * 0.6;
         if (ax * rx + ay * ry < 0.2) { ax = rx; ay = ry; }
         const l = Math.hypot(ax, ay);
-        b.ox += (ax / l) * DODGE_SPEED * dt;
-        b.oy += (ay / l) * DODGE_SPEED * dt;
-        const m = Math.hypot(b.ox, b.oy);
-        if (m > DODGE_MAX) { b.ox *= DODGE_MAX / m; b.oy *= DODGE_MAX / m; }
+        let ox = b.ox + (ax / l) * DODGE_SPEED * dt;
+        let oy = b.oy + (ay / l) * DODGE_SPEED * dt;
+        const m = Math.hypot(ox, oy);
+        if (m > DODGE_MAX) { ox *= DODGE_MAX / m; oy *= DODGE_MAX / m; }
+        // nooit opzij het land op (bij meerdere eilanden ligt "weg van het midden" soms ook land)
+        if (landGap(b.px + ox, b.py + oy) > b.len / 2 + 0.03) { b.ox = ox; b.oy = oy; }
       } else if (b.ox || b.oy) {
         // Rustig terug naar de eigen route, maar alleen als daar ruimte is
         const m = Math.hypot(b.ox, b.oy);
@@ -542,6 +737,7 @@ const Boats = (() => {
     boats = boats.filter(advanceLegs);
     avoid(dt);
     boats.forEach((b) => update(b, dt));
+    if (debug.watch) watchLand();
 
     const dpr = canvas.width / Math.max(1, innerWidth);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -555,6 +751,16 @@ const Boats = (() => {
     raf = requestAnimationFrame(frame);
   }
 
+  // Testen: Boats.debug.watch = true telt rompen die over land komen in Boats.debug.hits
+  function watchLand() {
+    for (const b of boats) {
+      const c = Math.cos(b.heading) * b.len / 2, s = Math.sin(b.heading) * b.len / 2;
+      const gap = Math.min(landGap(b.x + c, b.y + s), landGap(b.x, b.y), landGap(b.x - c, b.y - s));
+      if (gap < 0) debug.hits.push({ id: b.id, type: b.type, x: +b.x.toFixed(2), y: +b.y.toFixed(2), gap: +gap.toFixed(3), leg: Object.keys(b.legs[0] || {}).join(",") });
+    }
+  }
+
   // debug: in de console bijv. Boats.debug.spawn() of Boats.debug.boats()
-  return { init, start, stop, debug: { boats: () => boats, spawn, hullDist } };
+  const debug = { boats: () => boats, spawn, hullDist, watch: false, hits: [], landGap: (x, y) => landGap(x, y) };
+  return { init, start, stop, debug };
 })();
