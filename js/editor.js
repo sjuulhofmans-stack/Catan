@@ -18,7 +18,7 @@ const Editor = (() => {
   // Buurrichtingen (flat-top), index i = stand i+1: 1 boven, 2 rechtsboven, … 6 linksboven
   const DIRS = Board.DIRS;
 
-  // Tegelcatalogus (land en zee samen in het blok "Tegels")
+  // Tegelcatalogus, in vier groepen: basis (5 grondstoffen), speciaal, zee, havens
   //   land:   6 varianten (willekeurig, scroll wisselt)
   //   sea:    zee, doorzichtig (de bewegende zee eronder blijft zichtbaar)
   //   harbor: geen tegel maar een steiger op de rand van een landtegel
@@ -26,9 +26,11 @@ const Editor = (() => {
   const TILES = [
     ...[
       ["hout", "Hout"], ["wol", "Wol"], ["graan", "Graan"], ["steen", "Steen"], ["erts", "Erts"],
+    ].map(([id, name]) => ({ id, name, kind: "land", count: 6, group: "basis" })),
+    ...[
       ["goud", "Goud"], ["woestijn", "Woestijn"], ["meer", "Meer"], ["vulkaan", "Vulkaan"],
-    ].map(([id, name]) => ({ id, name, kind: "land", count: 6, group: "land" })),
-    { id: "zee",  name: "Zee",  kind: "sea",   count: 1,  group: "land" },
+    ].map(([id, name]) => ({ id, name, kind: "land", count: 6, group: "speciaal" })),
+    { id: "zee",  name: "Zee",  kind: "sea",   count: 1,  group: "speciaal" },
     ...[
       ["algemeen", "3:1"], ["hout", "Hout"], ["wol", "Wol"], ["graan", "Graan"], ["steen", "Steen"], ["erts", "Erts"],
     ].map(([type, name]) => ({ id: `haven_${type}`, type, name, kind: "harbor", group: "haven" })),
@@ -472,6 +474,49 @@ const Editor = (() => {
     changed();
   }
 
+  // ---------- Lege vakken willekeurig aanvullen ----------
+  // Mengverhouding zoals het standaardbord (hout4 wol4 graan4 steen3 erts3 woestijn1).
+  // Wat er al ligt telt mee, zodat het hele bord in verhouding blijft. Boven MAX_LAND: zee.
+  const FILL_MIX = { hout: 4, wol: 4, graan: 4, steen: 3, erts: 3, woestijn: 1 };
+
+  function fillRandom() {
+    const empty = [...cells.keys()].filter((key) => !placed.has(key));
+    if (!empty.length) { toast("Alle vakken zijn al gevuld"); return; }
+    const landRoom = Math.max(0, Math.min(empty.length, MAX_LAND - landCount()));
+
+    // Doelaantallen voor het hele bord (bestaand mix-land + nieuw), grootste-rest-methode
+    const have = {};
+    for (const t of placed.values()) if (t.terrain in FILL_MIX) have[t.terrain] = (have[t.terrain] || 0) + 1;
+    const total = Object.values(have).reduce((a, b) => a + b, 0) + landRoom;
+    const sum = Object.values(FILL_MIX).reduce((a, b) => a + b, 0);
+    const exact = Object.entries(FILL_MIX).map(([id, w]) => [id, (total * w) / sum]);
+    const target = Object.fromEntries(exact.map(([id, x]) => [id, Math.floor(x)]));
+    let rest = total - Object.values(target).reduce((a, b) => a + b, 0);
+    exact.sort((a, b) => (b[1] % 1) - (a[1] % 1)).forEach(([id]) => { if (rest > 0) { target[id]++; rest--; } });
+
+    const bag = [];
+    for (const id of Object.keys(FILL_MIX)) {
+      for (let n = Math.max(0, target[id] - (have[id] || 0)); n > 0; n--) bag.push(id);
+    }
+    // Ligt er al meer van een soort dan de verhouding: rest willekeurig naar gewicht aanvullen
+    const pool = Object.entries(FILL_MIX).filter(([id]) => id !== "woestijn").flatMap(([id, w]) => Array(w).fill(id));
+    while (bag.length < landRoom) bag.push(pool[Math.floor(Math.random() * pool.length)]);
+    bag.length = landRoom;
+    while (bag.length < empty.length) bag.push("zee");
+    for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; }
+
+    const c = viewCenter();
+    empty.forEach((key, i) => {
+      const t = newTile(key, bag[i]);
+      placed.set(key, t);
+      drawTile(key, t);
+      const p = cells.get(key).center;
+      cells.get(key).tile.style.animationDelay = `${Math.hypot(p.x - c.x, p.y - c.y) * 45 + Math.random() * 60}ms`;
+    });
+    changed();
+    toast(`${empty.length} ${empty.length === 1 ? "vak" : "vakken"} willekeurig aangevuld`);
+  }
+
   // Scrollen: land = andere variant, kust = draaien (daarna niet meer automatisch)
   function cycleVariant(key, dir) {
     const t = placed.get(key);
@@ -602,7 +647,7 @@ const Editor = (() => {
 
   // ---------- Paneel ----------
   // Sneltoetsen: 1-9 voor land, 0 voor zee
-  const HOTKEYS = TILES.filter((t) => t.group === "land").map((t) => t.id);
+  const HOTKEYS = TILES.filter((t) => t.kind !== "harbor").map((t) => t.id);
   const hotLabel = (id) => { const i = HOTKEYS.indexOf(id); return i < 0 ? "" : String((i + 1) % 10); };
 
   function harborPreview(type) {
@@ -616,9 +661,18 @@ const Editor = (() => {
   }
 
   function renderPalette() {
-    for (const group of ["land", "haven"]) {
+    for (const group of ["basis", "speciaal", "haven"]) {
       const wrap = $(`ed-palette-${group}`);
       wrap.replaceChildren();
+      // Speciaal en zee delen één rij van vijf, elk met een eigen kopje (uitgelijnd met de basisrij)
+      if (group === "speciaal") {
+        for (const [cls, text] of [["ed-sub-speciaal", "Speciaal"], ["ed-sub-zee", "Zee"]]) {
+          const h = document.createElement("h3");
+          h.className = `ed-sublabel ${cls}`;
+          h.textContent = text;
+          wrap.append(h);
+        }
+      }
       for (const t of TILES.filter((x) => x.group === group)) {
         const hot = hotLabel(t.id);
         const b = document.createElement("button");
@@ -673,6 +727,9 @@ const Editor = (() => {
     const saveBtn = $("ed-save");
     saveBtn.disabled = !complete;
     saveBtn.title = complete ? "Opslaan als eigen scenario" : `Eerst alle vakken vullen (nog ${cells.size - placed.size})`;
+    const fillBtn = $("ed-fill");
+    fillBtn.disabled = complete;
+    fillBtn.title = complete ? "Alle vakken zijn gevuld" : `Vul de ${cells.size - placed.size} lege vakken met willekeurige tegels`;
     renderMapName();
   }
 
@@ -1110,6 +1167,7 @@ const Editor = (() => {
       openModal("save");
     });
     $("ed-play").addEventListener("click", () => openModal("play"));
+    $("ed-fill").addEventListener("click", () => { if (!previewing) fillRandom(); });
     $("ed-modal-form").addEventListener("submit", (e) => { e.preventDefault(); submitModal(); });
     $("ed-name").addEventListener("input", updateNameHint);
     $("ed-modal").addEventListener("click", (e) => { if (e.target === $("ed-modal")) closeModal(); });

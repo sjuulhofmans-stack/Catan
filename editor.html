@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Kaarteditor · De kolonisten van Gennep</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-  <link rel="stylesheet" href="css/style.css?v=36">
-  <link rel="stylesheet" href="css/editor.css?v=36">
+  <link rel="stylesheet" href="css/style.css?v=37">
+  <link rel="stylesheet" href="css/editor.css?v=37">
 </head>
 <body class="editor">
   <canvas id="sea" aria-hidden="true"></canvas>
@@ -26,7 +26,9 @@
           <h2 class="ed-label">Tegels</h2>
           <span class="ed-count"><span id="ed-count"></span> · <span id="ed-size"></span></span>
         </div>
-        <div id="ed-palette-land" class="ed-palette"></div>
+        <h3 class="ed-sublabel">Basis</h3>
+        <div id="ed-palette-basis" class="ed-palette"></div>
+        <div id="ed-palette-speciaal" class="ed-palette ed-palette-speciaal"></div>
       </section>
 
       <section class="ed-section ed-grow">
@@ -40,6 +42,7 @@
       <section class="ed-section">
         <button id="ed-play" type="button" class="ed-play" hidden>Spelen</button>
         <div class="ed-actions">
+          <button id="ed-fill" type="button" class="ed-fill">Lege vakken willekeurig vullen</button>
           <button id="ed-save" type="button">Opslaan</button>
           <button id="ed-clear" type="button">Leegmaken</button>
           <button id="ed-export" type="button">Exporteren</button>
@@ -116,10 +119,10 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="js/hex.js?v=36"></script>
-  <script src="js/board.js?v=36"></script>
-  <script src="js/sea.js?v=36"></script>
-  <script src="js/scenarios.js?v=36"></script>
-  <script src="js/editor.js?v=36"></script>
+  <script src="js/hex.js?v=37"></script>
+  <script src="js/board.js?v=37"></script>
+  <script src="js/sea.js?v=37"></script>
+  <script src="js/scenarios.js?v=37"></script>
+  <script src="js/editor.js?v=37"></script>
 </body>
 </html>

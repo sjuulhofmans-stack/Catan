@@ -165,6 +165,7 @@ body.editor {
   transition: background 0.2s, border-color 0.2s, color 0.2s;
 }
 .ed-actions button:hover { background: var(--ed-card-hover); border-color: #46564f; }
+.ed-actions button.ed-fill { grid-column: 1 / -1; }
 .ed-actions button.armed { background: #e63946; border-color: #e63946; color: #fff; }
 
 .ed-back {
@@ -598,6 +599,21 @@ body.editor .modal-backdrop { position: fixed; }
 .ed-palette.nudge .ed-swatch:nth-child(5n + 3) { animation-delay: 0.06s; }
 .ed-palette.nudge .ed-swatch:nth-child(5n + 4) { animation-delay: 0.09s; }
 .ed-palette.nudge .ed-swatch:nth-child(5n) { animation-delay: 0.12s; }
+
+/* Groepen binnen "Tegels": basis, dan speciaal + zee op één rij van vijf */
+.ed-sublabel {
+  margin: 0 0 -2px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #7d8681;
+}
+.ed-palette-speciaal { margin-top: 4px; }
+.ed-palette-speciaal .ed-sublabel { margin: 0; }
+.ed-palette-speciaal .ed-sub-speciaal { grid-column: 1 / 5; grid-row: 1; }
+.ed-palette-speciaal .ed-sub-zee { grid-column: 5; grid-row: 1; }
+.ed-palette-speciaal .ed-swatch[data-terrain="zee"] { grid-column: 5; grid-row: 2; }
 
 /* Lage schermen: eerst de tips weg, dan compacter */
 @media (max-height: 820px) {
