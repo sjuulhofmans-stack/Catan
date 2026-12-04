@@ -546,6 +546,7 @@ body.game-started .player-panel { animation: fade-in 1.5s ease forwards 2.4s; }
 .token { opacity: 0; }
 .token-inner { transition: opacity 0.3s ease; }
 .token-inner.dimmed { opacity: 0.45; }
+.token-inner.dimmed-deep { opacity: 0.35; }
 body.game-started .token {
   animation: fade-in 0.8s ease forwards;
   animation-delay: calc(1.6s + var(--ring, 0) * 0.5s); /* na de tegel eronder */
@@ -770,6 +771,7 @@ body.game-started .corner-tl.turn-arrive, body.game-started .corner-tr.turn-arri
 .rover-hint.show { opacity: 1; transform: translate(0, -50%); }
 .tile image { transition: filter 0.35s ease; }
 .tile.dimmed image { filter: brightness(0.45) saturate(0.7); }
+.tile.dimmed-deep image { filter: brightness(0.32) saturate(0.6); } /* bij een 7 */
 
 /* ---------- 3D-dobbelstenen ---------- */
 .dice-layer {
