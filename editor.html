@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Kaarteditor · De kolonisten van Gennep</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-  <link rel="stylesheet" href="css/style.css?v=42">
-  <link rel="stylesheet" href="css/editor.css?v=42">
+  <link rel="stylesheet" href="css/style.css?v=43">
+  <link rel="stylesheet" href="css/editor.css?v=43">
 </head>
 <body class="editor">
   <canvas id="sea" aria-hidden="true"></canvas>
@@ -62,9 +62,8 @@
     <!-- Scenario's: lijst scrolt, keuze + terugknop staan altijd onderin -->
     <div class="ed-view ed-view-scenarios">
       <div class="ed-scen-scroll">
-        <header class="ed-head">
+        <header class="ed-head ed-head-main">
           <h1 class="ed-title">Scenario's</h1>
-          <p class="ed-mapname">Kies een kaart om verder te bewerken of te spelen.</p>
         </header>
 
         <section class="ed-section">
@@ -79,8 +78,8 @@
       </div>
 
       <div class="ed-scen-bottom">
-        <!-- Gekozen scenario: staat op het bord; nu spelen, bewerken of (tijdelijk) als testbord -->
-        <div id="ed-preview" class="ed-preview" hidden>
+        <!-- Altijd zichtbaar; knoppen grijs tot er een scenario op het bord staat -->
+        <div id="ed-preview" class="ed-preview">
           <p class="ed-preview-label">Op het bord</p>
           <p id="ed-preview-name" class="ed-preview-name"></p>
           <div class="ed-preview-actions">
@@ -114,10 +113,10 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="js/hex.js?v=42"></script>
-  <script src="js/board.js?v=42"></script>
-  <script src="js/sea.js?v=42"></script>
-  <script src="js/scenarios.js?v=42"></script>
-  <script src="js/editor.js?v=42"></script>
+  <script src="js/hex.js?v=43"></script>
+  <script src="js/board.js?v=43"></script>
+  <script src="js/sea.js?v=43"></script>
+  <script src="js/scenarios.js?v=43"></script>
+  <script src="js/editor.js?v=43"></script>
 </body>
 </html>
