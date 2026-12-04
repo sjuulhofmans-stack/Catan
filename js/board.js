@@ -11,6 +11,7 @@ const Board = (() => {
   const MIST_REVEALS = ["hout", "wol", "graan", "steen", "erts", "goud"];
   const MIST_SRC = "assets/tiles/mist.svg";
   const MIST_WISP_SRC = "assets/tiles/mist-sliert.svg";
+  const MIST_CLOUD_SRC = "assets/tiles/mist-wolken.svg";
   // Buurrichtingen (flat-top), zelfde volgorde als in de kaarteditor: boven, rechtsboven, rechtsonder, onder, linksonder, linksboven
   const DIRS = [[0, -1], [1, -1], [1, 0], [0, 1], [-1, 1], [-1, 0]];
 
@@ -255,6 +256,15 @@ const Board = (() => {
     const cover = el("g", { class: "mist-cover" });
     cover.append(el("image", { class: "mist-base", href: MIST_SRC, x: t.center.x - w / 2, y: t.center.y - h / 2, width: w, height: h, preserveAspectRatio: "none" }));
     const wisps = el("g", { "clip-path": `url(#${clipId})` });
+    // Twee wolkenlagen die traag tegen elkaar in draaien en drijven: de mistbank kolkt
+    for (const k of [1, 2]) {
+      const img = el("image", {
+        class: `mist-clouds c${k}`, href: MIST_CLOUD_SRC,
+        x: t.center.x - w * 1.1, y: t.center.y - w * 1.1, width: w * 2.2, height: w * 2.2, preserveAspectRatio: "none",
+      });
+      img.style.animationDelay = `${-Math.random() * 80}s`;
+      wisps.append(img);
+    }
     for (const k of [1, 2]) {
       const img = el("image", {
         class: `mist-wisp w${k}`, href: MIST_WISP_SRC,
