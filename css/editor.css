@@ -1,6 +1,6 @@
 /* ---------- Kaarteditor ---------- */
 body.editor {
-  --panel-w: clamp(270px, 23vw, 380px);
+  --panel-w: clamp(310px, 25vw, 430px);
   --ed-gold: var(--accent);
   --ed-panel: #0f1513;
   --ed-card: #18201d;
@@ -572,3 +572,42 @@ body.editor .modal-backdrop { position: fixed; }
 .ed-modal .modal-actions button.primary { background: var(--ed-gold); border-color: var(--ed-gold); color: #1a1a1a; }
 .ed-modal .modal-actions button.primary:hover { background: #ffdc85; }
 .ed-ghost-harbor.blocked { filter: grayscale(1) brightness(0.6); opacity: 0.5; }
+
+/* ---------- Hoofdkolom past altijd op het scherm (alleen de scenariolijst scrolt) ---------- */
+.ed-panel:not(.show-scenarios) { overflow: hidden; }
+.ed-view-main { height: 100%; min-height: 0; gap: clamp(8px, 1.4vh, 14px); }
+.ed-view-main .ed-grow { flex: 0 0 auto; } /* vrije ruimte gaat naar onder (boven Scenario's) */
+
+/* Tegels: 5 naast elkaar (2 rijen), havens: 6 naast elkaar (1 rij) */
+.ed-palette { grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.ed-palette-haven { grid-template-columns: repeat(6, 1fr); gap: 5px; }
+.ed-palette .ed-swatch { padding: 14px 2px 5px; border-radius: 10px; gap: 2px; }
+.ed-palette .ed-swatch-img { width: 82%; }
+.ed-palette .ed-swatch-name {
+  max-width: 100%;
+  font-size: clamp(9.5px, 0.6vw, 11.5px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ed-palette .ed-swatch-key { top: 3px; left: 5px; font-size: 9px; }
+.ed-palette .ed-swatch-count { top: 3px; right: 3px; min-width: 15px; height: 15px; padding: 0 4px; font-size: 10px; }
+.ed-palette.nudge .ed-swatch:nth-child(3n + 2),
+.ed-palette.nudge .ed-swatch:nth-child(3n) { animation-delay: 0s; }
+.ed-palette.nudge .ed-swatch:nth-child(5n + 2) { animation-delay: 0.03s; }
+.ed-palette.nudge .ed-swatch:nth-child(5n + 3) { animation-delay: 0.06s; }
+.ed-palette.nudge .ed-swatch:nth-child(5n + 4) { animation-delay: 0.09s; }
+.ed-palette.nudge .ed-swatch:nth-child(5n) { animation-delay: 0.12s; }
+
+/* Lage schermen: eerst de tips weg, dan compacter */
+@media (max-height: 820px) {
+  .ed-tips { display: none; }
+}
+@media (max-height: 680px) {
+  .ed-panel { padding-top: 12px; }
+  .ed-kicker { display: none; }
+  .ed-title { font-size: 24px; }
+  .ed-actions button { padding: 7px 8px; }
+  .ed-scenarios-btn { padding: 9px; }
+  .ed-play { padding: 9px; font-size: 16px; }
+}
