@@ -391,12 +391,13 @@ body.game-started .token.token-reveal { animation: fade-in 0.35s ease forwards 1
   opacity: 0;
   animation: rolled-in 1.4s ease forwards, rolled-pulse 3.2s ease-in-out 1.4s infinite alternate;
 }
-.rolled-glow { stroke: #ffd877; stroke-width: 0.2; stroke-opacity: 0.28; }  /* zachte gloed */
-.rolled-line { stroke: #fff4d2; stroke-width: 0.06; }                       /* lichte rand */
+.rolled-fill { fill: #fff3c4; fill-opacity: 0.12; stroke: none; }          /* tegel licht iets op */
+.rolled-glow { stroke: #ffcf4d; stroke-width: 0.3; stroke-opacity: 0.45; }  /* brede gouden gloed */
+.rolled-line { stroke: #ffffff; stroke-width: 0.09; }                       /* heldere witte rand */
 .rolled-ring.out { animation: rolled-out 0.8s ease forwards; }
-@keyframes rolled-in    { from { opacity: 0; } to { opacity: 0.95; } }
-@keyframes rolled-pulse { from { opacity: 0.95; } to { opacity: 0.5; } }
-@keyframes rolled-out   { from { opacity: 0.7; } to { opacity: 0; } }
+@keyframes rolled-in    { from { opacity: 0; } to { opacity: 1; } }
+@keyframes rolled-pulse { from { opacity: 1; } to { opacity: 0.6; } }
+@keyframes rolled-out   { from { opacity: 0.8; } to { opacity: 0; } }
 
 /* Debuglaag: coördinaten en hoekpunten */
 .debug { display: none; }

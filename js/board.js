@@ -296,9 +296,10 @@ const Board = (() => {
   function setRolled(svg, model, ids = []) {
     let layer = svg.querySelector("#layer-rolled");
     if (!layer) {
+      // In de fiche-SVG (boven tegels, mist, weer en lichtlaag), net onder de fiches
       layer = el("g", { id: "layer-rolled" });
-      const tiles = svg.querySelector("#layer-tiles");
-      if (tiles) tiles.after(layer); else svg.append(layer);
+      const tokens = svg.querySelector("#layer-tokens");
+      if (tokens) tokens.before(layer); else svg.append(layer);
     }
     layer.querySelectorAll(".rolled-ring:not(.out)").forEach((r) => {
       r.classList.add("out");
@@ -309,7 +310,11 @@ const Board = (() => {
       if (!t) continue;
       const points = Hex.corners(t.center, 0.94 * model.size).map((c) => `${c.x},${c.y}`).join(" ");
       const ring = el("g", { class: "rolled-ring", "data-tile": id });
-      ring.append(el("polygon", { class: "rolled-glow", points }), el("polygon", { class: "rolled-line", points }));
+      ring.append(
+        el("polygon", { class: "rolled-fill", points }),  // zacht licht over de hele tegel
+        el("polygon", { class: "rolled-glow", points }),  // brede gloed langs de rand
+        el("polygon", { class: "rolled-line", points }),  // heldere rand
+      );
       layer.append(ring);
     }
   }
