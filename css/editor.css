@@ -567,7 +567,9 @@ body.editor .modal-backdrop { position: fixed; }
 .ed-palette { grid-template-columns: repeat(5, 1fr); gap: 6px; }
 .ed-palette-haven { grid-template-columns: repeat(6, 1fr); gap: 5px; }
 .ed-palette .ed-swatch { padding: 14px 2px 5px; border-radius: 10px; gap: 2px; }
-.ed-palette .ed-swatch-img { width: 82%; }
+.ed-palette .ed-swatch-img { width: 92%; }
+/* Kolom schaalt mee met de schermhoogte: zo vullen grotere tegels de vrije ruimte */
+body.editor { --panel-w: clamp(310px, min(28vw, 55vh), 540px); }
 .ed-palette .ed-swatch-name {
   max-width: 100%;
   font-size: clamp(9.5px, 0.6vw, 11.5px);
@@ -655,6 +657,15 @@ body.editor .modal-backdrop { position: fixed; }
 /* Lage schermen: compacter */
 @media (max-height: 820px) {
   .ed-tips { display: none; }
+}
+@media (max-height: 700px) {
+  /* Kopjes Basis/Speciaal/Zee weg, zee gewoon achter de speciale tegels */
+  .ed-view-main .ed-sublabel { display: none; }
+  .ed-palette-speciaal .ed-swatch[data-terrain="zee"] { grid-row: 1; }
+  .ed-palette-speciaal { margin-top: 0; }
+  .ed-view-main .ed-actions button,
+  .ed-view-main .ed-scenarios-btn,
+  .ed-view-main .ed-footer-btn { height: 30px; }
 }
 @media (max-height: 680px) {
   .ed-panel { padding-top: 12px; }
