@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Kaarteditor · De kolonisten van Gennep</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-  <link rel="stylesheet" href="css/style.css?v=39">
-  <link rel="stylesheet" href="css/editor.css?v=39">
+  <link rel="stylesheet" href="css/style.css?v=40">
+  <link rel="stylesheet" href="css/editor.css?v=40">
 </head>
 <body class="editor">
   <canvas id="sea" aria-hidden="true"></canvas>
@@ -38,8 +38,8 @@
       </section>
 
       <section class="ed-section">
-        <button id="ed-play" type="button" class="ed-play" hidden>Spelen</button>
         <div class="ed-actions">
+          <button id="ed-play" type="button" class="ed-play" disabled>Spelen</button>
           <button id="ed-fill" type="button" class="ed-fill">Lege vakken willekeurig vullen</button>
           <button id="ed-save" type="button">Opslaan</button>
           <button id="ed-clear" type="button">Leegmaken</button>
@@ -49,19 +49,11 @@
         <input id="ed-file" type="file" accept="application/json,.json" hidden>
       </section>
 
-      <p class="ed-tips">
-        <b>Klik</b> leg tegel · <b>klik</b> op tegel haalt weg<br>
-        <b>Slepen</b> meerdere tegels · <b>scroll</b> andere variant<br>
-        <b>+ / −</b> rond het bord: rij of kolom erbij/eraf (max. 10 × 6)<br>
-        Haven: kies een type en klik op de rand van een landtegel<br>
-        <b>1–9</b> land · <b>0</b> zee · <b>Esc</b> loslaten · <b>F</b> fullscreen
-      </p>
-
       <div class="ed-bottom">
         <button id="ed-open-scenarios" type="button" class="ed-scenarios-btn">Scenario's</button>
         <div class="ed-footer">
-          <a class="ed-back" href="index.html">← Terug naar het spel</a>
-          <button id="ed-fullscreen" type="button" class="ed-link">Fullscreen</button>
+          <a class="ed-footer-btn" href="index.html">Hoofdmenu</a>
+          <button id="ed-fullscreen" type="button" class="ed-footer-btn">Fullscreen</button>
         </div>
       </div>
     </div>
@@ -117,10 +109,10 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="js/hex.js?v=39"></script>
-  <script src="js/board.js?v=39"></script>
-  <script src="js/sea.js?v=39"></script>
-  <script src="js/scenarios.js?v=39"></script>
-  <script src="js/editor.js?v=39"></script>
+  <script src="js/hex.js?v=40"></script>
+  <script src="js/board.js?v=40"></script>
+  <script src="js/sea.js?v=40"></script>
+  <script src="js/scenarios.js?v=40"></script>
+  <script src="js/editor.js?v=40"></script>
 </body>
 </html>
