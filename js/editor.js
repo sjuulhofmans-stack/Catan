@@ -747,10 +747,11 @@ const Editor = (() => {
   }
 
   function renderMapName() {
-    // Alleen de naam van het scenario, klein onder de titel; zonder naam niets
+    // Alleen de naam van het scenario, klein onder de titel. Zonder naam blijft de regel
+    // wel ruimte innemen (onzichtbaar), anders schuift de kolom omlaag zodra er een naam komt.
     const line = $("ed-mapname");
-    line.textContent = mapName;
-    line.hidden = !mapName;
+    line.textContent = mapName || " ";
+    line.style.visibility = mapName ? "" : "hidden";
   }
 
   // ---------- Aanwijzen: spooktegel op een leeg vak, spookhaven op een rand ----------
