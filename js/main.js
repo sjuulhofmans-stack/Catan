@@ -31,8 +31,9 @@ function newBoard() {
   Glow.stop();
   for (const k of Object.keys(model)) delete model[k];
   Object.assign(model, Board.createModel({ radius: 2, size: 1, map: playMap }));
-  if (!playMap) Board.assignRandomTerrain(model);
-  Board.assignNumbers(model);
+  // Gebalanceerd bord (js/mapgen.js); een kaart uit de editor houdt zijn terrein en krijgt alleen eerlijke fiches
+  if (playMap) MapGen.numbers(model);
+  else MapGen.generate(model);
   Board.render($("board"), model, { tokenSvg: $("tokens") });
   Sea.setBoard($("board"), model);
   Glow.setModel(model);
