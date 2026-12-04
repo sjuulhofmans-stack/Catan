@@ -268,10 +268,13 @@ const Board = (() => {
     if (g) {
       const s = model.size, w = 2 * s * 1.004, h = Math.sqrt(3) * s * 1.004;
       g.dataset.terrain = t.terrain;
-      g.append(el("image", {
+      const img = el("image", {
         class: "mist-revealed", href: `${TILE_PATH}${t.terrain}_${t.variant}.webp`,
         x: t.center.x - w / 2, y: t.center.y - h / 2, width: w, height: h, preserveAspectRatio: "none",
-      }));
+      });
+      // Daarna een gewone tegel: de animatie hield anders filter: none vast en dan dimt de lichtdans hem nooit
+      img.addEventListener("animationend", () => img.classList.remove("mist-revealed"), { once: true });
+      g.append(img);
     }
     // De mist zelf trekt op in js/mist.js (Mist.lift, vanuit main.js)
     const layer = (tokenSvg || svg).querySelector("#layer-tokens");
