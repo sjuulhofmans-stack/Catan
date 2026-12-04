@@ -716,10 +716,6 @@ const Editor = (() => {
       c.hidden = !n;
     });
     const complete = isComplete();
-    $("ed-count").textContent = `${placed.size} / ${cells.size} vakken`;
-    $("ed-count").classList.toggle("complete", complete);
-    $("ed-size").textContent = `bord ${gridW()} × ${gridH()}`;
-
     const playable = complete && landCount() > 0;
     const play = $("ed-play");
     if (playable && play.hidden) { play.hidden = false; play.classList.remove("pop"); void play.offsetWidth; play.classList.add("pop"); }
@@ -734,10 +730,10 @@ const Editor = (() => {
   }
 
   function renderMapName() {
-    if (!$("ed-mapname")) return; // kopregel staat niet meer in het paneel
-    const left = cells.size - placed.size;
-    const name = mapName ? `${mapName}${dirty ? " · aangepast" : ""}` : "Nieuwe kaart";
-    $("ed-mapname").textContent = left ? `${name} · nog ${left} ${left === 1 ? "vak" : "vakken"} leeg` : `${name} · compleet`;
+    // Alleen de naam van het scenario, klein onder de titel; zonder naam niets
+    const line = $("ed-mapname");
+    line.textContent = mapName;
+    line.hidden = !mapName;
   }
 
   // ---------- Aanwijzen: spooktegel op een leeg vak, spookhaven op een rand ----------
