@@ -1032,9 +1032,7 @@ const Editor = (() => {
 
   // Keuzebalk onderin staat er altijd; zonder gekozen scenario zijn de knoppen grijs
   function updatePreviewBar() {
-    const name = $("ed-preview-name");
-    name.textContent = previewing ? previewing.name : "Kies hierboven een scenario";
-    name.classList.toggle("empty", !previewing);
+    $("ed-preview").classList.toggle("empty", !previewing);
     for (const id of ["ed-preview-play", "ed-preview-edit", "ed-preview-test"]) $(id).disabled = !previewing;
   }
 
