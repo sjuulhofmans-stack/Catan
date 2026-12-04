@@ -718,8 +718,10 @@ const Editor = (() => {
     const complete = isComplete();
     const playable = complete && landCount() > 0;
     const play = $("ed-play");
-    if (playable && play.hidden) { play.hidden = false; play.classList.remove("pop"); void play.offsetWidth; play.classList.add("pop"); }
-    if (!playable) play.hidden = true;
+    // Altijd zichtbaar (geen verspringende knoppen); grijs zolang de kaart niet speelbaar is
+    if (playable && play.disabled) { play.classList.remove("pop"); void play.offsetWidth; play.classList.add("pop"); }
+    play.disabled = !playable;
+    play.title = playable ? "Deze kaart spelen" : !complete ? `Eerst alle vakken vullen (nog ${cells.size - placed.size})` : "Leg minstens één landtegel";
     const saveBtn = $("ed-save");
     saveBtn.disabled = !complete;
     saveBtn.title = complete ? "Opslaan als eigen scenario" : `Eerst alle vakken vullen (nog ${cells.size - placed.size})`;
