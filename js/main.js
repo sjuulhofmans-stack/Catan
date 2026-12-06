@@ -38,7 +38,7 @@ let buildHistory = []; // [{ id, prev }] voor "ongedaan maken"
 function resetBuilds() {
   builds.clear();
   buildHistory = [];
-  $("tokens").querySelector("#layer-builds")?.replaceChildren();
+  for (const id of ["#layer-builds", "#layer-roads", "#layer-towns"]) $("tokens").querySelector(id)?.replaceChildren();
   updatePoints();
 }
 
@@ -105,7 +105,77 @@ function handleHostMessage(msg) {
     showToast(`${p.name} bouwt ${BUILD_NAMES[msg.kind]}`);
   } else return;
   updatePoints();
+  renderPieces();
   sendBuilds();
+}
+
+// ---------- Gebouwde stukken op de projectie ----------
+// In de fiche-SVG (boven tegels, mist, weer en lichtlaag), boven de fiches: straten onder, dorpen/steden erboven.
+// Nieuwe stukken ploppen op; bestaande blijven staan; weggehaalde vervagen.
+const SVG_NS = "http://www.w3.org/2000/svg";
+const PIECE_PATH = {
+  dorp: "M-0.7,0.65 V-0.05 L0,-0.7 L0.7,-0.05 V0.65 Z",
+  stad: "M-0.9,0.7 V-0.1 L-0.45,-0.55 L0,-0.1 V-0.25 H0.9 V0.7 Z",
+};
+const PIECE_SCALE = { dorp: 0.24, stad: 0.31 };
+
+function svgEl(name, attrs) {
+  const n = document.createElementNS(SVG_NS, name);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  return n;
+}
+
+function pieceLayers() {
+  const svg = $("tokens");
+  let roads = svg.querySelector("#layer-roads"), towns = svg.querySelector("#layer-towns");
+  if (!roads) {
+    roads = svgEl("g", { id: "layer-roads" });
+    towns = svgEl("g", { id: "layer-towns" });
+    const pings = svg.querySelector("#layer-builds");
+    if (pings) pings.before(roads, towns); else svg.append(roads, towns);
+  }
+  return { roads, towns };
+}
+
+function renderPieces() {
+  const { roads, towns } = pieceLayers();
+  const players = window.gameConfig?.players ?? [];
+  const want = new Map([...builds].map(([id, b]) => [`${id}|${b.kind}|${b.seat}`, { id, ...b }]));
+  // Weg of veranderd (bijv. dorp -> stad): vervagen
+  for (const g of [...roads.children, ...towns.children]) {
+    if (g.classList.contains("out")) continue;
+    if (want.has(g.dataset.key)) want.delete(g.dataset.key);
+    else { g.classList.add("out"); setTimeout(() => g.remove(), 600); }
+  }
+  // Nieuw: tekenen
+  for (const [key, b] of want) {
+    const color = players.find((p) => p.seat === b.seat)?.color ?? "#888";
+    const outline = textOn(color) === "#ffffff" ? "#fff8e6" : "#1a1a1a";
+    const g = svgEl("g", { class: `piece piece-${b.kind}`, "data-key": key });
+    g.style.setProperty("--c", color);
+    if (b.kind === "straat") {
+      const e = model.edges.find((x) => x.id === b.id);
+      if (!e) continue;
+      const a = model.vertices.find((v) => v.id === e.a), z = model.vertices.find((v) => v.id === e.b);
+      const pts = { x1: a.x + (z.x - a.x) * 0.2, y1: a.y + (z.y - a.y) * 0.2, x2: a.x + (z.x - a.x) * 0.8, y2: a.y + (z.y - a.y) * 0.8 };
+      g.append(svgEl("line", { class: "piece-shadow", ...pts, transform: "translate(0.02 0.035)" }));
+      g.append(svgEl("line", { class: "piece-edge", ...pts, stroke: outline }));
+      g.append(svgEl("line", { class: "piece-body", ...pts, stroke: color }));
+      roads.append(g);
+    } else {
+      const v = model.vertices.find((x) => x.id === b.id);
+      if (!v) continue;
+      g.setAttribute("transform", `translate(${v.x} ${v.y})`);
+      // pop (CSS-animatie) en schaal (attribuut) op aparte groepen: CSS-transform zou het attribuut overschrijven
+      const pop = svgEl("g", { class: "piece-pop" });
+      const inner = svgEl("g", { transform: `scale(${PIECE_SCALE[b.kind]})` });
+      inner.append(svgEl("path", { class: "piece-shadow", d: PIECE_PATH[b.kind], transform: "translate(0.1 0.16)" }));
+      inner.append(svgEl("path", { class: "piece-body", d: PIECE_PATH[b.kind], fill: color, stroke: outline }));
+      pop.append(inner);
+      g.append(pop);
+      towns.append(g);
+    }
+  }
 }
 
 function updatePoints() {
