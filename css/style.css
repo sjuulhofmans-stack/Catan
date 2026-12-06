@@ -309,9 +309,9 @@ h2 { margin: 0; font-size: 5vmin; font-weight: 600; }
 .piece { pointer-events: none; transition: opacity 0.5s ease; }
 .piece.out { opacity: 0; }
 .piece-straat { animation: piece-fade 0.6s ease-out; }
-.piece-straat .piece-shadow { stroke: rgba(0, 0, 0, 0.45); stroke-width: 0.17; stroke-linecap: round; }
-.piece-straat .piece-edge { stroke-width: 0.17; stroke-linecap: round; }
-.piece-straat .piece-body { stroke-width: 0.115; stroke-linecap: round; }
+.piece-straat .piece-shadow { stroke: rgba(0, 0, 0, 0.45); stroke-width: 0.21; stroke-linecap: round; }
+.piece-straat .piece-edge { stroke-width: 0.21; stroke-linecap: round; }
+.piece-straat .piece-body { stroke-width: 0.145; stroke-linecap: round; }
 .piece-pop { animation: piece-pop 0.55s cubic-bezier(0.3, 1.6, 0.5, 1); }
 .piece-dorp .piece-shadow, .piece-stad .piece-shadow { fill: rgba(0, 0, 0, 0.45); }
 .piece-dorp .piece-body, .piece-stad .piece-body { stroke-width: 0.14; stroke-linejoin: round; }
@@ -689,6 +689,9 @@ body.game-started .corner-tl.turn-arrive, body.game-started .corner-tr.turn-arri
   pointer-events: none;
 }
 #rover.choosing { pointer-events: auto; }
+
+/* Gebouwde stukken: eigen laag boven de rover (schaduw van de rovertegel ligt eronder), klikken gaan erdoorheen */
+#pieces { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
 
 /* Verduistering van de tegel (ook over het fiche heen) */
 .rover-shade { fill: url(#rover-shade); opacity: 0; transition: opacity 0.7s ease; }

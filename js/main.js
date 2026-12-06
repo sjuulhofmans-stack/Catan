@@ -38,7 +38,10 @@ let buildHistory = []; // [{ id, prev }] voor "ongedaan maken"
 function resetBuilds() {
   builds.clear();
   buildHistory = [];
-  for (const id of ["#layer-builds", "#layer-roads", "#layer-towns"]) $("tokens").querySelector(id)?.replaceChildren();
+  // Stukkenlaag leeg en op dezelfde viewBox als het bord (newBoard roept dit na Board.render aan)
+  $("pieces").replaceChildren();
+  const vb = $("board").getAttribute("viewBox");
+  if (vb) $("pieces").setAttribute("viewBox", vb);
   updatePoints();
 }
 
@@ -117,7 +120,7 @@ const PIECE_PATH = {
   dorp: "M-0.7,0.65 V-0.05 L0,-0.7 L0.7,-0.05 V0.65 Z",
   stad: "M-0.9,0.7 V-0.1 L-0.45,-0.55 L0,-0.1 V-0.25 H0.9 V0.7 Z",
 };
-const PIECE_SCALE = { dorp: 0.24, stad: 0.31 };
+const PIECE_SCALE = { dorp: 0.3, stad: 0.38 };
 
 function svgEl(name, attrs) {
   const n = document.createElementNS(SVG_NS, name);
@@ -126,7 +129,7 @@ function svgEl(name, attrs) {
 }
 
 function pieceLayers() {
-  const svg = $("tokens");
+  const svg = $("pieces");
   let roads = svg.querySelector("#layer-roads"), towns = svg.querySelector("#layer-towns");
   if (!roads) {
     roads = svgEl("g", { id: "layer-roads" });
@@ -157,7 +160,7 @@ function renderPieces() {
       const e = model.edges.find((x) => x.id === b.id);
       if (!e) continue;
       const a = model.vertices.find((v) => v.id === e.a), z = model.vertices.find((v) => v.id === e.b);
-      const pts = { x1: a.x + (z.x - a.x) * 0.2, y1: a.y + (z.y - a.y) * 0.2, x2: a.x + (z.x - a.x) * 0.8, y2: a.y + (z.y - a.y) * 0.8 };
+      const pts = { x1: a.x + (z.x - a.x) * 0.24, y1: a.y + (z.y - a.y) * 0.24, x2: a.x + (z.x - a.x) * 0.76, y2: a.y + (z.y - a.y) * 0.76 };
       g.append(svgEl("line", { class: "piece-shadow", ...pts, transform: "translate(0.02 0.035)" }));
       g.append(svgEl("line", { class: "piece-edge", ...pts, stroke: outline }));
       g.append(svgEl("line", { class: "piece-body", ...pts, stroke: color }));
@@ -186,9 +189,9 @@ function updatePoints() {
   });
 }
 
-// Korte lichtpuls op de projectie waar gebouwd is (het echte stuk staat er fysiek)
+// Korte lichtpuls op de projectie waar gebouwd is (in de stukkenlaag, boven de stukken)
 function pingBuild(id, kind, color) {
-  const svg = $("tokens");
+  const svg = $("pieces");
   let layer = svg.querySelector("#layer-builds");
   if (!layer) {
     layer = document.createElementNS("http://www.w3.org/2000/svg", "g");
