@@ -1,14 +1,16 @@
 // Lobby aan de bordkant: opent een PeerJS-room en beheert de telefoon-slots.
-// De bordpagina is de "host"; telefoons verbinden met peer-id PREFIX + roomcode.
+// De bordpagina is de "server"; telefoons verbinden met peer-id PREFIX + roomcode.
+// Slots: "links" en "rechts" (dobbeltelefoons) en "host" (hosttelefoon, host.html: joint met metadata { role: "host" }).
 const Lobby = (() => {
   const PREFIX = "hexbord-";
   const SIDES = ["links", "rechts"];
+  const ROLES = [...SIDES, "host"];
   const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // zonder I en O (verwarring met 1/0)
 
   let peer = null;
   let handlers = {};
   let started = false;
-  const slots = Object.fromEntries(SIDES.map((s) => [s, null]));
+  const slots = Object.fromEntries(ROLES.map((s) => [s, null]));
 
   function randomCode() {
     let code = "";
@@ -40,7 +42,8 @@ const Lobby = (() => {
 
   function onConnection(conn) {
     conn.on("open", () => {
-      const side = SIDES.find((s) => !slots[s]);
+      const wantsHost = conn.metadata?.role === "host";
+      const side = wantsHost ? (slots.host ? null : "host") : SIDES.find((s) => !slots[s]);
       if (!side) {
         conn.send({ type: "full" });
         setTimeout(() => conn.close(), 500);
@@ -50,6 +53,7 @@ const Lobby = (() => {
       slots[side] = conn;
       conn.send({ type: "welcome", side, started });
       handlers.onSlots(getSlots());
+      handlers.onJoin?.(side);
     });
     conn.on("data", (msg) => { if (conn.side) handlers.onMessage(conn.side, msg); });
     conn.on("close", () => {
@@ -61,11 +65,16 @@ const Lobby = (() => {
   }
 
   function getSlots() {
-    return Object.fromEntries(SIDES.map((s) => [s, Boolean(slots[s])]));
+    return Object.fromEntries(ROLES.map((s) => [s, Boolean(slots[s])]));
   }
 
   function broadcast(msg) {
     for (const conn of Object.values(slots)) if (conn && conn.open) conn.send(msg);
+  }
+
+  function send(role, msg) {
+    const conn = slots[role];
+    if (conn && conn.open) conn.send(msg);
   }
 
   function markStarted() {
@@ -73,10 +82,10 @@ const Lobby = (() => {
   }
 
   function close() {
-    for (const s of SIDES) { slots[s]?.close(); slots[s] = null; }
+    for (const s of ROLES) { slots[s]?.close(); slots[s] = null; }
     peer?.destroy();
     peer = null;
   }
 
-  return { SIDES, open, close, broadcast, markStarted, getSlots };
+  return { SIDES, ROLES, open, close, broadcast, send, markStarted, getSlots };
 })();
