@@ -305,6 +305,19 @@ h2 { margin: 0; font-size: 5vmin; font-weight: 600; }
 @keyframes ping-ring { 0% { transform: scale(0.6); opacity: 1; } 100% { transform: scale(3.2); opacity: 0; } }
 @keyframes ping-dot { 0% { opacity: 0; } 10%, 60% { opacity: 0.95; } 100% { opacity: 0; } }
 
+/* Gebouwde stukken op de projectie (main.js renderPieces): straten langs de rand, dorp/stad op het hoekpunt */
+.piece { pointer-events: none; transition: opacity 0.5s ease; }
+.piece.out { opacity: 0; }
+.piece-straat { animation: piece-fade 0.6s ease-out; }
+.piece-straat .piece-shadow { stroke: rgba(0, 0, 0, 0.45); stroke-width: 0.17; stroke-linecap: round; }
+.piece-straat .piece-edge { stroke-width: 0.17; stroke-linecap: round; }
+.piece-straat .piece-body { stroke-width: 0.115; stroke-linecap: round; }
+.piece-pop { animation: piece-pop 0.55s cubic-bezier(0.3, 1.6, 0.5, 1); }
+.piece-dorp .piece-shadow, .piece-stad .piece-shadow { fill: rgba(0, 0, 0, 0.45); }
+.piece-dorp .piece-body, .piece-stad .piece-body { stroke-width: 0.14; stroke-linejoin: round; }
+@keyframes piece-pop { 0% { transform: scale(0); } }
+@keyframes piece-fade { 0% { opacity: 0; } }
+
 /* Lobby: hosttelefoon met een eigen (kleinere) QR-code */
 .host-join { display: flex; align-items: center; gap: 2vmin; }
 .qr.qr-small { width: 16vmin; height: 16vmin; padding: 1vmin; border-radius: 1vmin; }
