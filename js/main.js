@@ -120,7 +120,7 @@ const PIECE_PATH = {
   dorp: "M-0.7,0.65 V-0.05 L0,-0.7 L0.7,-0.05 V0.65 Z",
   stad: "M-0.9,0.7 V-0.1 L-0.45,-0.55 L0,-0.1 V-0.25 H0.9 V0.7 Z",
 };
-const PIECE_SCALE = { dorp: 0.3, stad: 0.38 };
+const PIECE_SCALE = { dorp: 0.27, stad: 0.345 };
 
 function svgEl(name, attrs) {
   const n = document.createElementNS(SVG_NS, name);
@@ -160,7 +160,7 @@ function renderPieces() {
       const e = model.edges.find((x) => x.id === b.id);
       if (!e) continue;
       const a = model.vertices.find((v) => v.id === e.a), z = model.vertices.find((v) => v.id === e.b);
-      const pts = { x1: a.x + (z.x - a.x) * 0.24, y1: a.y + (z.y - a.y) * 0.24, x2: a.x + (z.x - a.x) * 0.76, y2: a.y + (z.y - a.y) * 0.76 };
+      const pts = { x1: a.x + (z.x - a.x) * 0.22, y1: a.y + (z.y - a.y) * 0.22, x2: a.x + (z.x - a.x) * 0.78, y2: a.y + (z.y - a.y) * 0.78 };
       g.append(svgEl("line", { class: "piece-shadow", ...pts, transform: "translate(0.02 0.035)" }));
       g.append(svgEl("line", { class: "piece-edge", ...pts, stroke: outline }));
       g.append(svgEl("line", { class: "piece-body", ...pts, stroke: color }));
