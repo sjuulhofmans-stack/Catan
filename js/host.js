@@ -1,0 +1,336 @@
+// Hosttelefoon: toont het bord plat (zonder animaties) en wie er aan de beurt is.
+// Zet een speler fysiek een dorp, stad of straat neer, dan tikt de host hier aan waar.
+// Het bord (index.html) is de baas: het krijgt "build"/"remove"/"undo" en stuurt "builds" terug.
+//   bord -> host: welcome, full, board (tegels, hoekpunten, randen, spelers), builds, state
+//   host -> bord: build { kind, id, seat }, remove { id }, undo
+const PREFIX = "hexbord-";
+const NS = "http://www.w3.org/2000/svg";
+const TILE_PATH = "assets/tiles/land/";
+const SNAP = 0.45;         // max. afstand (in tegelstralen) van tik tot hoekpunt/rand
+const ROT_KEY = "hexbord-host-rot";
+const $ = (id) => document.getElementById(id);
+
+let peer = null;
+let conn = null;
+let board = null;          // laatste "board"-bericht
+let vById = new Map();
+let builds = [];
+let points = {};
+let current = null;        // speler aan de beurt
+let started = false;
+let buildSeat = null;      // wie er bouwt (standaard de speler aan de beurt)
+let tool = "dorp";
+let rotated = null;        // 180° gedraaid (bovenste spelers kijken van de andere kant)
+
+// ---------- Verbinden ----------
+function setStatus(text) { $("status").textContent = text; }
+
+function showJoin() {
+  $("step-join").hidden = false;
+  $("step-joined").hidden = true;
+  $("btn-join").disabled = false;
+}
+
+function join() {
+  const code = $("code").value.trim().toUpperCase();
+  if (code.length !== 4) { setStatus("Vul een code van 4 letters in."); return; }
+  if (typeof Peer === "undefined") { setStatus("PeerJS kon niet laden. Is er internet?"); return; }
+
+  setStatus("Verbinden…");
+  $("btn-join").disabled = true;
+  peer?.destroy();
+  peer = new Peer();
+  peer.on("open", () => {
+    conn = peer.connect(PREFIX + code, { reliable: true, metadata: { role: "host" } });
+    conn.on("open", () => setStatus("Verbonden"));
+    conn.on("data", onMessage);
+    conn.on("close", () => { setStatus("Verbinding verbroken."); showJoin(); });
+  });
+  peer.on("error", (err) => {
+    setStatus(err.type === "peer-unavailable" ? "Room niet gevonden. Klopt de code?" : `Fout: ${err.type}`);
+    showJoin();
+  });
+  keepScreenAwake();
+}
+
+function onMessage(msg) {
+  switch (msg.type) {
+    case "welcome":
+      $("step-join").hidden = true;
+      $("step-joined").hidden = false;
+      started = msg.started;
+      renderTurn();
+      break;
+    case "full":
+      setStatus("Er is al een hosttelefoon verbonden.");
+      showJoin();
+      break;
+    case "board":
+      board = msg;
+      vById = new Map(board.vertices.map((v) => [v.id, v]));
+      if (rotated === null) {
+        const saved = localStorage.getItem(ROT_KEY);
+        rotated = saved !== null ? saved === "1" : msg.host === "tl" || msg.host === "tr";
+      }
+      if (!board.players.some((p) => p.seat === buildSeat)) buildSeat = current?.seat ?? board.players[0]?.seat ?? null;
+      renderBoard();
+      renderPlayers();
+      break;
+    case "builds":
+      builds = msg.builds;
+      points = msg.points || {};
+      $("btn-undo").disabled = !msg.canUndo;
+      renderBuilds();
+      renderPlayers();
+      break;
+    case "state": {
+      started = msg.started !== false;
+      const prev = current?.seat;
+      current = msg.player;
+      if (current && current.seat !== prev) buildSeat = current.seat; // nieuwe beurt: bouwer = speler aan de beurt
+      renderTurn();
+      renderPlayers();
+      break;
+    }
+  }
+}
+
+// ---------- Tekenen ----------
+function el(name, attrs = {}) {
+  const n = document.createElementNS(NS, name);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  return n;
+}
+
+function hexPoints(x, y, r) {
+  const pts = [];
+  for (let i = 0; i < 6; i++) pts.push(`${x + r * Math.cos((Math.PI / 3) * i)},${y + r * Math.sin((Math.PI / 3) * i)}`);
+  return pts.join(" ");
+}
+
+function renderBoard() {
+  if (!board) return;
+  const s = board.size;
+  $("hboard").setAttribute("viewBox", board.viewBox);
+  applyRotation();
+  const tiles = $("h-tiles"), tokens = $("h-tokens");
+  tiles.replaceChildren();
+  tokens.replaceChildren();
+  const w = 2 * s * 1.004, h = Math.sqrt(3) * s * 1.004;
+  for (const t of board.tiles) {
+    tiles.append(el("polygon", { class: "h-tile-bg", points: hexPoints(t.x, t.y, s) }));
+    if (t.terrain === "mist") {
+      tiles.append(el("polygon", { class: "h-mist", points: hexPoints(t.x, t.y, s * 0.98) }));
+      const q = el("text", { class: "h-mist-q", transform: `translate(${t.x} ${t.y}) rotate(${rotated ? 180 : 0})` });
+      q.textContent = "?";
+      tiles.append(q);
+    } else {
+      tiles.append(el("image", { href: `${TILE_PATH}${t.terrain}_${t.variant}.webp`, x: t.x - w / 2, y: t.y - h / 2, width: w, height: h, preserveAspectRatio: "none" }));
+    }
+    if (t.number != null) {
+      // Fiche blijft rechtop leesbaar, ook als het bord gedraaid is
+      const g = el("g", { transform: `translate(${t.x} ${t.y}) rotate(${rotated ? 180 : 0})` });
+      const hot = t.number === 6 || t.number === 8;
+      g.append(el("circle", { class: "h-token", r: 0.27 }));
+      const n = el("text", { class: `h-token-num${hot ? " hot" : ""}`, y: 0.01 });
+      n.textContent = t.number;
+      g.append(n);
+      tokens.append(g);
+    }
+  }
+  renderBuilds();
+}
+
+function applyRotation() {
+  $("hrot").setAttribute("transform", rotated ? "rotate(180)" : "");
+}
+
+function colorOf(seat) { return board?.players.find((p) => p.seat === seat)?.color ?? "#888"; }
+
+// Witte stukken krijgen een donkere rand, de rest een lichte
+function outlineOf(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  const lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  return lum > 0.6 ? "#1a1a1a" : "#ffffff";
+}
+
+function renderBuilds() {
+  if (!board) return;
+  const roads = $("h-roads"), towns = $("h-towns");
+  roads.replaceChildren();
+  towns.replaceChildren();
+  const eById = new Map(board.edges.map((e) => [e.id, e]));
+  for (const b of builds) {
+    const c = colorOf(b.seat), o = outlineOf(c);
+    if (b.kind === "straat") {
+      const e = eById.get(b.id);
+      if (!e) continue;
+      const a = vById.get(e.a), z = vById.get(e.b);
+      // Iets korter dan de rand, zodat dorpen op de hoekpunten vrij blijven
+      const x1 = a.x + (z.x - a.x) * 0.18, y1 = a.y + (z.y - a.y) * 0.18;
+      const x2 = a.x + (z.x - a.x) * 0.82, y2 = a.y + (z.y - a.y) * 0.82;
+      roads.append(el("line", { class: "h-road-edge", x1, y1, x2, y2, stroke: o }));
+      roads.append(el("line", { class: "h-road", x1, y1, x2, y2, stroke: c }));
+    } else {
+      const v = vById.get(b.id);
+      if (!v) continue;
+      const g = el("g", { transform: `translate(${v.x} ${v.y}) rotate(${rotated ? 180 : 0}) scale(${b.kind === "stad" ? 0.38 : 0.29})` });
+      const d = b.kind === "stad"
+        ? "M-0.9,0.7 V-0.1 L-0.45,-0.55 L0,-0.1 V-0.25 H0.9 V0.7 Z"
+        : "M-0.7,0.65 V-0.05 L0,-0.7 L0.7,-0.05 V0.65 Z";
+      g.append(el("path", { class: "h-town", d, fill: c, stroke: o }));
+      towns.append(g);
+    }
+  }
+}
+
+function renderTurn() {
+  const bar = $("turn-bar");
+  if (current) {
+    bar.style.setProperty("--c", current.color);
+    $("turn-text").textContent = `${current.name} is aan de beurt`;
+  } else {
+    bar.style.setProperty("--c", "#2b302e");
+    $("turn-text").textContent = started ? "" : "Het spel begint zo";
+  }
+}
+
+function renderPlayers() {
+  const box = $("players");
+  box.replaceChildren();
+  for (const p of board?.players ?? []) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = `player${p.seat === buildSeat ? " selected" : ""}${p.seat === current?.seat ? " at-turn" : ""}`;
+    b.style.setProperty("--c", p.color);
+    b.style.setProperty("--t", outlineOf(p.color));
+    b.innerHTML = `<span class="pname"></span><span class="ppoints">${points[p.seat] ?? 0}</span>`;
+    b.querySelector(".pname").textContent = p.name;
+    b.addEventListener("click", () => { buildSeat = p.seat; renderPlayers(); });
+    box.append(b);
+  }
+}
+
+// ---------- Aantikken ----------
+function toLocal(e) {
+  const m = $("hrot").getScreenCTM();
+  if (!m) return null;
+  const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
+  return { x: p.x, y: p.y };
+}
+
+function nearestVertex(p) {
+  let best = null, bd = SNAP * board.size;
+  for (const v of board.vertices) {
+    const d = Math.hypot(v.x - p.x, v.y - p.y);
+    if (d < bd) { bd = d; best = v; }
+  }
+  return best;
+}
+
+function nearestEdge(p) {
+  let best = null, bd = SNAP * board.size;
+  for (const e of board.edges) {
+    const a = vById.get(e.a), b = vById.get(e.b);
+    const d = Math.hypot((a.x + b.x) / 2 - p.x, (a.y + b.y) / 2 - p.y);
+    if (d < bd) { bd = d; best = e; }
+  }
+  return best;
+}
+
+function send(msg) {
+  if (!conn?.open) { flash("Geen verbinding met het bord"); return false; }
+  conn.send(msg);
+  navigator.vibrate?.(30);
+  return true;
+}
+
+function onTap(e) {
+  if (!board) return;
+  const p = toLocal(e);
+  if (!p) return;
+  const built = (id) => builds.find((b) => b.id === id);
+
+  if (tool === "weg") {
+    // Dichtstbijzijnde gebouwde stuk (hoekpunt of rand)
+    let best = null, bd = SNAP * board.size;
+    for (const b of builds) {
+      let x, y;
+      if (b.kind === "straat") {
+        const ed = board.edges.find((q) => q.id === b.id);
+        const a = vById.get(ed.a), z = vById.get(ed.b);
+        x = (a.x + z.x) / 2; y = (a.y + z.y) / 2;
+      } else ({ x, y } = vById.get(b.id));
+      const d = Math.hypot(x - p.x, y - p.y);
+      if (d < bd) { bd = d; best = b; }
+    }
+    if (best) { send({ type: "remove", id: best.id }); hint(best.id, best.kind); }
+    else flash("Tik op een dorp, stad of straat");
+    return;
+  }
+
+  if (!buildSeat) { flash("Kies eerst wie er bouwt"); return; }
+  const spot = tool === "straat" ? nearestEdge(p) : nearestVertex(p);
+  if (!spot) { flash(tool === "straat" ? "Tik op een rand tussen twee tegels" : "Tik op een hoekpunt"); return; }
+  const have = built(spot.id);
+  // Nog eens hetzelfde stuk van dezelfde speler = weghalen (per ongeluk getikt)
+  if (have && have.kind === tool && have.seat === buildSeat) send({ type: "remove", id: spot.id });
+  else send({ type: "build", kind: tool, id: spot.id, seat: buildSeat });
+  hint(spot.id, tool);
+}
+
+// Korte markering waar getikt is, voor het bord antwoordt
+function hint(id, kind) {
+  const layer = $("h-hint");
+  layer.replaceChildren();
+  let node;
+  if (kind === "straat") {
+    const e = board.edges.find((q) => q.id === id);
+    const a = vById.get(e.a), b = vById.get(e.b);
+    node = el("line", { class: "h-hint", x1: a.x, y1: a.y, x2: b.x, y2: b.y });
+  } else {
+    const v = vById.get(id);
+    node = el("circle", { class: "h-hint", cx: v.x, cy: v.y, r: 0.2 });
+  }
+  layer.append(node);
+  setTimeout(() => node.remove(), 700);
+}
+
+let flashTimer;
+function flash(text) {
+  const m = $("host-msg");
+  m.textContent = text;
+  m.classList.add("show");
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => m.classList.remove("show"), 1600);
+}
+
+$("hboard").addEventListener("click", onTap);
+
+$("tools").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-tool]");
+  if (!b) return;
+  tool = b.dataset.tool;
+  document.querySelectorAll("#tools [data-tool]").forEach((x) => x.classList.toggle("selected", x === b));
+});
+
+$("btn-undo").addEventListener("click", () => send({ type: "undo" }));
+
+$("btn-rotate").addEventListener("click", () => {
+  rotated = !rotated;
+  try { localStorage.setItem(ROT_KEY, rotated ? "1" : "0"); } catch { /* opslag geblokkeerd */ }
+  renderBoard();
+});
+
+async function keepScreenAwake() {
+  try { await navigator.wakeLock?.request("screen"); } catch { /* niet ondersteund */ }
+}
+
+$("btn-join").addEventListener("click", join);
+$("code").addEventListener("keydown", (e) => { if (e.key === "Enter") join(); });
+
+const roomFromUrl = new URLSearchParams(location.search).get("room");
+if (roomFromUrl) {
+  $("code").value = roomFromUrl;
+  join();
+}

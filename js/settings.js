@@ -34,9 +34,15 @@ const Settings = (() => {
         bl: { active: true, name: "", color: "wit" },
         br: { active: true, name: "", color: "oranje" },
       },
+      host: "tl", // wie de hosttelefoon bedient (bouwen aangeven); altijd precies één actieve speler
       timer: { enabled: false, seconds: 120 },
       targetPoints: POINTS_MIN,
     };
+  }
+
+  // Host moet een actieve speler zijn; anders de eerste actieve (in de volgorde van SEATS)
+  function fixHost(s) {
+    if (!s.seats[s.host]?.active) s.host = SEATS.find((x) => s.seats[x.id].active)?.id ?? "tl";
   }
 
   // Vorige instellingen terughalen (alleen als ze nog geldig zijn)
@@ -52,6 +58,7 @@ const Settings = (() => {
           return defaults();
         }
         s.targetPoints = clamp(Number(s.targetPoints) || POINTS_MIN, POINTS_MIN, POINTS_MAX);
+        fixHost(s);
         return s;
       }
     } catch { /* geen of kapotte opslag */ }
@@ -112,7 +119,8 @@ const Settings = (() => {
           <div class="swatches">
             ${COLORS.map((c) => `<button type="button" class="swatch${c.id === s.color ? " selected" : ""}"
               data-color="${c.id}" style="--c:${c.hex}" title="${c.label}" aria-label="${c.label}"></button>`).join("")}
-          </div>` : `<p class="seat-empty">Leeg</p>`}
+          </div>
+          <label class="seat-host"><input type="radio" name="host" value="${seat.id}"${state.host === seat.id ? " checked" : ""}> Host <span>(bouwtelefoon)</span></label>` : `<p class="seat-empty">Leeg</p>`}
       `;
     }
 
@@ -124,6 +132,7 @@ const Settings = (() => {
   }
 
   function render() {
+    fixHost(state); // na het wisselen van spelers/plaatsen blijft er altijd één host aangevinkt
     document.querySelectorAll("#player-count button").forEach((b) =>
       b.classList.toggle("selected", Number(b.dataset.count) === state.playerCount));
     renderSeats();
@@ -150,6 +159,9 @@ const Settings = (() => {
       if (action === "empty") makeEmpty(seatId);
       if (colorId) setColor(seatId, colorId);
     });
+    map.addEventListener("change", (e) => {
+      if (e.target.name === "host") { state.host = e.target.value; save(); }
+    });
     map.addEventListener("input", (e) => {
       if (!e.target.classList.contains("seat-name")) return;
       state.seats[e.target.closest(".seat").dataset.seat].name = e.target.value; // geen render: focus blijft
@@ -167,8 +179,10 @@ const Settings = (() => {
 
   // Wat het spel nodig heeft
   function getConfig() {
+    fixHost(state);
     save();
     return {
+      host: state.host,
       players: SEATS.filter((s) => state.seats[s.id].active).map((s) => {
         const st = state.seats[s.id];
         const c = colorById(st.color);

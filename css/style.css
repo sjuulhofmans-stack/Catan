@@ -291,6 +291,24 @@ h2 { margin: 0; font-size: 5vmin; font-weight: 600; }
 
 .seat-empty { margin: auto; font-size: 2.2vmin; color: var(--muted); }
 
+.seat-host { display: flex; align-items: center; gap: 1vmin; font-size: 2vmin; color: var(--text); cursor: pointer; }
+.seat-host input { width: 2.4vmin; height: 2.4vmin; margin: 0; accent-color: var(--seat-color); }
+.seat-host span { color: var(--muted); }
+
+/* Bouwen (hosttelefoon): korte lichtpuls op de plek waar gebouwd is */
+.build-ping { pointer-events: none; }
+.build-ping .ping-dot { fill: var(--c); stroke: #fff; stroke-width: 0.03; animation: ping-dot 3s ease-out forwards; }
+.build-ping .ping-ring { fill: none; stroke: var(--c); stroke-width: 0.05; transform-box: fill-box; transform-origin: center; animation: ping-ring 1.4s ease-out 2 forwards; }
+.build-ping .ping-ring.late { animation-delay: 0.5s; opacity: 0; }
+.build-ping .ping-glow { stroke: var(--c); stroke-width: 0.22; stroke-linecap: round; opacity: 0; filter: blur(0.06px); animation: ping-dot 3s ease-out forwards; }
+.build-ping .ping-line { stroke: #fff; stroke-width: 0.06; stroke-linecap: round; animation: ping-dot 3s ease-out forwards; }
+@keyframes ping-ring { 0% { transform: scale(0.6); opacity: 1; } 100% { transform: scale(3.2); opacity: 0; } }
+@keyframes ping-dot { 0% { opacity: 0; } 10%, 60% { opacity: 0.95; } 100% { opacity: 0; } }
+
+/* Lobby: hosttelefoon met een eigen (kleinere) QR-code */
+.host-join { display: flex; align-items: center; gap: 2vmin; }
+.qr.qr-small { width: 16vmin; height: 16vmin; padding: 1vmin; border-radius: 1vmin; }
+
 .hint { margin: 0; min-height: 2.4vmin; font-size: 2vmin; color: var(--muted); }
 
 .toggle { display: flex; align-items: center; gap: 1vmin; cursor: pointer; }

@@ -26,6 +26,132 @@ function renderMapChoice() {
 // Eén modelobject dat bij een andere kaart van inhoud wisselt (bootjes houden er een verwijzing naar).
 const model = {};
 
+// ---------- Bouwen (hosttelefoon, host.html) ----------
+// Spelers zetten fysiek een dorp, stad of straat neer; de host tikt op zijn telefoon aan waar.
+// Het bord houdt bij wat waar staat (hoekpunt-id of rand-id -> { kind, seat }), telt de punten
+// (dorp 1, stad 2) en laat op de projectie kort een lichtpuls zien. Het bord dwingt geen regels af.
+const BUILD_POINTS = { dorp: 1, stad: 2, straat: 0 };
+const BUILD_NAMES = { dorp: "een dorp", stad: "een stad", straat: "een straat" };
+const builds = new Map();
+let buildHistory = []; // [{ id, prev }] voor "ongedaan maken"
+
+function resetBuilds() {
+  builds.clear();
+  buildHistory = [];
+  $("tokens").querySelector("#layer-builds")?.replaceChildren();
+  updatePoints();
+}
+
+function pointsOf(seat) {
+  let n = 0;
+  for (const b of builds.values()) if (b.seat === seat) n += BUILD_POINTS[b.kind];
+  return n;
+}
+
+function buildList() {
+  return [...builds].map(([id, b]) => ({ id, ...b }));
+}
+
+// Bord voor de hosttelefoon: alleen wat nodig is om het plat te tekenen en aan te tikken
+function sendBoardToHost() {
+  const cfg = window.gameConfig;
+  Lobby.send("host", {
+    type: "board",
+    size: model.size,
+    viewBox: $("board").getAttribute("viewBox"),
+    tiles: model.tiles.map((t) => ({ id: t.id, x: t.center.x, y: t.center.y, terrain: t.terrain, variant: t.variant, number: t.number ?? null })),
+    vertices: model.vertices.map((v) => ({ id: v.id, x: v.x, y: v.y })),
+    edges: model.edges.map((e) => ({ id: e.id, a: e.a, b: e.b })),
+    players: cfg ? cfg.players.map((p) => ({ seat: p.seat, name: p.name, color: p.color })) : [],
+    host: cfg?.host ?? null,
+  });
+  sendBuilds();
+}
+
+function sendBuilds() {
+  const points = Object.fromEntries((window.gameConfig?.players ?? []).map((p) => [p.seat, pointsOf(p.seat)]));
+  Lobby.send("host", { type: "builds", builds: buildList(), points, canUndo: buildHistory.length > 0 });
+}
+
+function setBuild(id, value) {
+  buildHistory.push({ id, prev: builds.get(id) ?? null });
+  if (buildHistory.length > 200) buildHistory.shift();
+  if (value) builds.set(id, value); else builds.delete(id);
+}
+
+function handleHostMessage(msg) {
+  const cfg = window.gameConfig;
+  if (!cfg) return;
+  if (msg.type === "undo") {
+    const last = buildHistory.pop();
+    if (last) {
+      if (last.prev) builds.set(last.id, last.prev); else builds.delete(last.id);
+      showToast("Bouwen: laatste actie ongedaan gemaakt");
+    }
+  } else if (msg.type === "remove") {
+    const b = builds.get(msg.id);
+    if (b) {
+      setBuild(msg.id, null);
+      const p = cfg.players.find((x) => x.seat === b.seat);
+      showToast(`${p?.name ?? "?"}: ${BUILD_NAMES[b.kind]} weggehaald`);
+    }
+  } else if (msg.type === "build") {
+    const p = cfg.players.find((x) => x.seat === msg.seat);
+    const isEdge = msg.kind === "straat";
+    const spot = isEdge ? model.edges.find((e) => e.id === msg.id) : model.vertices.find((v) => v.id === msg.id);
+    if (!p || !spot || !(msg.kind in BUILD_POINTS)) return;
+    setBuild(msg.id, { kind: msg.kind, seat: p.seat });
+    pingBuild(msg.id, msg.kind, p.color);
+    showToast(`${p.name} bouwt ${BUILD_NAMES[msg.kind]}`);
+  } else return;
+  updatePoints();
+  sendBuilds();
+}
+
+function updatePoints() {
+  const cfg = window.gameConfig;
+  document.querySelectorAll(".player-panel").forEach((panel) => {
+    const el = panel.querySelector(".player-points");
+    if (el && cfg) el.textContent = `${pointsOf(panel.dataset.seat)} / ${cfg.targetPoints} punten`;
+  });
+}
+
+// Korte lichtpuls op de projectie waar gebouwd is (het echte stuk staat er fysiek)
+function pingBuild(id, kind, color) {
+  const svg = $("tokens");
+  let layer = svg.querySelector("#layer-builds");
+  if (!layer) {
+    layer = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    layer.id = "layer-builds";
+    svg.append(layer);
+  }
+  const NS = "http://www.w3.org/2000/svg";
+  const g = document.createElementNS(NS, "g");
+  g.setAttribute("class", `build-ping build-${kind}`);
+  g.style.setProperty("--c", color);
+  if (kind === "straat") {
+    const e = model.edges.find((x) => x.id === id);
+    const a = model.vertices.find((v) => v.id === e.a), b = model.vertices.find((v) => v.id === e.b);
+    for (const cls of ["ping-glow", "ping-line"]) {
+      const l = document.createElementNS(NS, "line");
+      l.setAttribute("class", cls);
+      Object.entries({ x1: a.x, y1: a.y, x2: b.x, y2: b.y }).forEach(([k, v]) => l.setAttribute(k, v));
+      g.append(l);
+    }
+  } else {
+    const v = model.vertices.find((x) => x.id === id);
+    g.setAttribute("transform", `translate(${v.x} ${v.y})`);
+    for (const cls of ["ping-ring", "ping-ring late", "ping-dot"]) {
+      const c = document.createElementNS(NS, "circle");
+      c.setAttribute("class", cls);
+      c.setAttribute("r", kind === "stad" ? 0.2 : 0.14);
+      g.append(c);
+    }
+  }
+  layer.append(g);
+  setTimeout(() => g.remove(), 3200);
+}
+
 // Nieuw bord: kaart uit de editor (vast terrein) of het standaardbord met willekeurig terrein
 function newBoard() {
   Glow.stop();
@@ -37,6 +163,8 @@ function newBoard() {
   Board.render($("board"), model, { tokenSvg: $("tokens") });
   updateSeaShore();
   Glow.setModel(model);
+  resetBuilds();
+  sendBoardToHost();
 }
 
 // De kust (lagune + branding) volgt alleen echt land: onder de mist ligt nog open zee
@@ -58,6 +186,7 @@ $("board").addEventListener("click", (e) => {
     updateSeaShore();     // nu pas kust rond de nieuwe tegel
     Glow.setModel(model); // lichtdans kent het nieuwe terrein + getal
     TileLife.refresh();   // schaapjes, vogels, glinstering op de nieuwe tegel
+    sendBoardToHost();    // hosttelefoon ziet de nieuwe tegel
     showToast(`De mist trekt op: ${NAMES[t.terrain] ?? t.terrain} (${t.number})`);
   }, Board.MIST_LIFT_MS * 0.6);
 });
@@ -93,7 +222,7 @@ function applyConfig(config) {
     panel.innerHTML = `
       <div class="player-name"></div>
       <div class="player-body">
-        <span class="player-points">0 / ${config.targetPoints} punten</span>
+        <span class="player-points">${pointsOf(player.seat)} / ${config.targetPoints} punten</span>
         ${config.timer.enabled ? `<span class="player-timer">⏱ ${formatTime(config.timer.seconds)}</span>` : ""}
       </div>
     `;
@@ -192,23 +321,31 @@ function openLobby() {
   showScreen("lobby");
   $("room-code").textContent = "····";
   $("qr").replaceChildren();
+  $("qr-host").replaceChildren();
+  const host = gameConfig?.players.find((p) => p.seat === gameConfig.host);
+  $("slot-host-name").textContent = host ? `Host (${host.name})` : "Host";
   $("lobby-status").textContent = "Room wordt aangemaakt…";
   renderSlots(Lobby.getSlots());
 
   Lobby.open({
     onRoom(code) {
       const url = new URL(`controller.html?room=${code}`, location.href).href;
+      const hostUrl = new URL(`host.html?room=${code}`, location.href).href;
       $("room-code").textContent = code;
       $("join-url").textContent = url.split("?")[0];
+      $("join-url-host").textContent = hostUrl.split("?")[0];
       $("qr").replaceChildren();
+      $("qr-host").replaceChildren();
       if (typeof QRCode !== "undefined") {
         new QRCode($("qr"), { text: url, width: 512, height: 512, correctLevel: QRCode.CorrectLevel.M });
+        new QRCode($("qr-host"), { text: hostUrl, width: 256, height: 256, correctLevel: QRCode.CorrectLevel.M });
       }
       $("lobby-status").textContent = location.protocol === "file:"
         ? "Let op: lokaal geopend. Telefoons kunnen alleen joinen via de GitHub Pages-versie."
         : "";
     },
     onSlots: renderSlots,
+    onJoin: (side) => { if (side === "host") sendBoardToHost(); },
     onMessage: handleMessage,
     onStatus: (text) => { $("lobby-status").textContent = text; },
   });
@@ -216,7 +353,7 @@ function openLobby() {
 
 function renderSlots(slots) {
   const joined = Object.values(slots).filter(Boolean).length;
-  for (const side of Lobby.SIDES) {
+  for (const side of Lobby.ROLES) {
     const li = $(`slot-${side}`);
     li.classList.toggle("joined", slots[side]);
     li.querySelector(".slot-state").textContent = slots[side] ? "verbonden ✓" : "wachten…";
@@ -225,7 +362,7 @@ function renderSlots(slots) {
 
   if (gameStarted) { broadcastState(); return; } // telefoon die tijdens het spel (opnieuw) joint
   clearTimeout(autoStartTimer);
-  if (joined === Lobby.SIDES.length) {
+  if (joined === Lobby.ROLES.length) {
     $("lobby-status").textContent = "Iedereen is er! Het spel start…";
     autoStartTimer = setTimeout(startGame, 2000);
   } else if (joined > 0) {
@@ -284,6 +421,7 @@ function broadcastState() {
     phase,
     player: p ? { name: p.name, color: p.color, seat: p.seat } : null,
     lockMs: Math.max(0, lockUntil - Date.now()),
+    started: gameStarted,
   });
   renderTestControls();
 }
@@ -507,6 +645,7 @@ function mainAction() {
 const SIDE_OF_SEAT = { tl: "links", bl: "links", tr: "rechts", br: "rechts" };
 
 function handleMessage(side, msg) {
+  if (side === "host") { handleHostMessage(msg); return; }
   if (SIDE_OF_SEAT[currentPlayer()?.seat] !== side) return;
   if (msg.type === "roll") roll();
   if (msg.type === "endTurn") endTurn();
