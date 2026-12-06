@@ -249,7 +249,7 @@ function startGame() {
   if (gameStarted) return;
   gameStarted = true;
   clearTimeout(autoStartTimer);
-  $("test-controls").hidden = withPhones; // testbord: knop onderin
+  $("test-controls").hidden = withPhones && !diceOnBoard; // testbord of zonder dobbeltelefoons: knop onderin
   resetTurns();
   Lobby.markStarted();
   broadcastState();
@@ -358,11 +358,13 @@ function renderSlots(slots) {
     li.classList.toggle("joined", slots[side]);
     li.querySelector(".slot-state").textContent = slots[side] ? "verbonden ✓" : "wachten…";
   }
-  $("btn-start").disabled = joined === 0;
+  // Zonder dobbeltelefoons kan het spel ook zonder enige telefoon starten (alleen de dobbelknop op het bord)
+  $("btn-start").disabled = joined === 0 && !diceOnBoard;
 
   if (gameStarted) { broadcastState(); return; } // telefoon die tijdens het spel (opnieuw) joint
   clearTimeout(autoStartTimer);
-  if (joined === Lobby.ROLES.length) {
+  const needed = diceOnBoard ? ["host"] : Lobby.ROLES;
+  if (needed.every((r) => slots[r])) {
     $("lobby-status").textContent = "Iedereen is er! Het spel start…";
     autoStartTimer = setTimeout(startGame, 2000);
   } else if (joined > 0) {
@@ -371,6 +373,25 @@ function renderSlots(slots) {
 }
 
 $("btn-start").addEventListener("click", startGame);
+
+// Lobby-optie: zonder dobbeltelefoons spelen. Dan staat de dobbelknop onderin het bord (zoals bij het testbord)
+// en hoeft alleen de hosttelefoon te joinen. Keuze wordt onthouden.
+const DICE_ON_BOARD_KEY = "hexbord-dice-on-board";
+let diceOnBoard = false;
+try { diceOnBoard = localStorage.getItem(DICE_ON_BOARD_KEY) === "1"; } catch { /* opslag geblokkeerd */ }
+
+function applyDiceOnBoard() {
+  $("dice-on-board").checked = diceOnBoard;
+  $("screen-lobby").classList.toggle("dice-on-board", diceOnBoard);
+  if (!gameStarted) renderSlots(Lobby.getSlots());
+}
+
+$("dice-on-board").addEventListener("change", (e) => {
+  diceOnBoard = e.target.checked;
+  try { localStorage.setItem(DICE_ON_BOARD_KEY, diceOnBoard ? "1" : "0"); } catch { /* opslag geblokkeerd */ }
+  applyDiceOnBoard();
+});
+applyDiceOnBoard();
 $("btn-back").addEventListener("click", () => {
   clearTimeout(autoStartTimer);
   Lobby.close();
