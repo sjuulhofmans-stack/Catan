@@ -111,7 +111,14 @@ function hexPoints(x, y, r) {
 function renderBoard() {
   if (!board) return;
   const s = board.size;
-  $("hboard").setAttribute("viewBox", board.viewBox);
+  // Zelfde bord (bijv. alleen een onthulde misttegel): zoom blijft staan; ander bord: helemaal uitzoomen
+  if (board.viewBox !== baseKey) {
+    baseKey = board.viewBox;
+    const [x, y, w, h] = board.viewBox.split(/[\s,]+/).map(Number);
+    base = { x, y, w, h };
+    view = { ...base };
+  }
+  applyView();
   applyRotation();
   const tiles = $("h-tiles"), tokens = $("h-tokens");
   tiles.replaceChildren();
@@ -305,7 +312,117 @@ function flash(text) {
   flashTimer = setTimeout(() => m.classList.remove("show"), 1600);
 }
 
-$("hboard").addEventListener("click", onTap);
+// ---------- Zoomen en schuiven (alleen het bord; de kolom met knoppen blijft staan) ----------
+// De viewBox van #hboard is het zichtbare stuk. Twee vingers = knijpen (zoomen rond het midden van de vingers)
+// en tegelijk schuiven; één vinger slepen = schuiven (alleen als ingezoomd). Een tik blijft bouwen.
+const MAX_ZOOM = 5;
+const DRAG_PX = 10;   // zoveel bewegen en het is geen tik meer
+let base = null, baseKey = null, view = null;
+const pointers = new Map();
+let gesture = null;   // { dist, mid } bij knijpen, { x, y } bij slepen
+let moved = false;
+
+function applyView() {
+  if (!view) return;
+  $("hboard").setAttribute("viewBox", `${view.x} ${view.y} ${view.w} ${view.h}`);
+  const zoomed = view.w < base.w * 0.999;
+  $("btn-zoom-fit").hidden = !zoomed;
+  $("btn-zoom-out").disabled = !zoomed;
+  $("btn-zoom-in").disabled = view.w <= base.w / MAX_ZOOM * 1.001;
+}
+
+// Binnen het bord houden: ingezoomd nooit voorbij de rand schuiven
+function clampView() {
+  view.w = Math.min(base.w, Math.max(base.w / MAX_ZOOM, view.w));
+  view.h = view.w * (base.h / base.w);
+  view.x = Math.min(base.x + base.w - view.w, Math.max(base.x, view.x));
+  view.y = Math.min(base.y + base.h - view.h, Math.max(base.y, view.y));
+}
+
+// Schermpunt -> viewBox-coördinaten (zonder de 180°-draaiing: die zit in #hrot)
+function screenToView(cx, cy) {
+  const m = $("hboard").getScreenCTM();
+  const p = new DOMPoint(cx, cy).matrixTransform(m.inverse());
+  return { x: p.x, y: p.y };
+}
+
+// Zoomen met factor f rond schermpunt (cx, cy): dat punt blijft onder de vinger
+function zoomAt(f, cx, cy) {
+  if (!view) return;
+  const s = screenToView(cx, cy);
+  const w = Math.min(base.w, Math.max(base.w / MAX_ZOOM, view.w / f));
+  const k = w / view.w;
+  view = { x: s.x - (s.x - view.x) * k, y: s.y - (s.y - view.y) * k, w, h: w * (base.h / base.w) };
+  clampView();
+  applyView();
+}
+
+function panBy(dxPx, dyPx) {
+  const m = $("hboard").getScreenCTM();
+  view.x -= dxPx / m.a;
+  view.y -= dyPx / m.d;
+  clampView();
+  applyView();
+}
+
+function zoomCenter(f) {
+  const r = $("hboard").getBoundingClientRect();
+  zoomAt(f, r.left + r.width / 2, r.top + r.height / 2);
+}
+
+function twoFinger() {
+  const [a, b] = [...pointers.values()];
+  return { dist: Math.hypot(a.x - b.x, a.y - b.y), mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
+}
+
+const hboard = $("hboard");
+hboard.addEventListener("pointerdown", (e) => {
+  hboard.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY });
+  if (pointers.size === 1) moved = false;
+  if (pointers.size === 2) { gesture = twoFinger(); moved = true; } // twee vingers is nooit een tik
+});
+
+hboard.addEventListener("pointermove", (e) => {
+  const p = pointers.get(e.pointerId);
+  if (!p || !view) return;
+  const dx = e.clientX - p.x, dy = e.clientY - p.y;
+  p.x = e.clientX; p.y = e.clientY;
+  if (pointers.size >= 2) {
+    const g = twoFinger();
+    if (gesture?.dist > 0) {
+      zoomAt(g.dist / gesture.dist, g.mid.x, g.mid.y);
+      panBy(g.mid.x - gesture.mid.x, g.mid.y - gesture.mid.y);
+    }
+    gesture = g;
+  } else {
+    if (!moved && Math.hypot(e.clientX - p.x0, e.clientY - p.y0) > DRAG_PX) moved = true;
+    if (moved) panBy(dx, dy);
+  }
+});
+
+function endPointer(e) {
+  pointers.delete(e.pointerId);
+  gesture = pointers.size >= 2 ? twoFinger() : null;
+}
+hboard.addEventListener("pointerup", endPointer);
+hboard.addEventListener("pointercancel", endPointer);
+
+// Muiswiel (laptop) zoomt ook
+hboard.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  zoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX, e.clientY);
+}, { passive: false });
+
+$("btn-zoom-in").addEventListener("click", () => zoomCenter(1.5));
+$("btn-zoom-out").addEventListener("click", () => zoomCenter(1 / 1.5));
+$("btn-zoom-fit").addEventListener("click", () => { if (base) { view = { ...base }; applyView(); } });
+
+// Een tik bouwt; na slepen of knijpen niet
+hboard.addEventListener("click", (e) => {
+  if (moved) { moved = false; return; }
+  onTap(e);
+});
 
 $("tools").addEventListener("click", (e) => {
   const b = e.target.closest("[data-tool]");
