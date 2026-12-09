@@ -124,8 +124,25 @@ const Cards = (() => {
   }
 
   function give(model, builds, sum, blockedTile) {
+    return show(model, gains(model, builds, sum, blockedTile));
+  }
+
+  // Startgrondstoffen: elk tweede dorp uit de opbouw krijgt 1 kaart per aangrenzende grondstoftegel
+  // (getal maakt niet uit). seconds = hoekpunt-ids van die dorpen, met hun eigenaar in builds.
+  function startGains(model, builds, seconds) {
+    const out = [];
+    for (const t of model.tiles) {
+      if (!IMG[t.terrain]) continue;
+      for (const vid of t.vertexIds) {
+        if (seconds.includes(vid)) out.push({ seat: builds.get(vid).seat, type: t.terrain, tileId: t.id });
+      }
+    }
+    return out;
+  }
+
+  // Een lijst kaarten [{ seat, type, tileId }] laten vliegen en bij de spelers neerleggen
+  function show(model, list) {
     clear(true);
-    const list = gains(model, builds, sum, blockedTile);
     if (!list.length) return list;
     if (!layer) {
       layer = document.createElement("div");
@@ -211,5 +228,5 @@ const Cards = (() => {
     }
   }
 
-  return { give, clear, gains };
+  return { give, show, clear, gains, startGains };
 })();
