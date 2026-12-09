@@ -1,5 +1,6 @@
 // Grondstofkaarten na een worp: elke kaart vliegt van de gegooide tegel naar de speler die hem krijgt
-// en blijft (per grondstof gestapeld, met "+n") boven het spelersvak liggen tot de beurt eindigt.
+// en blijft (per grondstof één kaart met "+n"; de kaarten landen op elkaar) boven het spelersvak liggen
+// tot de beurt eindigt.
 // Dorp = 1 kaart, stad = 2 kaarten per tegel met het gegooide getal; de rovertegel levert niets.
 // Kaarten: assets/cards/<naam>.webp (eigen ontwerp). Goud levert een kaart met de achterkant (vrije keuze).
 const Cards = (() => {
@@ -48,7 +49,7 @@ const Cards = (() => {
     });
   }
 
-  // Hand boven het vak: stapels per grondstof (kaarten schuin naar rechtsboven), stapels schuiven
+  // Hand boven het vak: één kaart per grondstof naast elkaar; de kaarten schuiven
   // over elkaar heen als de ruimte tot de eerste tegel te klein is; pas daarna worden de kaarten kleiner.
   function buildHand(seat, groups, boxes) {
     const vmin = Math.min(innerWidth, innerHeight) / 100;
@@ -56,9 +57,9 @@ const Cards = (() => {
     const top = seat === "tl" || seat === "tr";
     const left = seat === "tl" || seat === "bl";
     const G = groups.length;
-    const maxN = Math.max(...groups.map((g) => g.length));
-    const d = maxN > 1 ? Math.min(0.9 * vmin, (4 * vmin) / (maxN - 1)) : 0; // schuine verschuiving per kaart
-    const dTot = d * (maxN - 1);
+    // Per grondstof één kaart: alle kaarten van die soort vliegen naar dezelfde plek en landen op elkaar;
+    // het getal ("+3") zegt hoeveel het er zijn (gebruikerswens: geen waaier van kaarten meer).
+    const dTot = 0;
     const BADGE = 2.4 * vmin, GAP = 1.6 * vmin, MARGIN = 2.2 * vmin;
     let w = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--card-w")) * vmin || 8.5 * vmin;
 
@@ -101,23 +102,19 @@ const Cards = (() => {
     groups.forEach((cards, k) => {
       const grp = document.createElement("div");
       grp.className = "card-group";
-      const n = cards.length;
-      cards.forEach((g, i) => {
-        const img = document.createElement("img");
-        img.className = "card pending";
-        img.src = src(g.type);
-        img.alt = "";
-        Object.assign(img.style, { left: `${k * step + i * d}px`, top: `${dTot - i * d}px`, width: `${w}px`, height: `${h}px` });
-        grp.appendChild(img);
-        g.slot = img;
-        g.group = grp;
-      });
-      // Aantal linksboven op de bovenste kaart: zo bedekt de volgende stapel het nooit
+      const img = document.createElement("img");
+      img.className = "card pending";
+      img.src = src(cards[0].type);
+      img.alt = "";
+      Object.assign(img.style, { left: `${k * step}px`, top: "0px", width: `${w}px`, height: `${h}px` });
+      grp.appendChild(img);
+      cards.forEach((g) => { g.slot = img; g.group = grp; });
+      // Aantal linksboven op de kaart: zo bedekt de volgende kaart het nooit
       const badge = document.createElement("span");
       badge.className = "card-count";
       badge.textContent = "+0";
       badge.dataset.n = "0";
-      Object.assign(badge.style, { left: `${k * step + (n - 1) * d - 1.2 * vmin}px`, top: `${dTot - (n - 1) * d - 1.8 * vmin}px` });
+      Object.assign(badge.style, { left: `${k * step - 1.2 * vmin}px`, top: `${-1.8 * vmin}px` });
       grp.appendChild(badge);
       el.appendChild(grp);
     });
@@ -201,7 +198,9 @@ const Cards = (() => {
     anim.onfinish = () => {
       c.remove();
       if (!g.slot.isConnected) return;
-      g.slot.classList.remove("pending");
+      // Elke kaart die op de stapel landt, laat hem even oplichten (animatie opnieuw starten)
+      g.slot.classList.remove("pending", "landed");
+      void g.slot.offsetWidth;
       g.slot.classList.add("landed");
       const badge = g.group.querySelector(".card-count");
       const n = Number(badge.dataset.n) + 1;
