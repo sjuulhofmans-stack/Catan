@@ -328,8 +328,15 @@ h2 { margin: 0; font-size: 5vmin; font-weight: 600; }
 #screen-lobby.dice-none .join-dice,
 #screen-lobby.dice-none #slot-links,
 #screen-lobby.dice-none #slot-rechts,
-#screen-lobby.dice-one #slot-rechts { display: none; }
-#screen-lobby.dice-none .qr.qr-small { width: 26vmin; height: 26vmin; padding: 1.5vmin; }
+#screen-lobby.dice-one #slot-rechts,
+/* Testbord: alleen de hosttelefoon, dobbelen met de knop op het bord */
+#screen-lobby.lobby-test .lobby-dice,
+#screen-lobby.lobby-test #qr,
+#screen-lobby.lobby-test .join-dice,
+#screen-lobby.lobby-test #slot-links,
+#screen-lobby.lobby-test #slot-rechts { display: none; }
+#screen-lobby.dice-none .qr.qr-small,
+#screen-lobby.lobby-test .qr.qr-small { width: 26vmin; height: 26vmin; padding: 1.5vmin; }
 
 .hint { margin: 0; min-height: 2.4vmin; font-size: 2vmin; color: var(--muted); }
 
