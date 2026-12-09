@@ -141,6 +141,18 @@ function handleHostMessage(msg) {
       return;
     }
     if (msg.kind === "stad" && have?.kind !== "dorp") { rejectHost("Een stad komt op een eigen dorp"); return; }
+    // Afstandsregel: geen dorp direct naast een ander dorp of een stad (van wie dan ook)
+    if (msg.kind === "dorp" && !have) {
+      const close = model.edges
+        .filter((e) => e.a === msg.id || e.b === msg.id)
+        .map((e) => builds.get(e.a === msg.id ? e.b : e.a))
+        .find((b) => b && b.kind !== "straat");
+      if (close) {
+        const who = cfg.players.find((x) => x.seat === close.seat)?.name;
+        rejectHost(`Te dicht bij ${close.kind === "stad" ? "de stad" : "het dorp"} van ${who}: minstens één rand ertussen`);
+        return;
+      }
+    }
     const value = { kind: msg.kind, seat: cur.seat };
     if (inSetup) {
       if (msg.kind === "stad") { rejectHost("In de opbouw alleen dorpen en straten"); return; }
