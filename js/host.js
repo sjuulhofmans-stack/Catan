@@ -122,6 +122,7 @@ function onMessage(msg) {
       renderTurn();
       renderPlayers();
       renderTools();
+      renderBuilds(); // oplichtende dorpen volgen de speler aan de beurt
       break;
     }
     case "reject":
@@ -137,6 +138,7 @@ let setup = null;          // opbouw: { need, dorp, straat, ready }
 function selectTool(name) {
   tool = name;
   document.querySelectorAll("#tools [data-tool]").forEach((x) => x.classList.toggle("selected", x.dataset.tool === name));
+  renderBuilds(); // bij Stad: eigen dorpen oplichten
 }
 
 // Wie begint: nog niet bouwen. Opbouw: geen stad.
@@ -238,6 +240,10 @@ function renderBuilds() {
       const d = b.kind === "stad"
         ? "M-0.9,0.7 V-0.1 L-0.45,-0.55 L0,-0.1 V-0.25 H0.9 V0.7 Z"
         : "M-0.7,0.65 V-0.05 L0,-0.7 L0.7,-0.05 V0.65 Z";
+      // Stad gekozen: de eigen dorpen van de speler aan de beurt lichten op (daar kan een stad komen)
+      if (tool === "stad" && b.kind === "dorp" && b.seat === buildSeat) {
+        towns.append(el("circle", { class: "h-target", cx: v.x, cy: v.y, r: 0.3 * board.size }));
+      }
       g.append(el("path", { class: "h-town", d, fill: c, stroke: o }));
       towns.append(g);
     }
@@ -341,6 +347,20 @@ function onTap(e) {
   }
 
   if (!buildSeat) { flash("Nog niemand aan de beurt"); return; }
+  // Stad: alleen op een eigen dorp (de tik springt naar het dichtstbijzijnde eigen dorp)
+  if (tool === "stad") {
+    let best = null, bd = SNAP * 1.3 * board.size;
+    for (const b of builds) {
+      if (b.kind !== "dorp" || b.seat !== buildSeat) continue;
+      const v = vById.get(b.id);
+      const d = Math.hypot(v.x - p.x, v.y - p.y);
+      if (d < bd) { bd = d; best = b; }
+    }
+    if (!best) { flash("Een stad komt alleen op een eigen dorp"); return; }
+    send({ type: "build", kind: "stad", id: best.id, seat: buildSeat });
+    hint(best.id, "stad");
+    return;
+  }
   const spot = tool === "straat" ? nearestEdge(p) : nearestVertex(p);
   if (!spot) { flash(tool === "straat" ? "Tik op een rand tussen twee tegels" : "Tik op een hoekpunt"); return; }
   const have = built(spot.id);
@@ -491,8 +511,7 @@ hboard.addEventListener("click", (e) => {
 $("tools").addEventListener("click", (e) => {
   const b = e.target.closest("[data-tool]");
   if (!b) return;
-  tool = b.dataset.tool;
-  document.querySelectorAll("#tools [data-tool]").forEach((x) => x.classList.toggle("selected", x === b));
+  selectTool(b.dataset.tool);
 });
 
 $("btn-undo").addEventListener("click", () => send({ type: "undo" }));
