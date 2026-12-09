@@ -172,11 +172,10 @@ h2 { margin: 0; font-size: 5vmin; font-weight: 600; }
 .lobby-status { margin: 0; min-height: 3vmin; font-size: 2.6vmin; color: var(--accent); }
 
 /* ---------- Instellingen ---------- */
-#screen-settings {
-  gap: 3vmin;
-  justify-content: safe center;
-  overflow-y: auto;
-}
+#screen-settings { gap: 3vmin; }
+
+/* Alle schermen passen altijd: nooit scrollen (js/fit.js krimpt de inhoud als het niet past) */
+.screen { overflow: hidden; }
 
 .settings {
   display: flex;
