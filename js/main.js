@@ -1012,7 +1012,7 @@ function throwDice(player, values, onLanded) {
   diceRoller?.warmup?.(); // voor het geval de worp vóór het opwarmen komt
   updateDiceView();
   const g = diceGeometry();
-  if (!diceRoller || !g) return false;
+  if (!diceRoller || diceRoller.lost || !g) return false; // GPU-context kwijt: alleen de uitslag, spel gaat door
   clearAfterRoll();
   const [sx, sz] = SEAT_DIR[player?.seat] ?? [0, 1];
   const from = Math.atan2(sz * diceRoller.hz, sx * diceRoller.hx); // richting van het midden naar de hoek

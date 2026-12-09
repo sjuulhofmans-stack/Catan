@@ -201,10 +201,33 @@ const Sea = (() => {
     return s;
   }
 
+  let running = false;
+
   function init(el) {
     canvas = el;
+    // Raakt de GPU de context kwijt (bijv. als de 3D-dobbelstenen de GPU even laten vastlopen), dan zou het
+    // canvas zwart blijven. Daarom: terugval op de CSS-zee en de shader opnieuw opbouwen zodra het kan.
+    canvas.addEventListener("webglcontextlost", (e) => {
+      e.preventDefault(); // anders komt de context nooit terug
+      running = false;
+      canvas.classList.add("lost");
+      document.body.classList.add("sea-fallback");
+      console.warn("Zee: WebGL-context kwijt, wacht op herstel");
+    });
+    canvas.addEventListener("webglcontextrestored", () => {
+      console.info("Zee: WebGL-context hersteld");
+      if (setupGL()) {
+        canvas.classList.remove("lost");
+        document.body.classList.remove("sea-fallback");
+      }
+    });
+    window.addEventListener("resize", resize);
+    if (!setupGL()) canvas.classList.add("no-webgl");
+  }
+
+  function setupGL() {
     gl = canvas.getContext("webgl", { antialias: false, alpha: false, powerPreference: "high-performance" });
-    if (!gl) { canvas.classList.add("no-webgl"); return; }
+    if (!gl || gl.isContextLost()) { gl = null; return false; }
     try {
       const program = gl.createProgram();
       gl.attachShader(program, compile(gl.VERTEX_SHADER, VERT));
@@ -226,13 +249,12 @@ const Sea = (() => {
     } catch (err) {
       console.warn("Zee-shader werkt niet op dit apparaat:", err);
       gl = null;
-      canvas.classList.add("no-webgl");
-      return;
+      return false;
     }
 
-    window.addEventListener("resize", resize);
     resize();
-    requestAnimationFrame(frame);
+    if (!running) { running = true; requestAnimationFrame(frame); }
+    return true;
   }
 
   function resize() {
@@ -273,6 +295,7 @@ const Sea = (() => {
   function setShore(on) { shoreTarget = on ? 1 : 0; }
 
   function frame(now) {
+    if (!running || !gl) { running = false; return; }
     const dt = Math.min(0.1, (now - lastFrame) / 1000);
     lastFrame = now;
     shore += (shoreTarget - shore) * Math.min(1, dt * 0.9); // zacht in- en uitfaden

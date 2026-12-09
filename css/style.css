@@ -39,6 +39,9 @@ button {
 
 /* Zonder WebGL: stilstaande zee */
 #sea.no-webgl { background: radial-gradient(ellipse at center, #0b3a52 0%, #04182a 70%, #020b14 100%); }
+/* WebGL-context onderweg kwijtgeraakt (sea.js): canvas zou zwart blijven, dus verbergen en de stilstaande zee eronder */
+#sea.lost { opacity: 0; }
+body.sea-fallback { background: radial-gradient(ellipse at center, #0b3a52 0%, #04182a 70%, #020b14 100%) fixed; }
 
 /* Menu's iets donkerder over de zee, zodat de tekst leesbaar blijft */
 #screen-menu { background: rgba(0, 0, 0, 0.25); }

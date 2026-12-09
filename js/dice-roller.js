@@ -36,11 +36,17 @@ const MODE2={naast:'naast elkaar',achter:'achter elkaar',spreid:'uiteenlopend',s
 
 export class DiceRoller{
   constructor(host,o={}){this.host=host;this.onResult=o.onResult;
-    const r=this.renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});r.setPixelRatio(Math.min(2,devicePixelRatio));r.outputColorSpace=THREE.SRGBColorSpace;
+    // Aanpassing De kolonisten van Gennep: lichter voor de GPU (geen preserveDrawingBuffer, pixelratio max. 1,5,
+    // schaduwkaart 1024). Een te zware eerste worp liet de GPU vastlopen; dan verloor ook de zee haar context.
+    const r=this.renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance'});r.setPixelRatio(Math.min(1.5,devicePixelRatio));r.outputColorSpace=THREE.SRGBColorSpace;
+    // Context kwijt: niets meer tekenen en een lopende worp meteen afronden (het bord bepaalt de uitslag toch)
+    r.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();this.lost=true;console.warn('Dobbelstenen: WebGL-context kwijt');
+      const busy=this.play||this.pending||this.fade;this.play=null;this.pending=null;this.fade=null;if(busy&&this.onResult)this.onResult({});});
+    r.domElement.addEventListener('webglcontextrestored',()=>{this.lost=false;this.warm=false;this.dirty=true;console.info('Dobbelstenen: WebGL-context hersteld');});
     r.toneMapping=THREE.ACESFilmicToneMapping;r.toneMappingExposure=1.05;r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFSoftShadowMap;r.setClearColor(0,0);
     r.domElement.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;';host.appendChild(r.domElement);
     this.scene=new THREE.Scene();this.scene.environment=envMap(r);this.cam=new THREE.PerspectiveCamera(24,1,.1,1000);
-    const dl=this.dl=new THREE.DirectionalLight(0xfff0d8,2.3);dl.castShadow=true;dl.shadow.mapSize.set(2048,2048);dl.shadow.bias=-.0004;dl.shadow.normalBias=.03;this.scene.add(dl,dl.target);
+    const dl=this.dl=new THREE.DirectionalLight(0xfff0d8,2.3);dl.castShadow=true;dl.shadow.mapSize.set(1024,1024);dl.shadow.bias=-.0004;dl.shadow.normalBias=.03;this.scene.add(dl,dl.target);
     this.scene.add(new THREE.HemisphereLight(0xfff4e6,0x5a4a35,.35));
     const gp=this.ground=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.ShadowMaterial({opacity:.4}));gp.rotation.x=-Math.PI/2;gp.receiveShadow=true;this.scene.add(gp);
     this.geo=roundedBox(1,.15,12);const bt=blobTex();
@@ -123,7 +129,7 @@ export class DiceRoller{
       r.compile(this.scene,this.cam);r.render(this.scene,this.cam);
       this.dice.forEach(d=>{d.outer.visible=false;d.blob.visible=false;});r.render(this.scene,this.cam);
       this.run(this.randomThrow({from:0,landR:3}));}catch(e){console.warn('Opwarmen dobbelstenen mislukt:',e);}}
-  loop(now){this.raf=requestAnimationFrame(this.loop);
+  loop(now){this.raf=requestAnimationFrame(this.loop);if(this.lost)return;
     if(this.fade){const k=(now-this.fade)/240;if(k>=1){this.fade=null;this.start();}else{this.mats.forEach(m=>m.opacity=1-k);this.dice.forEach(d=>{d.outer.position.y+=.04;d.blob.material.opacity*=.9;});this.renderer.render(this.scene,this.cam);return;}}
     if(this.play){const P=this.play;if(P.t0==null)P.t0=now;const f=Math.max(0,(now-P.t0)/1000*FPS),/* rAF-tijd kan vóór t0 liggen: niet negatief */q1=new THREE.Quaternion(),q2=new THREE.Quaternion();let done=true;
       P.res.frames.forEach((fr,i)=>{const L=fr.length,j=Math.min(Math.floor(f),L-2),u=cl(f-j,0,1),a=fr[j],b=fr[j+1],d=this.dice[i];if(f<L-1)done=false;
