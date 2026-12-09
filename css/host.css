@@ -70,7 +70,9 @@ button { font: inherit; cursor: pointer; border: none; }
   font-family: Cinzel, Georgia, serif;
 }
 .turn-chip { width: 18px; height: 18px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 2px #0e151d, 0 0 0 3px #ffffff55; flex-shrink: 0; }
-.turn-text { flex: 1; font-size: 19px; font-weight: 800; color: var(--gold-light); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.turn-texts { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.turn-text { font-size: 19px; font-weight: 800; color: var(--gold-light); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.turn-sub { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 14px; font-weight: 600; color: #e3cfa0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .icon-btn { width: 42px; height: 42px; border-radius: 10px; background: var(--btn-bg); color: var(--gold-light); font-size: 24px; line-height: 1; flex-shrink: 0; }
 
 .board-wrap { position: relative; flex: 1; min-height: 0; padding: 6px; }

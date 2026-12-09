@@ -69,7 +69,7 @@ function onMessage(msg) {
       showJoin();
       break;
     case "state":
-      ui = { phase: msg.phase, player: msg.player, unlockAt: Date.now() + (msg.lockMs || 0) };
+      ui = { phase: msg.phase, player: msg.player, unlockAt: Date.now() + (msg.lockMs || 0), setup: msg.setup || null };
       render();
       break;
   }
@@ -147,6 +147,15 @@ function renderButton() {
   if (ui.phase === "roll") {
     setButtonText(btn, "Dobbelen", "tik om te gooien");
     btn.disabled = false;
+  } else if (ui.phase === "startroll") {
+    setButtonText(btn, "Dobbelen", "wie begint? hoogste worp");
+    btn.disabled = false;
+  } else if (ui.phase === "setup") {
+    // Opbouw: de host zet dorp + straat; pas daarna de beurt doorgeven
+    const s = ui.setup;
+    const what = s?.need === 2 ? "2 dorpen + 2 straten" : "dorp + straat";
+    setButtonText(btn, "Beurt eindigen", s?.ready ? "klaar? geef de beurt door" : `host zet ${what}`);
+    btn.disabled = !s?.ready;
   } else if (ui.phase === "rolled") {
     const left = Math.ceil((ui.unlockAt - Date.now()) / 1000);
     if (left > 0) {
@@ -190,8 +199,8 @@ window.addEventListener("resize", () => {
 
 $("btn-action").addEventListener("click", () => {
   if (!conn?.open) return;
-  if (ui.phase === "roll") conn.send({ type: "roll" });
-  else if (ui.phase === "rolled") conn.send({ type: "endTurn" });
+  if (ui.phase === "roll" || ui.phase === "startroll") conn.send({ type: "roll" });
+  else if (ui.phase === "rolled" || ui.phase === "setup") conn.send({ type: "endTurn" });
   $("btn-action").disabled = true; // wacht op de nieuwe status van het bord
   navigator.vibrate?.(40);
 });

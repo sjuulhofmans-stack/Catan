@@ -53,7 +53,9 @@ export class DiceRoller{
     this.dice.forEach((d,i)=>d.inner.material=sets[i%sets.length]);this.mats=sets.flat();if(old)old.forEach(m=>{m.map.dispose();m.bumpMap.dispose();m.dispose();});this.dirty=true;}
   resize(){const w=this.host.clientWidth,h=this.host.clientHeight;if(!w||!h)return;this.renderer.setSize(w,h,false);this.aspect=w/h;this.updateCam();}
   setView(wd){if(Math.abs(wd-this.view)<.01)return;this.view=wd;this.updateCam();this.hide();}
-  hide(){this.play=null;this.fade=null;this.dice.forEach(d=>{d.outer.visible=false;d.blob.visible=false;});this.dirty=true;}
+  // Aanpassing De kolonisten van Gennep: verbergen tijdens het wegvagen voor een nieuwe worp mag die worp niet laten
+  // hangen (anders komt er nooit een uitslag): de wachtende worp start dan meteen.
+  hide(){const go=this.fade&&this.pending;this.play=null;this.fade=null;this.dice.forEach(d=>{d.outer.visible=false;d.blob.visible=false;});this.dirty=true;if(go)this.start();}
   updateCam(){const a=this.aspect||1,hx=this.view/2,hz=hx/a,Hc=hz/Math.tan(this.cam.fov*Math.PI/360);Object.assign(this,{hx,hz,Hc});
     const c=this.cam;c.aspect=a;c.position.set(0,Hc,0);c.up.set(0,0,-1);c.lookAt(0,0,0);c.near=Hc*.05;c.far=Hc*3;c.updateProjectionMatrix();
     this.dl.position.set(-hx*.9,Hc*.8,-hz*.9);const s=this.dl.shadow.camera,e=Math.max(hx,hz)*1.5;Object.assign(s,{left:-e,right:e,top:e,bottom:-e,near:.1,far:Hc*3});s.updateProjectionMatrix();
