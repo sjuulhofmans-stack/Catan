@@ -1,8 +1,9 @@
-// Schermen (menu, instellingen, lobby) passen altijd op één scherm, zonder scrollen.
-// Past de inhoud niet, dan krimpt alles in dat scherm naar verhouding (CSS zoom op de kinderen).
+// Schermen (menu, instellingen, lobby) en de hoofdkolom van de editor passen altijd op één scherm, zonder scrollen.
+// Past de inhoud niet, dan krimpt alles in dat vak naar verhouding (CSS zoom op de kinderen).
 // Werkt vanzelf: bij een andere venstermaat, nieuwe inhoud (spelers, slots, QR) en geladen plaatjes.
+// (De scenariolijst in de editor mag wel scrollen en doet hier niet aan mee.)
 (function () {
-  const screens = [...document.querySelectorAll(".screen")];
+  const screens = [...document.querySelectorAll(".screen, .ed-view-main")];
   let queued = false;
 
   function fitOne(s) {
@@ -17,16 +18,26 @@
     const gap = parseFloat(cs.rowGap) || 0;
     const availH = s.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - gap * (kids.length - 1);
     const availW = s.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-    let h = 0, w = 0;
-    for (const k of kids) {
-      const r = k.getBoundingClientRect();
-      h += r.height;
-      w = Math.max(w, r.width, k.scrollWidth);
-    }
-    const f = Math.min(1, availH / h, availW / w);
-    if (f < 1) {
-      const z = String(Math.max(0.3, f * 0.99)); // klein beetje marge tegen afronding
-      kids.forEach((k) => { k.style.zoom = z; });
+    const size = () => {
+      let h = 0, w = 0;
+      for (const k of kids) {
+        const r = k.getBoundingClientRect();
+        h += r.height;
+        w = Math.max(w, r.width, k.scrollWidth);
+      }
+      return [h, w];
+    };
+    let [h, w] = size();
+    if (!h || !w) return; // vak staat uit (bijv. editor toont de scenario's)
+    let z = Math.min(1, availH / h, availW / w);
+    // Niet alles krimpt evenredig mee (vaste minima, clamp()): een paar keer bijstellen
+    for (let i = 0; i < 4 && z < 1; i++) {
+      z = Math.max(0.3, z * 0.99); // klein beetje marge tegen afronding
+      kids.forEach((k) => { k.style.zoom = String(z); });
+      [h, w] = size();
+      const over = Math.max(h / availH, w / availW);
+      if (over <= 1) break;
+      z /= over;
     }
   }
 

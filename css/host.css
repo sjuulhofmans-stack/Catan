@@ -49,6 +49,13 @@ button { font: inherit; cursor: pointer; border: none; }
   font-size: 20px; font-weight: 600; padding: 16px; border-radius: 12px; background: var(--accent); color: #1a1a1a;
 }
 .status { margin: 0; color: var(--muted); min-height: 1.4em; }
+/* Lage schermen (liggend): joinscherm compacter, zodat alles zonder scrollen past */
+@media (max-height: 420px) {
+  .join { padding: 10px 16px; gap: 8px; justify-content: center; }
+  .join .role { margin: 0 0 4px; font-size: 22px; }
+  .join input { font-size: 30px; padding: 6px; }
+  .join button { font-size: 18px; padding: 10px; }
+}
 
 /* ---------- Host ---------- */
 .host {
