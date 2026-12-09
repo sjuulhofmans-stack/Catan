@@ -62,7 +62,7 @@ function sendBoardToHost() {
     type: "board",
     size: model.size,
     viewBox: $("board").getAttribute("viewBox"),
-    tiles: model.tiles.map((t) => ({ id: t.id, x: t.center.x, y: t.center.y, terrain: t.terrain, variant: t.variant, number: t.number ?? null })),
+    tiles: model.tiles.map((t) => ({ id: t.id, x: t.center.x, y: t.center.y, terrain: t.terrain, variant: t.variant, number: t.number ?? null, land: Board.LAND.has(t.terrain) })),
     vertices: model.vertices.map((v) => ({ id: v.id, x: v.x, y: v.y })),
     edges: model.edges.map((e) => ({ id: e.id, a: e.a, b: e.b })),
     players: cfg ? cfg.players.map((p) => ({ seat: p.seat, name: p.name, color: p.color })) : [],
@@ -122,6 +122,14 @@ function handleHostMessage(msg) {
   const cfg = window.gameConfig;
   if (!cfg) return;
   if (!gameStarted) { rejectHost("Het spel is nog niet begonnen"); return; }
+  // Struikrover verzetten: de host heeft een tegel gekozen en bevestigd
+  if (msg.type === "rover") {
+    if (!Rover.choosing) { rejectHost("De struikrover hoeft nu niet verzet te worden"); return; }
+    if (msg.id === Rover.tile) { rejectHost("De struikrover moet naar een andere tegel"); return; }
+    if (!Rover.place(msg.id)) rejectHost("Kies een landtegel");
+    broadcastState();
+    return;
+  }
   if (phase === "startroll" || phase === "busy") { rejectHost("Eerst wordt gedobbeld wie begint"); return; }
   const cur = currentPlayer();
   const inSetup = phase === "setup";
@@ -486,7 +494,7 @@ function startGame() {
     Weather.start();    // wolkenschaduwen, buien, mist
     TileLife.start();   // rook, kringen, glinsteringen, schapen, vogels
     Mist.start();       // mistbank boven de verborgen tegels (fadet in met de tegels mee)
-    setTimeout(() => { if (gameStarted) Rover.reset(); }, 2400); // rover verschijnt op de woestijn
+    setTimeout(() => { if (gameStarted) { Rover.reset(); broadcastState(); } }, 2400); // rover verschijnt op de woestijn
   }, 800);
   // Eerste speler aankondigen zodra de spelersvakken zichtbaar zijn
   setTimeout(() => { if (gameStarted) announceTurn(null); }, 4200);
@@ -749,6 +757,7 @@ function broadcastState() {
     started: gameStarted,
     setup: setupStatus(),
     diceMode: playDiceMode(), // "one": de telefoon bedient iedereen
+    rover: { tile: Rover.tile, choosing: Rover.choosing }, // host: waar hij staat, en of hij verzet moet worden
   });
   renderTestControls();
 }
@@ -1084,9 +1093,24 @@ function afterRoll(sum) {
 }
 
 // ---------- Rover (js/rover.js) ----------
+// Kiesmodus: de host tikt de tegel aan op de telefoon en bevestigt (klikken op het bord kan ook).
+// Na de landing (of bij annuleren) krijgt de host de nieuwe stand.
+const TERRAIN_NAMES = { hout: "Hout", wol: "Wol", graan: "Graan", steen: "Steen", erts: "Erts", goud: "Goud", woestijn: "Woestijn", meer: "Meer", vulkaan: "Vulkaan" };
 function moveRover() {
   if (!gameStarted) return;
-  Rover.choose({ color: currentPlayer()?.color });
+  const host = Boolean(Lobby.getSlots().host);
+  $("rover-hint").innerHTML = host
+    ? "<b>Struikrover verzetten</b><span>de host kiest de tegel op de telefoon</span>"
+    : "<b>Struikrover verzetten</b><span>klik op een tegel</span><span>Esc = annuleren</span>";
+  Rover.choose({
+    color: currentPlayer()?.color,
+    done: (t) => {
+      broadcastState();
+      showToast(`Boem! De struikrover staat op ${TERRAIN_NAMES[t.terrain] ?? t.terrain}${t.number ? ` (${t.number})` : ""}`);
+    },
+    cancelled: () => broadcastState(),
+  });
+  broadcastState();
 }
 
 // ---------- Dobbelstenen (3D, js/dice-roller.js) ----------

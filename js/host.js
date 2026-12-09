@@ -2,7 +2,8 @@
 // Zet een speler fysiek een dorp, stad of straat neer, dan tikt de host hier aan waar.
 // Het bord (index.html) is de baas: het krijgt "build"/"remove"/"undo" en stuurt "builds" terug.
 //   bord -> host: welcome, full, board (tegels, hoekpunten, randen, spelers), builds, state
-//   host -> bord: build { kind, id, seat }, remove { id }, undo
+//   host -> bord: build { kind, id, seat }, remove { id }, undo, rover { id } (na een 7, na bevestigen)
+//   state.rover = { tile, choosing }: waar de struikrover staat en of hij verzet moet worden
 const PREFIX = "hexbord-";
 const NS = "http://www.w3.org/2000/svg";
 const TILE_PATH = "assets/tiles/land/";
@@ -113,6 +114,9 @@ function onMessage(msg) {
       setup = msg.setup || null;
       current = msg.player;
       buildSeat = current?.seat ?? null; // bouwen kan alleen voor de speler aan de beurt
+      rover = msg.rover || { tile: null, choosing: false };
+      if (!rover.choosing) roverPick = null;
+      roverSent = false;
       // Opbouw: na het dorp meteen door naar de straat (en bij 2 + 2 weer terug naar het dorp)
       if (setup) {
         const next = setup.dorp > setup.straat ? "straat" : setup.dorp < setup.need ? "dorp" : null;
@@ -123,17 +127,22 @@ function onMessage(msg) {
       renderPlayers();
       renderTools();
       renderBuilds(); // oplichtende dorpen volgen de speler aan de beurt
+      renderRover();
       break;
     }
     case "reject":
       flash(msg.text);
       navigator.vibrate?.([30, 60, 30]);
+      if (roverSent) { roverSent = false; renderRover(); }
       break;
   }
 }
 
 let phase = null;
 let setup = null;          // opbouw: { need, dorp, straat, ready }
+let rover = { tile: null, choosing: false }; // struikrover: waar hij staat en of hij verzet moet worden
+let roverPick = null;      // gekozen tegel, nog niet bevestigd
+let roverSent = false;     // bevestigd, wacht op het bord
 
 function selectTool(name) {
   tool = name;
@@ -201,7 +210,80 @@ function renderBoard() {
     }
   }
   renderBuilds();
+  renderRover();
 }
+
+// ---------- Struikrover ----------
+const TERRAIN_NAMES = { hout: "Hout", wol: "Wol", graan: "Graan", steen: "Steen", erts: "Erts", goud: "Goud", woestijn: "Woestijn", meer: "Meer", vulkaan: "Vulkaan" };
+const tileOf = (id) => board?.tiles.find((t) => t.id === id);
+const canRoverGo = (t) => t && t.land && t.id !== rover.tile;
+
+// Gestalte met kap (zelfde vorm als op het bord), midden op (0,0), hoogte ±1
+const ROVER_ICON = `
+  <path class="h-rover-cloak" d="M -0.25 0.5 C -0.23 0.16 -0.19 -0.05 -0.1 -0.17 L 0.1 -0.17 C 0.19 -0.05 0.23 0.16 0.25 0.5 Q 0 0.56 -0.25 0.5 Z"/>
+  <path class="h-rover-hood" d="M -0.16 -0.1 C -0.18 -0.31 -0.08 -0.47 0 -0.48 C 0.08 -0.47 0.18 -0.31 0.16 -0.1 Q 0 -0.04 -0.16 -0.1 Z"/>
+  <circle class="h-rover-eye" cx="-0.034" cy="-0.235" r="0.022"/>
+  <circle class="h-rover-eye" cx="0.034" cy="-0.235" r="0.022"/>`;
+
+function roverFigure(t, cls) {
+  const s = board.size;
+  // Links naast het fiche, zoals op het bord (bij een gedraaid bord dus de andere kant op)
+  const x = t.x + (rotated ? 0.47 : -0.47) * s, y = t.y + (rotated ? -0.08 : 0.08) * s;
+  const g = el("g", { class: cls, transform: `translate(${x} ${y}) rotate(${rotated ? 180 : 0}) scale(${0.62 * s})` });
+  g.innerHTML = ROVER_ICON;
+  return g;
+}
+
+function renderRover() {
+  const layer = $("h-rover");
+  if (!layer || !board) return;
+  layer.replaceChildren();
+  const s = board.size;
+  const choosing = started && rover.choosing;
+  if (choosing) {
+    for (const t of board.tiles) {
+      if (!canRoverGo(t)) continue;
+      layer.append(el("polygon", { class: `h-rover-target${t.id === roverPick ? " picked" : ""}`, points: hexPoints(t.x, t.y, s * 0.94) }));
+    }
+  }
+  const cur = tileOf(rover.tile);
+  if (cur) {
+    layer.append(el("polygon", { class: `h-rover-shade${roverPick ? " leaving" : ""}`, points: hexPoints(cur.x, cur.y, s) }));
+    layer.append(roverFigure(cur, `h-rover-fig${roverPick ? " leaving" : ""}`));
+  }
+  const pick = choosing && tileOf(roverPick);
+  if (pick) layer.append(roverFigure(pick, "h-rover-fig ghost"));
+
+  // Paneel in plaats van het gereedschap
+  $("rover-panel").hidden = !choosing;
+  $("tools").hidden = choosing;
+  $("rover-pick").textContent = pick
+    ? `${TERRAIN_NAMES[pick.terrain] ?? pick.terrain}${pick.number ? ` (${pick.number})` : ""}`
+    : "Tik een tegel aan";
+  $("btn-rover-ok").disabled = !pick || roverSent;
+  $("btn-rover-ok").textContent = roverSent ? "Struikrover springt…" : "Bevestigen";
+  renderTurn();
+}
+
+function roverTap(p) {
+  if (roverSent) return;
+  let best = null, bd = board.size;
+  for (const t of board.tiles) {
+    const d = Math.hypot(t.x - p.x, t.y - p.y);
+    if (d < bd) { bd = d; best = t; }
+  }
+  if (!best) { flash("Tik op een tegel"); return; }
+  if (best.id === rover.tile) { flash("De struikrover moet naar een andere tegel"); return; }
+  if (!best.land) { flash("Alleen op een landtegel"); return; }
+  roverPick = best.id;
+  navigator.vibrate?.(20);
+  renderRover();
+}
+
+$("btn-rover-ok").addEventListener("click", () => {
+  if (!roverPick || roverSent) return;
+  if (send({ type: "rover", id: roverPick })) { roverSent = true; renderRover(); }
+});
 
 function applyRotation() {
   $("hrot").setAttribute("transform", rotated ? "rotate(180)" : "");
@@ -262,6 +344,8 @@ function renderTurn() {
       sub = setup.dorp >= n && setup.straat >= n
         ? "Klaar: speler eindigt de beurt"
         : `Dorp ${Math.min(setup.dorp, n)}/${n} · straat ${Math.min(setup.straat, n)}/${n}`;
+    } else if (rover.choosing) {
+      sub = roverSent ? "De struikrover springt…" : "7! Tik de tegel voor de struikrover aan";
     }
     $("turn-text").textContent = text;
     $("turn-sub").textContent = sub;
@@ -326,6 +410,7 @@ function onTap(e) {
   if (!board) return;
   const p = toLocal(e);
   if (!p) return;
+  if (started && rover.choosing) { roverTap(p); return; } // na een 7: eerst de struikrover
   const built = (id) => builds.find((b) => b.id === id);
 
   if (tool === "weg") {
