@@ -391,7 +391,7 @@ function startGame() {
   if (gameStarted) return;
   gameStarted = true;
   clearTimeout(autoStartTimer);
-  $("test-controls").hidden = withPhones && !diceOnBoard; // testbord of zonder dobbeltelefoons: knop onderin
+  $("test-controls").hidden = withPhones && diceMode !== "none"; // testbord of zonder dobbeltelefoons: knop onderin
   resetTurns();
   Lobby.markStarted();
   broadcastState();
@@ -500,12 +500,13 @@ function renderSlots(slots) {
     li.classList.toggle("joined", slots[side]);
     li.querySelector(".slot-state").textContent = slots[side] ? "verbonden ✓" : "wachten…";
   }
-  // Zonder dobbeltelefoons kan het spel ook zonder enige telefoon starten (alleen de dobbelknop op het bord)
-  $("btn-start").disabled = joined === 0 && !diceOnBoard;
+  // Met de knop op het bord kan het spel ook zonder enige telefoon starten
+  $("btn-start").disabled = joined === 0 && diceMode !== "none";
 
   if (gameStarted) { broadcastState(); return; } // telefoon die tijdens het spel (opnieuw) joint
   clearTimeout(autoStartTimer);
-  const needed = diceOnBoard ? ["host"] : Lobby.ROLES;
+  // Vanzelf starten zodra de dobbeltelefoon(s) van deze keuze én de host er zijn
+  const needed = [...DICE_SIDES[diceMode], "host"];
   if (needed.every((r) => slots[r])) {
     $("lobby-status").textContent = "Iedereen is er! Het spel start…";
     autoStartTimer = setTimeout(startGame, 2000);
@@ -516,24 +517,43 @@ function renderSlots(slots) {
 
 $("btn-start").addEventListener("click", startGame);
 
-// Lobby-optie: zonder dobbeltelefoons spelen. Dan staat de dobbelknop onderin het bord (zoals bij het testbord)
-// en hoeft alleen de hosttelefoon te joinen. Keuze wordt onthouden.
-const DICE_ON_BOARD_KEY = "hexbord-dice-on-board";
-let diceOnBoard = false;
-try { diceOnBoard = localStorage.getItem(DICE_ON_BOARD_KEY) === "1"; } catch { /* opslag geblokkeerd */ }
+// Lobby-keuze: hoe er gedobbeld wordt (de hosttelefoon kan altijd joinen). Keuze wordt onthouden.
+//   "two"  = 2 dobbeltelefoons, links (spelers tl + bl) en rechts (tr + br)
+//   "one"  = 1 dobbeltelefoon voor iedereen (gaat rond; slot "links")
+//   "none" = geen dobbeltelefoons: dobbelknop onderin het bord (zoals bij het testbord)
+const DICE_MODE_KEY = "hexbord-dice-mode";
+const DICE_SIDES = { two: ["links", "rechts"], one: ["links"], none: [] };
+const DICE_HINTS = {
+  two: "Eén telefoon links (spelers links) en één rechts (spelers rechts).",
+  one: "Eén telefoon voor iedereen: geef hem door aan wie aan de beurt is.",
+  none: "Geen dobbeltelefoons: onderin het bord staat een dobbelknop (spatie werkt ook).",
+};
+let diceMode = "two";
+try {
+  const saved = localStorage.getItem(DICE_MODE_KEY);
+  if (saved in DICE_SIDES) diceMode = saved;
+  else if (localStorage.getItem("hexbord-dice-on-board") === "1") diceMode = "none"; // oude instelling
+} catch { /* opslag geblokkeerd */ }
 
-function applyDiceOnBoard() {
-  $("dice-on-board").checked = diceOnBoard;
-  $("screen-lobby").classList.toggle("dice-on-board", diceOnBoard);
+function applyDiceMode() {
+  document.querySelectorAll("#dice-mode button").forEach((b) => b.classList.toggle("selected", b.dataset.mode === diceMode));
+  const lobby = $("screen-lobby");
+  lobby.classList.toggle("dice-one", diceMode === "one");
+  lobby.classList.toggle("dice-none", diceMode === "none");
+  $("dice-mode-hint").textContent = DICE_HINTS[diceMode];
+  $("slot-links-name").textContent = diceMode === "one" ? "Dobbeltelefoon" : "Links";
+  Lobby.setSides(DICE_SIDES[diceMode]);
   if (!gameStarted) renderSlots(Lobby.getSlots());
 }
 
-$("dice-on-board").addEventListener("change", (e) => {
-  diceOnBoard = e.target.checked;
-  try { localStorage.setItem(DICE_ON_BOARD_KEY, diceOnBoard ? "1" : "0"); } catch { /* opslag geblokkeerd */ }
-  applyDiceOnBoard();
+$("dice-mode").addEventListener("click", (e) => {
+  const mode = e.target.closest("[data-mode]")?.dataset.mode;
+  if (!mode || mode === diceMode) return;
+  diceMode = mode;
+  try { localStorage.setItem(DICE_MODE_KEY, diceMode); } catch { /* opslag geblokkeerd */ }
+  applyDiceMode();
 });
-applyDiceOnBoard();
+applyDiceMode();
 $("btn-back").addEventListener("click", () => {
   clearTimeout(autoStartTimer);
   Lobby.close();
@@ -670,6 +690,7 @@ function renderTestControls() {
 // Knop met vaste maat: hoofdtekst + kleine regel eronder. Past de tekst niet, dan krimpt de letter, niet de knop.
 function setButtonText(btn, label, sub) {
   const labelEl = btn.querySelector(".btn-label");
+    diceMode, // "one": de telefoon bedient iedereen
   btn.querySelector(".btn-sub").textContent = sub;
   if (labelEl.textContent === label) return;
   labelEl.textContent = label;
@@ -971,7 +992,8 @@ const SIDE_OF_SEAT = { tl: "links", bl: "links", tr: "rechts", br: "rechts" };
 
 function handleMessage(side, msg) {
   if (side === "host") { handleHostMessage(msg); return; }
-  if (SIDE_OF_SEAT[currentPlayer()?.seat] !== side) return;
+  // Eén dobbeltelefoon: die bedient iedereen; anders alleen de kant van de speler aan de beurt
+  if (diceMode !== "one" && SIDE_OF_SEAT[currentPlayer()?.seat] !== side) return;
   if (msg.type === "roll") { if (phase === "startroll") startRoll(); else roll(); }
   if (msg.type === "endTurn") endTurn();
 }

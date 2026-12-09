@@ -15,6 +15,7 @@ let conn = null;
 let mySide = null;
 let ui = { phase: "waiting", player: null, unlockAt: 0 };
 let countdownTimer = null;
+let roomFull = false;
 
 // Weergavestatus van het beurtscherm
 let showingTurn = false;
@@ -36,6 +37,7 @@ function join() {
   if (typeof Peer === "undefined") { setStatus("PeerJS kon niet laden. Is er internet?"); return; }
 
   setStatus("Verbindenâ€¦");
+  roomFull = false;
   $("btn-join").disabled = true;
   peer?.destroy();
   peer = new Peer();
@@ -44,7 +46,7 @@ function join() {
     conn = peer.connect(PREFIX + code, { reliable: true });
     conn.on("open", () => setStatus("Verbonden"));
     conn.on("data", onMessage);
-    conn.on("close", () => { setStatus("Verbinding verbroken."); showJoin(); });
+    conn.on("close", () => { if (!roomFull) setStatus("Verbinding verbroken."); showJoin(); });
   });
 
   peer.on("error", (err) => {
@@ -65,11 +67,12 @@ function onMessage(msg) {
       render();
       break;
     case "full":
+      roomFull = true; // de melding niet laten overschrijven als het bord de verbinding sluit
       setStatus("Deze room is al vol.");
       showJoin();
       break;
     case "state":
-      ui = { phase: msg.phase, player: msg.player, unlockAt: Date.now() + (msg.lockMs || 0), setup: msg.setup || null };
+      ui = { phase: msg.phase, player: msg.player, unlockAt: Date.now() + (msg.lockMs || 0), setup: msg.setup || null, shared: msg.diceMode === "one" };
       render();
       break;
   }
@@ -86,8 +89,8 @@ function isTopSeat(seat) { return seat === "tl" || seat === "tr"; }
 
 function render() {
   const p = ui.player;
-  // Zonder stoel (oud bord) mag elke telefoon bedienen
-  const mine = Boolean(p) && (!p.seat || SIDE_OF_SEAT[p.seat] === mySide);
+  // Zonder stoel (oud bord) of met één gedeelde dobbeltelefoon mag deze telefoon altijd bedienen
+  const mine = Boolean(p) && (ui.shared || !p.seat || SIDE_OF_SEAT[p.seat] === mySide);
 
   if (mine) renderTurn(p);
   else renderWait(p);
@@ -100,7 +103,8 @@ function render() {
 function renderTurn(p) {
   const inner = $("turn-inner");
   const hex = $("turn-hex");
-  const target = isTopSeat(p.seat) ? 180 : 0;
+  // Gedeelde telefoon gaat van hand tot hand: niet ondersteboven draaien
+  const target = !ui.shared && isTopSeat(p.seat) ? 180 : 0;
 
   if (!showingTurn) {
     // Scherm komt net tevoorschijn: meteen goed draaien, zonder animatie

@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>De kolonisten van Gennep</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-  <link rel="stylesheet" href="css/style.css?v=67">
+  <link rel="stylesheet" href="css/style.css?v=69">
 </head>
 <body>
   <canvas id="sea" aria-hidden="true"></canvas>
 
   <!-- Startmenu -->
   <section id="screen-menu" class="screen">
-    <h1 class="title"><img class="logo" src="assets/logo.svg?v=67" alt="De kolonisten van Gennep"></h1>
+    <h1 class="title"><img class="logo" src="assets/logo.svg?v=69" alt="De kolonisten van Gennep"></h1>
     <div class="menu">
       <button id="btn-new" type="button">Nieuw spel</button>
       <button id="btn-solo" type="button" class="secondary">Testbord</button>
@@ -83,11 +83,19 @@
     <div class="lobby-grid">
       <div id="qr" class="qr"></div>
       <div class="lobby-info">
-        <label class="toggle lobby-toggle"><input id="dice-on-board" type="checkbox"> Zonder dobbeltelefoons (dobbelknop op het bord)</label>
+        <div class="lobby-dice">
+          <span class="setting-label">Dobbelen met</span>
+          <div id="dice-mode" class="segmented">
+            <button type="button" data-mode="two">2 telefoons</button>
+            <button type="button" data-mode="one">1 telefoon</button>
+            <button type="button" data-mode="none">Knop op het bord</button>
+          </div>
+          <p id="dice-mode-hint" class="muted"></p>
+        </div>
         <p class="muted join-dice">Scan de QR-code of open <span id="join-url"></span> en vul in:</p>
         <p id="room-code" class="room-code">····</p>
         <ul class="slots">
-          <li id="slot-links" class="slot"><span>Links</span><span class="slot-state">wachten…</span></li>
+          <li id="slot-links" class="slot"><span id="slot-links-name">Links</span><span class="slot-state">wachten…</span></li>
           <li id="slot-rechts" class="slot"><span>Rechts</span><span class="slot-state">wachten…</span></li>
           <li id="slot-host" class="slot"><span id="slot-host-name">Host</span><span class="slot-state">wachten…</span></li>
         </ul>
@@ -172,22 +180,22 @@
 
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-  <script src="js/hex.js?v=67"></script>
-  <script src="js/board.js?v=67"></script>
-  <script src="js/mapgen.js?v=67"></script>
-  <script src="js/sea.js?v=67"></script>
-  <script src="js/boat-types.js?v=67"></script>
-  <script src="js/boats.js?v=67"></script>
-  <script src="js/glow.js?v=67"></script>
-  <script src="js/turn-fx.js?v=67"></script>
-  <script src="js/rover.js?v=67"></script>
-  <script src="js/weather.js?v=67"></script>
-  <script src="js/tile-life.js?v=67"></script>
-  <script src="js/mist.js?v=67"></script>
-  <script src="js/lobby.js?v=67"></script>
-  <script src="js/settings.js?v=67"></script>
-  <script src="js/main.js?v=67"></script>
-  <script src="js/fit.js?v=67"></script>
-  <script type="module" src="js/dice-roller.js?v=67"></script>
+  <script src="js/hex.js?v=69"></script>
+  <script src="js/board.js?v=69"></script>
+  <script src="js/mapgen.js?v=69"></script>
+  <script src="js/sea.js?v=69"></script>
+  <script src="js/boat-types.js?v=69"></script>
+  <script src="js/boats.js?v=69"></script>
+  <script src="js/glow.js?v=69"></script>
+  <script src="js/turn-fx.js?v=69"></script>
+  <script src="js/rover.js?v=69"></script>
+  <script src="js/weather.js?v=69"></script>
+  <script src="js/tile-life.js?v=69"></script>
+  <script src="js/mist.js?v=69"></script>
+  <script src="js/lobby.js?v=69"></script>
+  <script src="js/settings.js?v=69"></script>
+  <script src="js/main.js?v=69"></script>
+  <script src="js/fit.js?v=69"></script>
+  <script type="module" src="js/dice-roller.js?v=69"></script>
 </body>
 </html>
