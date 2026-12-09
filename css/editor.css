@@ -562,6 +562,7 @@ body.editor .modal-backdrop { position: fixed; }
 .ed-panel:not(.show-scenarios) { overflow: hidden; }
 .ed-view-main { height: 100%; min-height: 0; gap: clamp(8px, 1.4vh, 14px); }
 .ed-view-main .ed-grow { flex: 0 0 auto; } /* vrije ruimte gaat naar onder (boven Scenario's) */
+.ed-view-main > * { flex-shrink: 0; } /* niet platdrukken: js/fit.js krimpt de kolom als geheel als hij niet past */
 
 /* Tegels: 5 naast elkaar (2 rijen), havens: 6 naast elkaar (1 rij) */
 .ed-palette { grid-template-columns: repeat(5, 1fr); gap: 6px; }
