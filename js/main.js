@@ -282,7 +282,7 @@ function handleHostMessage(msg) {
 const SPECIAL_RULES = [
   { id: "riddermacht", min: 3, score: (s) => DevCards.knightsOf(s), unit: "ridders" },
   { id: "handelsroute", min: 5, score: (s) => longestRoad(s), unit: "straten op een rij" },
-  { id: "havenmeester", min: 3, score: (s) => harborPoints(s), unit: "havenpunten" },
+  { id: "havenmeester", min: 3, score: (s) => harborPoints(s), unit: "dorpen/steden op een haven" },
 ];
 
 function checkSpecials() {
@@ -333,7 +333,7 @@ function longestRoad(seat) {
   return max;
 }
 
-// Havenpunten van `seat`: dorp aan een haven 1, stad 2 (beide hoekpunten van de havenrand tellen)
+// Havens van `seat`: aantal dorpen en steden op een haven (elk 1; beide hoekpunten van de havenrand tellen)
 let harborVertexCache = { harbors: null, ids: [] };
 function harborVertices() {
   if (harborVertexCache.harbors === model.harbors) return harborVertexCache.ids;
@@ -350,7 +350,7 @@ function harborPoints(seat) {
   let n = 0;
   for (const vid of harborVertices()) {
     const b = builds.get(vid);
-    if (b && b.seat === seat) n += b.kind === "stad" ? 2 : b.kind === "dorp" ? 1 : 0;
+    if (b && b.seat === seat && (b.kind === "dorp" || b.kind === "stad")) n += 1; // dorp en stad tellen allebei 1
   }
   return n;
 }
