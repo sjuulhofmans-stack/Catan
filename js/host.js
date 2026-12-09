@@ -38,13 +38,24 @@ function join() {
 
   setStatus("Verbinden…");
   $("btn-join").disabled = true;
+  clearInterval(heartbeat);
   peer?.destroy();
   peer = new Peer();
   peer.on("open", () => {
-    conn = peer.connect(PREFIX + code, { reliable: true, metadata: { role: "host" } });
-    conn.on("open", () => setStatus("Verbonden"));
-    conn.on("data", onMessage);
-    conn.on("close", () => { setStatus("Verbinding verbroken."); showJoin(); });
+    const c = conn = peer.connect(PREFIX + code, { reliable: true, metadata: { role: "host" } });
+    c.on("open", () => {
+      setStatus("Verbonden");
+      lastFromBoard = Date.now();
+      clearInterval(heartbeat);
+      heartbeat = setInterval(beat, 2000);
+    });
+    c.on("data", (msg) => { lastFromBoard = Date.now(); if (msg?.type !== "pong") onMessage(msg); });
+    c.on("close", () => {
+      if (c !== conn) return; // oude verbinding na opnieuw verbinden
+      clearInterval(heartbeat);
+      setStatus("Verbinding verbroken.");
+      showJoin();
+    });
   });
   peer.on("error", (err) => {
     setStatus(err.type === "peer-unavailable" ? "Room niet gevonden. Klopt de code?" : `Fout: ${err.type}`);
@@ -52,6 +63,18 @@ function join() {
   });
   keepScreenAwake();
 }
+
+// Hartslag: elke 2 s een ping; het bord antwoordt. Hoort de telefoon 8 s niets (bijv. na scherm uit),
+// dan opnieuw verbinden met dezelfde code: het bord geeft de hostplek aan de nieuwe verbinding.
+let heartbeat = null, lastFromBoard = 0;
+const SILENT_MS = 8000;
+function beat() {
+  if (Date.now() - lastFromBoard > SILENT_MS) { setStatus("Opnieuw verbinden…"); join(); return; }
+  if (conn?.open) conn.send({ type: "ping" });
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && heartbeat && Date.now() - lastFromBoard > SILENT_MS) join();
+});
 
 function onMessage(msg) {
   switch (msg.type) {

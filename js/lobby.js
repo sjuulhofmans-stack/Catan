@@ -49,19 +49,33 @@ const Lobby = (() => {
   function onConnection(conn) {
     conn.on("open", () => {
       const wantsHost = conn.metadata?.role === "host";
-      const side = wantsHost ? (slots.host ? null : "host") : openSides.find((s) => !slots[s]);
+      // Een nieuwe hosttelefoon neemt de plek over: de oude is dan weggevallen (scherm uit, wifi weg),
+      // vaak zonder dat de verbinding netjes sluit. Zo kun je altijd opnieuw scannen en verder spelen.
+      if (wantsHost && slots.host) {
+        const old = slots.host;
+        old.side = null; // berichten en "close" van de oude verbinding tellen niet meer
+        slots.host = null;
+        try { old.close(); } catch {}
+      }
+      const side = wantsHost ? "host" : openSides.find((s) => !slots[s]);
       if (!side) {
         conn.send({ type: "full" });
         setTimeout(() => conn.close(), 500);
         return;
       }
       conn.side = side;
+      conn.lastSeen = Date.now();
       slots[side] = conn;
       conn.send({ type: "welcome", side, started });
       handlers.onSlots(getSlots());
       handlers.onJoin?.(side);
     });
-    conn.on("data", (msg) => { if (conn.side) handlers.onMessage(conn.side, msg); });
+    conn.on("data", (msg) => {
+      conn.lastSeen = Date.now();
+      // Alleen antwoorden zolang deze verbinding een plek heeft: een afgevallen telefoon hoort niets en verbindt opnieuw
+      if (msg?.type === "ping") { conn.pinging = true; if (conn.side && conn.open) conn.send({ type: "pong" }); return; }
+      if (conn.side) handlers.onMessage(conn.side, msg);
+    });
     conn.on("close", () => {
       if (conn.side && slots[conn.side] === conn) {
         slots[conn.side] = null;
@@ -69,6 +83,20 @@ const Lobby = (() => {
       }
     });
   }
+
+  // Hartslag: een telefoon die pingt (de hosttelefoon) en 8 s stil is, is weggevallen. WebRTC meldt dat
+  // zelf vaak nooit (tab dicht, scherm uit, wifi weg), dan zou het slot bezet blijven.
+  const SILENT_MS = 8000;
+  setInterval(() => {
+    for (const s of ROLES) {
+      const c = slots[s];
+      if (!c?.pinging || Date.now() - c.lastSeen < SILENT_MS) continue;
+      c.side = null;
+      slots[s] = null;
+      try { c.close(); } catch {}
+      handlers.onSlots?.(getSlots());
+    }
+  }, 2000);
 
   function getSlots() {
     return Object.fromEntries(ROLES.map((s) => [s, Boolean(slots[s])]));
