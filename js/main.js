@@ -1106,7 +1106,7 @@ function moveRover() {
     color: currentPlayer()?.color,
     done: (t) => {
       broadcastState();
-      showToast(`Boem! De struikrover staat op ${TERRAIN_NAMES[t.terrain] ?? t.terrain}${t.number ? ` (${t.number})` : ""}`);
+      showToast(`De struikrover staat op ${TERRAIN_NAMES[t.terrain] ?? t.terrain}${t.number ? ` (${t.number})` : ""}`);
     },
     cancelled: () => broadcastState(),
   });

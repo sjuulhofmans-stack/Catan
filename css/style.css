@@ -825,31 +825,6 @@ body.game-started .corner-tl.turn-arrive, body.game-started .corner-tr.turn-arri
   70%  { opacity: 1; }
   100% { opacity: 0; transform: translate(var(--dx), var(--dy)); }
 }
-/* BOEM! */
-.rover-boem { pointer-events: none; }
-.rover-boem text {
-  font: 900 0.5px Cinzel, Georgia, serif;
-  letter-spacing: 0.02px;
-  text-anchor: middle;
-  dominant-baseline: central;
-  fill: #ffcf4a;
-  stroke: #3a0d06;
-  stroke-width: 0.05px;
-  paint-order: stroke;
-}
-.rover-boem-inner {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: rover-boem 1.6s cubic-bezier(0.2, 1.5, 0.4, 1) both;
-}
-@keyframes rover-boem {
-  0%   { opacity: 0; transform: scale(0.2) rotate(-12deg); }
-  14%  { opacity: 1; transform: scale(1.35) rotate(4deg); }
-  26%  { transform: scale(0.95) rotate(-3deg); }
-  38%  { transform: scale(1.08) rotate(1deg); }
-  70%  { opacity: 1; transform: scale(1) rotate(0deg); }
-  100% { opacity: 0; transform: scale(1.15) translateY(-0.25px); }
-}
 .rover-dust {
   fill: none;
   stroke: rgba(210, 190, 150, 0.7);

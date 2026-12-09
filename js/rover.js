@@ -2,8 +2,8 @@
 // (ook het nummerfiche wordt gedimd). Eigen SVG-laag boven de fiches, met dezelfde viewBox als het bord.
 // - Begin van het spel: op de woestijn (als die er is).
 // - Na een 7 (of met toets R): kiesmodus; landtegels lichten op. De host kiest de tegel op de telefoon
-//   en bevestigt (place), of klik op het bord. De rover springt hoog op en komt met een BOEM neer:
-//   schokgolven, puin en een aardbeving op de tegel (de buren beven zachter mee).
+//   en bevestigt (place), of klik op het bord. De rover springt hoog op en komt met een klap neer:
+//   flits, schokgolven, puin en een aardbeving op de tegel (de buren beven zachter mee).
 // Het bord dwingt niets af: de spelers handelen de rest (stelen, kaarten inleveren) zelf af.
 const Rover = (() => {
   const SVG_NS = "http://www.w3.org/2000/svg";
@@ -248,7 +248,7 @@ const Rover = (() => {
     anim = requestAnimationFrame(step);
   }
 
-  // ---------- De klap: BOEM, schokgolven en een aardbeving op de tegel ----------
+  // ---------- De klap: flits, schokgolven, puin en een aardbeving op de tegel ----------
   function impact(t) {
     const c = t.center, s = model.size;
     drawShade(t);
@@ -309,16 +309,6 @@ const Rover = (() => {
       chip.addEventListener("animationend", () => chip.remove());
       svg.append(chip);
     }
-
-    // BOEM: grote letters boven de tegel
-    const boem = el("g", { class: "rover-boem", transform: `translate(${c.x} ${c.y - 0.62 * s})` });
-    const inner = el("g", { class: "rover-boem-inner" });
-    const txt = el("text", { x: 0, y: 0 });
-    txt.textContent = "BOEM!";
-    inner.append(txt);
-    boem.append(inner);
-    boem.addEventListener("animationend", (e) => { if (e.target === inner) boem.remove(); });
-    svg.append(boem);
   }
 
   function dust(p) {
