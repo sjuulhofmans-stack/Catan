@@ -6,8 +6,8 @@ const Cards = (() => {
   const IMG = { hout: "hout", wol: "wol", graan: "graan", steen: "steen", erts: "erts", goud: "achterkant" };
   const ORDER = ["hout", "wol", "graan", "steen", "erts", "goud"];
   const PER_BUILD = { dorp: 1, stad: 2 };
-  const FLY_MS = 1100;
-  const STAGGER_MS = 140;
+  const FLY_MS = 1800;
+  const STAGGER_MS = 200;
   const src = (type) => `assets/cards/${IMG[type]}.webp`;
 
   // Plaatjes alvast laden, zodat de eerste vlucht niet hapert
