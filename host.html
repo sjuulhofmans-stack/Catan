@@ -8,7 +8,7 @@
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&display=swap">
-  <link rel="stylesheet" href="css/host.css?v=63">
+  <link rel="stylesheet" href="css/host.css?v=65">
 </head>
 <body>
   <main id="step-join" class="join">
@@ -24,7 +24,10 @@
   <section id="step-joined" class="host" hidden>
     <header id="turn-bar" class="turn-bar">
       <span class="turn-chip"></span>
-      <span id="turn-text" class="turn-text">Het spel begint zo</span>
+      <span class="turn-texts">
+        <span id="turn-text" class="turn-text">Het spel begint zo</span>
+        <span id="turn-sub" class="turn-sub" hidden></span>
+      </span>
       <button id="btn-rotate" type="button" class="icon-btn" title="Bord draaien" aria-label="Bord 180° draaien">⟲</button>
     </header>
 
@@ -64,6 +67,6 @@
   </section>
 
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-  <script src="js/host.js?v=63"></script>
+  <script src="js/host.js?v=65"></script>
 </body>
 </html>

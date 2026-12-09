@@ -85,14 +85,44 @@ function onMessage(msg) {
       break;
     case "state": {
       started = msg.started !== false;
-      const prev = current?.seat;
+      const prevSetup = setup;
+      phase = msg.phase;
+      setup = msg.setup || null;
       current = msg.player;
-      if (current && current.seat !== prev) buildSeat = current.seat; // nieuwe beurt: bouwer = speler aan de beurt
+      buildSeat = current?.seat ?? null; // bouwen kan alleen voor de speler aan de beurt
+      // Opbouw: na het dorp meteen door naar de straat (en bij 2 + 2 weer terug naar het dorp)
+      if (setup) {
+        const next = setup.dorp > setup.straat ? "straat" : setup.dorp < setup.need ? "dorp" : null;
+        const changed = !prevSetup || prevSetup.dorp !== setup.dorp || prevSetup.straat !== setup.straat || prevSetup.need !== setup.need;
+        if (next && (changed || tool === "stad")) selectTool(next);
+      } else if (tool === "stad" && phase === "setup") selectTool("dorp");
       renderTurn();
       renderPlayers();
+      renderTools();
       break;
     }
+    case "reject":
+      flash(msg.text);
+      navigator.vibrate?.([30, 60, 30]);
+      break;
   }
+}
+
+let phase = null;
+let setup = null;          // opbouw: { need, dorp, straat, ready }
+
+function selectTool(name) {
+  tool = name;
+  document.querySelectorAll("#tools [data-tool]").forEach((x) => x.classList.toggle("selected", x.dataset.tool === name));
+}
+
+// Wie begint: nog niet bouwen. Opbouw: geen stad.
+function renderTools() {
+  const noBuild = !started || phase === "startroll" || phase === "busy";
+  document.querySelectorAll("#tools [data-tool]").forEach((b) => {
+    b.disabled = noBuild || (phase === "setup" && b.dataset.tool === "stad");
+  });
+  if (noBuild) $("btn-undo").disabled = true;
 }
 
 // ---------- Tekenen ----------
@@ -195,8 +225,20 @@ function renderTurn() {
   const bar = $("turn-bar");
   if (current) {
     bar.style.setProperty("--c", current.color);
-    $("turn-text").textContent = `${current.name} is aan de beurt`;
+    let text = `${current.name} is aan de beurt`, sub = "";
+    if (phase === "startroll" || phase === "busy") { text = `${current.name} gooit`; sub = "Wie begint? Hoogste worp"; }
+    else if (setup) {
+      const n = setup.need;
+      text = `Opbouw: ${current.name}`;
+      sub = setup.dorp >= n && setup.straat >= n
+        ? "Klaar: speler eindigt de beurt"
+        : `Dorp ${Math.min(setup.dorp, n)}/${n} · straat ${Math.min(setup.straat, n)}/${n}`;
+    }
+    $("turn-text").textContent = text;
+    $("turn-sub").textContent = sub;
+    $("turn-sub").hidden = !sub;
   } else {
+    $("turn-sub").hidden = true;
     bar.style.setProperty("--c", "#2b302e");
     $("turn-text").textContent = started ? "" : "Het spel begint zo";
   }
@@ -206,14 +248,13 @@ function renderPlayers() {
   const box = $("players");
   box.replaceChildren();
   for (const p of board?.players ?? []) {
-    const b = document.createElement("button");
-    b.type = "button";
+    // Geen knop meer: er wordt altijd gebouwd voor de speler aan de beurt (die heeft de gekleurde rand)
+    const b = document.createElement("div");
     b.className = `player${p.seat === buildSeat ? " selected" : ""}${p.seat === current?.seat ? " at-turn" : ""}`;
     b.style.setProperty("--c", p.color);
     b.style.setProperty("--t", outlineOf(p.color));
     b.innerHTML = `<span class="pname"></span><span class="ppoints">${points[p.seat] ?? 0}</span>`;
     b.querySelector(".pname").textContent = p.name;
-    b.addEventListener("click", () => { buildSeat = p.seat; renderPlayers(); });
     box.append(b);
   }
 }
@@ -259,9 +300,9 @@ function onTap(e) {
   const built = (id) => builds.find((b) => b.id === id);
 
   if (tool === "weg") {
-    // Dichtstbijzijnde gebouwde stuk (hoekpunt of rand)
+    // Dichtstbijzijnde gebouwde stuk (hoekpunt of rand) van de speler aan de beurt
     let best = null, bd = SNAP * board.size;
-    for (const b of builds) {
+    for (const b of builds.filter((x) => x.seat === buildSeat)) {
       let x, y;
       if (b.kind === "straat") {
         const ed = board.edges.find((q) => q.id === b.id);
@@ -272,11 +313,11 @@ function onTap(e) {
       if (d < bd) { bd = d; best = b; }
     }
     if (best) { send({ type: "remove", id: best.id }); hint(best.id, best.kind); }
-    else flash("Tik op een dorp, stad of straat");
+    else flash("Tik op een eigen dorp, stad of straat");
     return;
   }
 
-  if (!buildSeat) { flash("Kies eerst wie er bouwt"); return; }
+  if (!buildSeat) { flash("Nog niemand aan de beurt"); return; }
   const spot = tool === "straat" ? nearestEdge(p) : nearestVertex(p);
   if (!spot) { flash(tool === "straat" ? "Tik op een rand tussen twee tegels" : "Tik op een hoekpunt"); return; }
   const have = built(spot.id);

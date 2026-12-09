@@ -71,45 +71,101 @@ function sendBoardToHost() {
   sendBuilds();
 }
 
+function canUndo() {
+  return buildHistory.length > 0 && buildHistory[buildHistory.length - 1].turn === turnSerial;
+}
+
 function sendBuilds() {
   const points = Object.fromEntries((window.gameConfig?.players ?? []).map((p) => [p.seat, pointsOf(p.seat)]));
-  Lobby.send("host", { type: "builds", builds: buildList(), points, canUndo: buildHistory.length > 0 });
+  Lobby.send("host", { type: "builds", builds: buildList(), points, canUndo: canUndo() });
 }
 
 function setBuild(id, value) {
-  buildHistory.push({ id, prev: builds.get(id) ?? null });
+  buildHistory.push({ id, prev: builds.get(id) ?? null, turn: turnSerial });
   if (buildHistory.length > 200) buildHistory.shift();
   if (value) builds.set(id, value); else builds.delete(id);
 }
 
+// Melding op de hosttelefoon als iets niet mag
+function rejectHost(text) {
+  Lobby.send("host", { type: "reject", text });
+}
+
+// Opbouw: stukken die deze beurt gezet zijn
+function setupPieces(kind) {
+  return [...builds].filter(([, b]) => b.setupTurn === setupPos && b.kind === kind).map(([id]) => id);
+}
+const edgeTouches = (edgeId, vertexId) => {
+  const e = model.edges.find((x) => x.id === edgeId);
+  return e && (e.a === vertexId || e.b === vertexId);
+};
+
+// De host bouwt alleen voor de speler aan de beurt. Opbouw: alleen dorpen en straten, n van elk,
+// elke straat aan een dorp van deze beurt (één straat per dorp). Weghalen/ongedaan maken alleen binnen de beurt.
 function handleHostMessage(msg) {
   const cfg = window.gameConfig;
   if (!cfg) return;
+  if (!gameStarted) { rejectHost("Het spel is nog niet begonnen"); return; }
+  if (phase === "startroll" || phase === "busy") { rejectHost("Eerst wordt gedobbeld wie begint"); return; }
+  const cur = currentPlayer();
+  const inSetup = phase === "setup";
+  const q = setupQueue[setupPos];
+
   if (msg.type === "undo") {
+    if (!canUndo()) { rejectHost("Niets meer ongedaan te maken in deze beurt"); return; }
     const last = buildHistory.pop();
-    if (last) {
-      if (last.prev) builds.set(last.id, last.prev); else builds.delete(last.id);
-      showToast("Bouwen: laatste actie ongedaan gemaakt");
-    }
+    if (last.prev) builds.set(last.id, last.prev); else builds.delete(last.id);
+    showToast("Bouwen: laatste actie ongedaan gemaakt");
   } else if (msg.type === "remove") {
     const b = builds.get(msg.id);
-    if (b) {
-      setBuild(msg.id, null);
-      const p = cfg.players.find((x) => x.seat === b.seat);
-      showToast(`${p?.name ?? "?"}: ${BUILD_NAMES[b.kind]} weggehaald`);
+    if (!b) return;
+    if (b.seat !== cur?.seat) { rejectHost(`Alleen stukken van ${cur?.name} (aan de beurt)`); return; }
+    if (inSetup && b.setupTurn !== setupPos) { rejectHost("In de opbouw alleen stukken van deze beurt"); return; }
+    setBuild(msg.id, null);
+    // Dorp uit de opbouw weg: de straat die eraan vastzat ook
+    if (inSetup && b.kind === "dorp") {
+      for (const sid of setupPieces("straat")) {
+        const stillAttached = setupPieces("dorp").some((d) => edgeTouches(sid, d));
+        if (edgeTouches(sid, msg.id) && !stillAttached) setBuild(sid, null);
+      }
     }
+    showToast(`${cur.name}: ${BUILD_NAMES[b.kind]} weggehaald`);
   } else if (msg.type === "build") {
-    const p = cfg.players.find((x) => x.seat === msg.seat);
+    if (!cur || msg.seat !== cur.seat) { rejectHost(`Alleen ${cur?.name} (aan de beurt) kan bouwen`); return; }
     const isEdge = msg.kind === "straat";
     const spot = isEdge ? model.edges.find((e) => e.id === msg.id) : model.vertices.find((v) => v.id === msg.id);
-    if (!p || !spot || !(msg.kind in BUILD_POINTS)) return;
-    setBuild(msg.id, { kind: msg.kind, seat: p.seat });
-    pingBuild(msg.id, msg.kind, p.color);
-    showToast(`${p.name} bouwt ${BUILD_NAMES[msg.kind]}`);
+    if (!spot || !(msg.kind in BUILD_POINTS)) return;
+    const have = builds.get(msg.id);
+    if (have && have.seat !== cur.seat) {
+      rejectHost(`Daar staat al iets van ${cfg.players.find((x) => x.seat === have.seat)?.name}`);
+      return;
+    }
+    if (msg.kind === "stad" && have?.kind !== "dorp") { rejectHost("Een stad komt op een eigen dorp"); return; }
+    const value = { kind: msg.kind, seat: cur.seat };
+    if (inSetup) {
+      if (msg.kind === "stad") { rejectHost("In de opbouw alleen dorpen en straten"); return; }
+      if (have) { rejectHost("Daar staat al iets"); return; }
+      const dorpen = setupPieces("dorp"), straten = setupPieces("straat");
+      if (msg.kind === "dorp" && dorpen.length >= q.n) { rejectHost(q.n === 1 ? "Het dorp staat er al" : "Beide dorpen staan er al"); return; }
+      if (msg.kind === "straat") {
+        if (straten.length >= q.n) { rejectHost(q.n === 1 ? "De straat staat er al" : "Beide straten staan er al"); return; }
+        // Aan een dorp van deze beurt dat nog geen straat heeft
+        const free = dorpen.filter((d) => !straten.some((s) => edgeTouches(s, d)));
+        if (!free.some((d) => edgeTouches(msg.id, d))) {
+          rejectHost(dorpen.length ? "De straat moet aan het nieuwe dorp liggen" : "Zet eerst het dorp");
+          return;
+        }
+      }
+      value.setupTurn = setupPos;
+    }
+    setBuild(msg.id, value);
+    pingBuild(msg.id, msg.kind, cur.color);
+    showToast(`${cur.name} bouwt ${BUILD_NAMES[msg.kind]}`);
   } else return;
   updatePoints();
   renderPieces();
   sendBuilds();
+  if (inSetup) broadcastState(); // knop "Beurt eindigen" wordt actief zodra alles staat
 }
 
 // ---------- Gebouwde stukken op de projectie ----------
@@ -296,6 +352,7 @@ function applyConfig(config) {
       <div class="player-name"></div>
       <div class="player-body">
         <span class="player-points">${pointsOf(player.seat)} / ${config.targetPoints} punten</span>
+        <span class="player-start" hidden></span>
         ${config.timer.enabled ? `<span class="player-timer">⏱ ${formatTime(config.timer.seconds)}</span>` : ""}
       </div>
     `;
@@ -472,9 +529,15 @@ $("btn-back").addEventListener("click", () => {
 });
 
 // ---------- Beurten + timer ----------
-// Een beurt heeft twee fasen:
-//   "roll"   -> knop "Dobbelen"
-//   "rolled" -> na 5 s knop "Beurt eindigen"; daarna is de volgende speler (met de klok mee) aan de beurt
+// Het potje loopt in drie delen:
+// 1. "startroll" (wie begint?): iedereen gooit met de klok mee met 2 stenen; de hoogste begint.
+//    Gelijk hoogste? Dan gooien alleen die spelers opnieuw. Tijdens de stenen-animatie: "busy".
+// 2. "setup" (opbouw): vanaf de startspeler met de klok mee zet ieder 1 dorp + 1 straat (straat aan het dorp);
+//    de laatste speler zet er 2 + 2, daarna gaat het tegen de klok in terug naar de startspeler.
+//    De host tikt de stukken aan (alleen voor de speler aan de beurt); "Beurt eindigen" kan pas als alles staat.
+// 3. Gewoon spel vanaf de startspeler, met de klok mee:
+//    "roll"   -> knop "Dobbelen"
+//    "rolled" -> na 5 s knop "Beurt eindigen"
 // De timer start bij het dobbelen en blijft op 0:00 staan tot de beurt eindigt.
 // Het bord is de baas over de fase; telefoons volgen via "state"-berichten.
 const CLOCKWISE = ["tl", "tr", "br", "bl"];
@@ -485,23 +548,55 @@ let phase = "roll";
 let lockUntil = 0;
 let turnEndsAt = 0;
 let timerTick = null;
+let turnSerial = 0;        // telt elke beurtwissel; "ongedaan maken" alleen binnen de huidige beurt
+// Wie begint?
+let startContenders = [];  // stoelen die (nog) meegooien, met de klok mee
+let startIdx = 0;
+let startRolls = {};       // stoel -> laatste worp
+// Opbouw
+let setupQueue = [];       // [{ seat, n }]: n dorpen + n straten
+let setupPos = 0;
 
 function resetTurns() {
   turnOrder = CLOCKWISE.filter((seat) => gameConfig?.players.some((p) => p.seat === seat));
   turnIndex = 0;
-  phase = "roll";
+  phase = "startroll";
+  startContenders = [...turnOrder];
+  startIdx = 0;
+  startRolls = {};
+  setupQueue = [];
+  setupPos = 0;
   lockUntil = 0;
+  turnSerial++;
   stopTimer();
+  renderStartRolls();
   highlightTurn();
 }
 
+function curSeat() {
+  if (phase === "startroll" || phase === "busy") return startContenders[startIdx];
+  if (phase === "setup") return setupQueue[setupPos]?.seat;
+  return turnOrder[turnIndex];
+}
+
 function currentPlayer() {
-  const seat = turnOrder[turnIndex];
+  const seat = curSeat();
   return gameConfig?.players.find((p) => p.seat === seat);
 }
 
+// Opbouw: wat staat er deze beurt al (stukken met setupTurn = deze beurt)
+function setupStatus() {
+  const q = setupQueue[setupPos];
+  if (phase !== "setup" || !q) return null;
+  let dorp = 0, straat = 0;
+  for (const b of builds.values()) if (b.setupTurn === setupPos) b.kind === "dorp" ? dorp++ : straat++;
+  // Zonder hosttelefoon (testbord) kan niemand bouwen: dan mag de beurt toch door
+  const ready = (dorp >= q.n && straat >= q.n) || !Lobby.getSlots().host;
+  return { need: q.n, dorp, straat, ready };
+}
+
 function highlightTurn() {
-  const seat = gameStarted ? turnOrder[turnIndex] : null;
+  const seat = gameStarted ? curSeat() : null;
   document.querySelectorAll(".player-panel").forEach((panel) => {
     panel.classList.toggle("active-turn", panel.dataset.seat === seat);
     panel.classList.remove("time-up");
@@ -516,6 +611,7 @@ function broadcastState() {
     player: p ? { name: p.name, color: p.color, seat: p.seat } : null,
     lockMs: Math.max(0, lockUntil - Date.now()),
     started: gameStarted,
+    setup: setupStatus(),
   });
   renderTestControls();
 }
@@ -539,9 +635,16 @@ function renderTestControls() {
   btn.style.color = p ? textOn(p.color) : "";
 
   const left = Math.ceil((lockUntil - Date.now()) / 1000);
-  if (phase === "roll") {
-    setButtonText(btn, "Dobbelen", "");
+  const st = setupStatus();
+  if (phase === "roll" || phase === "startroll") {
+    setButtonText(btn, "Dobbelen", phase === "startroll" ? "wie begint?" : "");
     btn.disabled = false;
+  } else if (phase === "busy") {
+    setButtonText(btn, "Dobbelen", "…");
+    btn.disabled = true;
+  } else if (st) {
+    setButtonText(btn, "Beurt eindigen", st.ready ? "" : `host zet ${st.need} dorp + ${st.need} straat`);
+    btn.disabled = !st.ready;
   } else if (left > 0) {
     setButtonText(btn, "Beurt eindigen", `nog ${left} s`);
     btn.disabled = true;
@@ -578,23 +681,134 @@ $("btn-test-action").addEventListener("click", (e) => {
 });
 
 function endTurn() {
-  if (!gameStarted || phase !== "rolled" || Date.now() < lockUntil) return;
+  if (!gameStarted) return;
+  if (phase === "setup") { endSetupTurn(); return; }
+  if (phase !== "rolled" || Date.now() < lockUntil) return;
   stopTimer();
   Board.setRolled($("tokens"), model, []); // markering van de worp vervaagt bij beurt eindigen
-  const prevSeat = turnOrder[turnIndex];
+  const prevSeat = curSeat();
   turnIndex = (turnIndex + 1) % turnOrder.length;
   phase = "roll";
+  Rover.cancel(); // niet verzet? dan blijft hij staan
+  nextTurn(prevSeat);
+}
+
+// Beurt naar de volgende (curSeat is al bijgewerkt): telefoons + host bijwerken, lichtkomeet
+function nextTurn(prevSeat) {
+  turnSerial++;
   broadcastState();
+  sendBuilds(); // "ongedaan maken" geldt alleen binnen de beurt
   // Lichtkomeet naar de volgende speler; het vak licht op als hij aankomt
   document.querySelectorAll(".player-panel.active-turn").forEach((p) => p.classList.remove("active-turn"));
-  Rover.cancel(); // niet verzet? dan blijft hij staan
-  announceTurn(prevSeat);
+  announceTurn(prevSeat === curSeat() ? null : prevSeat);
 }
 
 function announceTurn(fromSeat) {
   const p = currentPlayer();
   if (!p) { highlightTurn(); return; }
   TurnFx.play({ fromSeat, toSeat: p.seat, color: p.color, name: p.name, onArrive: highlightTurn });
+}
+
+// ---------- Wie begint? ----------
+function startRoll() {
+  if (!gameStarted || phase !== "startroll") return;
+  const d1 = 1 + Math.floor(Math.random() * 6);
+  const d2 = 1 + Math.floor(Math.random() * 6);
+  const player = currentPlayer();
+  phase = "busy";
+  broadcastState();
+  const landed = () => {
+    startRolls[player.seat] = d1 + d2;
+    renderStartRolls();
+    showToast(`${player.name} gooit ${d1} + ${d2} = ${d1 + d2}`);
+    setTimeout(() => { if (gameStarted && phase === "busy") afterStartRoll(); }, 1400);
+  };
+  if (throwDice(player, [d1, d2], () => { landed(); clearDiceSoon(); })) return;
+  landed();
+}
+
+// Stenen even laten liggen en dan wegvagen (zonder lichtdans)
+function clearDiceSoon() {
+  clearAfterRoll();
+  afterRollTimers.push(setTimeout(() => $("dice-layer").classList.add("vanish"), DICE_HOLD_MS + 400));
+  afterRollTimers.push(setTimeout(() => {
+    diceRoller?.hide();
+    $("dice-layer").classList.remove("vanish");
+  }, DICE_HOLD_MS + 400 + DICE_VANISH_MS));
+}
+
+function afterStartRoll() {
+  const prevSeat = curSeat();
+  if (startIdx < startContenders.length - 1) {
+    startIdx++;
+    phase = "startroll";
+    nextTurn(prevSeat);
+    return;
+  }
+  const best = Math.max(...startContenders.map((s) => startRolls[s]));
+  const winners = startContenders.filter((s) => startRolls[s] === best);
+  const name = (s) => gameConfig.players.find((p) => p.seat === s)?.name;
+  if (winners.length > 1) {
+    // Gelijk: alleen die spelers gooien opnieuw
+    showToast(`Gelijk (${best}): ${winners.map(name).join(" en ")} gooien opnieuw`);
+    startContenders = winners;
+    startIdx = 0;
+    // phase blijft "busy" tot de toast gelezen is
+    setTimeout(() => { if (gameStarted && phase === "busy") { phase = "startroll"; nextTurn(prevSeat); } }, 1800);
+    return;
+  }
+  // Startspeler gevonden: volgorde vanaf hem met de klok mee; opbouw heen en (tegen de klok in) terug
+  const first = winners[0];
+  renderStartRolls(first);
+  showToast(`${name(first)} begint! (${best})`);
+  const i = turnOrder.indexOf(first);
+  turnOrder = [...turnOrder.slice(i), ...turnOrder.slice(0, i)];
+  turnIndex = 0;
+  setupQueue = [
+    ...turnOrder.slice(0, -1).map((seat) => ({ seat, n: 1 })),
+    { seat: turnOrder[turnOrder.length - 1], n: 2 },
+    ...turnOrder.slice(0, -1).reverse().map((seat) => ({ seat, n: 1 })),
+  ];
+  setupPos = 0;
+  setTimeout(() => {
+    if (!gameStarted || phase !== "busy") return;
+    phase = "setup";
+    nextTurn(prevSeat);
+    showToast(`Opbouw: ${name(first)} zet een dorp en een straat`);
+  }, 2200);
+}
+
+// Worp "wie begint" in de spelersvakken; winner = stoel van de startspeler (goud)
+function renderStartRolls(winner = null) {
+  document.querySelectorAll(".player-panel").forEach((panel) => {
+    const el = panel.querySelector(".player-start");
+    if (!el) return;
+    const v = startRolls[panel.dataset.seat];
+    el.hidden = v == null;
+    el.textContent = v == null ? "" : `🎲 ${v}`;
+    el.classList.toggle("winner", panel.dataset.seat === winner);
+  });
+}
+
+// ---------- Opbouw ----------
+function endSetupTurn() {
+  const st = setupStatus();
+  if (!st?.ready) return;
+  const prevSeat = curSeat();
+  setupPos++;
+  if (setupPos >= setupQueue.length) {
+    // Iedereen staat: het spel begint bij de startspeler
+    phase = "roll";
+    turnIndex = 0;
+    startRolls = {};
+    renderStartRolls();
+    nextTurn(prevSeat);
+    showToast(`Het spel begint: ${currentPlayer()?.name} dobbelt`);
+    return;
+  }
+  nextTurn(prevSeat);
+  const q = setupQueue[setupPos];
+  showToast(`${currentPlayer()?.name} zet ${q.n === 2 ? "twee dorpen en twee straten" : "een dorp en een straat"}`);
 }
 
 function startTimer() {
@@ -614,7 +828,7 @@ function stopTimer() {
 }
 
 function updateTimer() {
-  const panel = document.querySelector(`.player-panel[data-seat="${turnOrder[turnIndex]}"]`);
+  const panel = document.querySelector(`.player-panel[data-seat="${curSeat()}"]`);
   const timerEl = panel?.querySelector(".player-timer");
   if (!timerEl) return;
   const left = Math.max(0, Math.ceil((turnEndsAt - Date.now()) / 1000));
@@ -723,7 +937,11 @@ function throwDice(player, values, onLanded) {
   clearAfterRoll();
   const [sx, sz] = SEAT_DIR[player?.seat] ?? [0, 1];
   const from = Math.atan2(sz * diceRoller.hz, sx * diceRoller.hx); // richting van het midden naar de hoek
-  diceRoller.onResult = onLanded;
+  // Vangnet: komt er (door een hapering in de 3D-laag) geen uitslag, dan gaat het spel na 10 s toch door
+  let done = false;
+  const finish = () => { if (done) return; done = true; clearTimeout(safety); onLanded(); };
+  const safety = setTimeout(() => { console.warn("Dobbelstenen gaven geen uitslag; spel gaat door"); diceRoller.hide(); finish(); }, 10000);
+  diceRoller.onResult = finish;
   diceRoller.roll(values, { from, landR: g.landR });
   return true;
 }
@@ -731,6 +949,7 @@ function throwDice(player, values, onLanded) {
 // Eén knop: dobbelen, of (na 5 s) beurt eindigen
 function mainAction() {
   if (phase === "roll") roll();
+  else if (phase === "startroll") startRoll();
   else endTurn();
 }
 
@@ -741,7 +960,7 @@ const SIDE_OF_SEAT = { tl: "links", bl: "links", tr: "rechts", br: "rechts" };
 function handleMessage(side, msg) {
   if (side === "host") { handleHostMessage(msg); return; }
   if (SIDE_OF_SEAT[currentPlayer()?.seat] !== side) return;
-  if (msg.type === "roll") roll();
+  if (msg.type === "roll") { if (phase === "startroll") startRoll(); else roll(); }
   if (msg.type === "endTurn") endTurn();
 }
 
