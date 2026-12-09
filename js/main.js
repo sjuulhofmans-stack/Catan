@@ -94,9 +94,14 @@ function playDevCard(id) {
       sendDev();
       broadcastState();
       if (d.vp) showToast(`${cur.name}: +1 overwinningspunt (${d.name})`);
-      if (id === "ridder" && gameStarted && curSeat() === cur.seat) {
-        showToast(`${cur.name} speelt een ridder: verzet de struikrover`);
-        moveRover();
+      checkSpecials(); // derde ridder: Grootste riddermacht
+      if (id === "ridder") {
+        // Eerst een eventuele speciale kaart afspelen, dan pas de struikrover
+        DevCards.whenIdle(() => {
+          if (!gameStarted || curSeat() !== cur.seat) return;
+          showToast(`${cur.name} speelt een ridder: verzet de struikrover`);
+          moveRover();
+        });
       }
     },
   });
@@ -267,6 +272,87 @@ function handleHostMessage(msg) {
   renderPieces();
   sendBuilds();
   if (inSetup) broadcastState(); // knop "Beurt eindigen" wordt actief zodra alles staat
+  checkSpecials(); // langste handelsroute / havenmeester kunnen wisselen
+}
+
+// ---------- Speciale kaarten (+2 punten, js/devcards.js) ----------
+// Het bord rekent zelf uit wie ze heeft. Wie hem heeft houdt hem bij gelijkspel; een ander moet er
+// echt meer hebben. Zakt de houder onder de rest (bijv. weg onderbroken), dan gaat hij naar de enige
+// beste speler (als die het minimum haalt), anders naar niemand.
+const SPECIAL_RULES = [
+  { id: "riddermacht", min: 3, score: (s) => DevCards.knightsOf(s), unit: "ridders" },
+  { id: "handelsroute", min: 5, score: (s) => longestRoad(s), unit: "straten op een rij" },
+  { id: "havenmeester", min: 3, score: (s) => harborPoints(s), unit: "havenpunten" },
+];
+
+function checkSpecials() {
+  if (!gameStarted || !gameConfig) return;
+  const seats = gameConfig.players.map((p) => p.seat);
+  for (const rule of SPECIAL_RULES) {
+    const cur = DevCards.holderOf(rule.id);
+    const sc = Object.fromEntries(seats.map((s) => [s, rule.score(s)]));
+    const best = Math.max(...seats.map((s) => sc[s]));
+    const top = seats.filter((s) => sc[s] === best);
+    let next;
+    if (cur && sc[cur] >= rule.min && sc[cur] === best) next = cur;
+    else next = best >= rule.min && top.length === 1 ? top[0] : null;
+    if (next === cur) continue;
+    const player = gameConfig.players.find((p) => p.seat === next) ?? null;
+    DevCards.award(rule.id, player, {
+      onLanded: () => {
+        updatePoints();
+        sendBuilds(); // punten op de host
+        broadcastState();
+        if (player) showToast(`${player.name}: +2 punten (${sc[next]} ${rule.unit})`);
+      },
+    });
+  }
+}
+
+// Langste aaneengesloten weg van `seat` (aantal straten). Een dorp/stad van een ander onderbreekt de weg.
+function longestRoad(seat) {
+  const own = model.edges.filter((e) => { const b = builds.get(e.id); return b && b.kind === "straat" && b.seat === seat; });
+  if (own.length < 2) return own.length;
+  const adj = new Map();
+  for (const e of own) for (const v of [e.a, e.b]) (adj.get(v) || adj.set(v, []).get(v)).push(e);
+  const blocked = (v) => { const b = builds.get(v); return b && b.seat !== seat; };
+  const used = new Set();
+  const walk = (v) => {
+    if (used.size && blocked(v)) return 0; // de weg mag hier eindigen, maar niet doorlopen
+    let best = 0;
+    for (const e of adj.get(v) || []) {
+      if (used.has(e.id)) continue;
+      used.add(e.id);
+      best = Math.max(best, 1 + walk(e.a === v ? e.b : e.a));
+      used.delete(e.id);
+    }
+    return best;
+  };
+  let max = 0;
+  for (const v of adj.keys()) max = Math.max(max, walk(v));
+  return max;
+}
+
+// Havenpunten van `seat`: dorp aan een haven 1, stad 2 (beide hoekpunten van de havenrand tellen)
+let harborVertexCache = { harbors: null, ids: [] };
+function harborVertices() {
+  if (harborVertexCache.harbors === model.harbors) return harborVertexCache.ids;
+  const ids = [];
+  for (const h of model.harbors || []) {
+    // De twee hoekpunten het dichtst bij het midden van de havenrand
+    const near = [...model.vertices].sort((a, b) => Math.hypot(a.x - h.x, a.y - h.y) - Math.hypot(b.x - h.x, b.y - h.y)).slice(0, 2);
+    ids.push(...near.map((v) => v.id));
+  }
+  harborVertexCache = { harbors: model.harbors, ids };
+  return ids;
+}
+function harborPoints(seat) {
+  let n = 0;
+  for (const vid of harborVertices()) {
+    const b = builds.get(vid);
+    if (b && b.seat === seat) n += b.kind === "stad" ? 2 : b.kind === "dorp" ? 1 : 0;
+  }
+  return n;
 }
 
 // ---------- Gebouwde stukken op de projectie ----------

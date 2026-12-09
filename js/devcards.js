@@ -5,6 +5,9 @@
 //   De kaart vliegt dicht van het spelersvak naar het midden van het eiland, draait om en schittert (stralen,
 //   gloed, glansstreep, sterretjes). Na een paar seconden vliegt hij naar de stapel naast het spelersvak.
 //   Elke overwinningspuntkaart bestaat één keer (+1 punt); van de actiekaarten zoveel als ingesteld.
+// - Speciale kaarten (assets/specials/<id>.webp, +2 punten): Grootste riddermacht, Langste handelsroute,
+//   Havenmeester. main.js bepaalt wie ze heeft en roept award() aan; dezelfde animatie, en bij overpakken
+//   vliegt de kaart van de stapel van de vorige houder via het midden naar de nieuwe.
 const DevCards = (() => {
   const DEFS = [
     { id: "ridder", name: "Ridder", count: 14 },
@@ -17,11 +20,17 @@ const DevCards = (() => {
     { id: "aartsbisschop", name: "Aartsbisschop", vp: true },
     { id: "universiteit", name: "Universiteit", vp: true },
   ];
-  const BY_ID = Object.fromEntries(DEFS.map((d) => [d.id, d]));
+  const SPECIALS = [
+    { id: "riddermacht", name: "Grootste riddermacht", special: true },
+    { id: "handelsroute", name: "Langste handelsroute", special: true },
+    { id: "havenmeester", name: "Havenmeester", special: true },
+  ];
+  const SPECIAL_POINTS = 2;
+  const BY_ID = Object.fromEntries([...DEFS, ...SPECIALS].map((d) => [d.id, d]));
   const KEY = "hexbord-devcards";
   const MAX_COUNT = 20;
-  const src = (id) => `assets/devcards/${id}.webp`;
-  DEFS.forEach((d) => { new Image().src = src(d.id); }); // vooraf laden: de eerste vlucht hapert niet
+  const src = (id) => (BY_ID[id]?.special ? `assets/specials/${id}.webp` : `assets/devcards/${id}.webp`);
+  [...DEFS, ...SPECIALS].forEach((d) => { new Image().src = src(d.id); }); // vooraf laden: de eerste vlucht hapert niet
 
   // Tijden van de animatie (ms)
   const FLY_IN = 1150, HOLD = 3600, FLY_OUT = 1100;
@@ -96,12 +105,25 @@ const DevCards = (() => {
   let stage = null;  // laag voor de vliegende kaart
   const piles = {};  // seat -> div naast het spelersvak
   let timers = [];
+  let holder = {};   // speciale kaart -> stoel die hem heeft (zodra hij op de stapel ligt)
+  let target = {};   // speciale kaart -> stoel die hem krijgt (al bij het toekennen, ook als hij nog vliegt)
+  let queue = [];    // wacht tot de lopende kaart klaar is
 
   function newGame(boardModel) {
     model = boardModel;
     deck = { ...config };
     played = {};
+    holder = {};
+    target = {};
     clear();
+  }
+
+  // Iets pas doen als er geen kaart meer vliegt (volgende speciale kaart, of de struikrover na een ridder)
+  function whenIdle(fn) {
+    if (busy) queue.push(fn); else fn();
+  }
+  function next() {
+    while (!busy && queue.length) queue.shift()();
   }
 
   // Waarom (niet) spelen? -> foutmelding of null
@@ -113,7 +135,11 @@ const DevCards = (() => {
     return null;
   }
 
-  function vpOf(seat) { return (played[seat] || []).filter((id) => BY_ID[id].vp).length; }
+  // Punten uit kaarten: overwinningspunten (+1) en speciale kaarten (+2) die op de stapel liggen
+  function vpOf(seat) {
+    const vp = (played[seat] || []).filter((id) => BY_ID[id].vp).length;
+    return vp + SPECIALS.filter((s) => holder[s.id] === seat).length * SPECIAL_POINTS;
+  }
   function knightsOf(seat) { return (played[seat] || []).filter((id) => id === "ridder").length; }
 
   // Voor de hosttelefoon
@@ -150,8 +176,9 @@ const DevCards = (() => {
   // Stapel naast het spelersvak (richting het midden van de tafelrand); groepen: per actiekaart, alle punten samen.
   // Past het niet tot de eerste tegel, dan schuiven de kaarten over elkaar en daarna worden ze kleiner.
   function groupsOf(seat, extra) {
-    const list = [...(played[seat] || []), ...(extra ? [extra] : [])];
-    const order = ["ridder", "monopolie", "stratenbouw", "overvloed", "vp"];
+    const held = SPECIALS.filter((s) => holder[s.id] === seat && s.id !== extra).map((s) => s.id);
+    const list = [...(played[seat] || []), ...held, ...(extra ? [extra] : [])];
+    const order = ["ridder", "monopolie", "stratenbouw", "overvloed", "vp", ...SPECIALS.map((s) => s.id)];
     const g = {};
     for (const id of list) {
       const key = BY_ID[id].vp ? "vp" : id;
@@ -232,20 +259,25 @@ const DevCards = (() => {
       const n = ids.length - (pending && last === pending ? 1 : 0);
       const badge = document.createElement("span");
       badge.className = "dev-count-badge";
-      badge.textContent = g.key === "vp" ? `+${n}` : `×${n}`;
+      badge.dataset.key = g.key;
+      badge.textContent = badgeText(g.key, n);
       badge.dataset.n = String(n);
-      if (g.key === "vp") badge.classList.add("vp");
+      if (g.key === "vp" || BY_ID[g.key]?.special) badge.classList.add("vp");
       grp.append(badge);
       el.append(grp);
     });
     return slot;
   }
 
+  // Badge: ×n voor actiekaarten, +n voor punten, +2 voor een speciale kaart
+  const badgeText = (key, n) => (key === "vp" ? `+${n}` : BY_ID[key]?.special ? `+${n * SPECIAL_POINTS}` : `×${n}`);
+
   function cardImg(id, cls) {
     const img = document.createElement("img");
     img.className = cls;
     img.src = src(id);
     img.alt = BY_ID[id].name;
+    img.dataset.id = id;
     return img;
   }
 
@@ -254,27 +286,68 @@ const DevCards = (() => {
   }
   window.addEventListener("resize", () => { if (model) relayout(); });
 
-  // Speel kaart `id` voor speler `player` ({seat, name, color}). onLanded() als hij op de stapel ligt.
+  // Speel kaart `id` voor speler `player` ({seat, name, color}). onLanded(def) als hij op de stapel ligt.
   function play(player, id, { onLanded } = {}) {
     const err = check(id);
     if (err) return err;
     const d = BY_ID[id];
     deck[id]--;
+    const panel = document.querySelector(`.player-panel[data-seat="${player.seat}"]`).getBoundingClientRect();
+    showCard({
+      id, seat: player.seat, color: player.color,
+      caption: `${player.name} speelt ${d.vp ? "een overwinningspunt" : d.name}`,
+      fromRect: panel,
+      onLand: () => { (played[player.seat] ||= []).push(id); },
+      onLanded: () => onLanded?.(d),
+    });
+    return null;
+  }
+
+  // Speciale kaart `id` naar `player` (of null = niemand meer). prevSeat = wie hem nu heeft (target).
+  // Wacht als er al een kaart vliegt. onLanded() als hij ligt (punten bijwerken).
+  function award(id, player, { onLanded } = {}) {
+    const d = BY_ID[id];
+    const seat = player?.seat ?? null;
+    if ((target[id] ?? null) === seat) return;
+    target[id] = seat;
+    whenIdle(() => {
+      // Van de stapel van de vorige houder (als die hem echt al had), anders uit het niets in het midden
+      let fromRect = null;
+      const prev = holder[id] ?? null;
+      if (prev) {
+        fromRect = piles[prev]?.querySelector(`img[data-id="${id}"]`)?.getBoundingClientRect() || null;
+        holder[id] = null;
+        buildPile(prev);
+      }
+      const prevName = prev ? document.querySelector(`.player-panel[data-seat="${prev}"] .player-name`)?.textContent : null;
+      showCard({
+        id, seat, color: player?.color ?? "#d9a93b",
+        caption: !player ? `${d.name}: niemand meer` : prevName ? `${player.name} pakt ${d.name} af van ${prevName}` : `${player.name} krijgt ${d.name}`,
+        fromRect, faceUp: Boolean(fromRect), fromSeat: prev,
+        onLand: () => { if (seat) holder[id] = seat; },
+        onLanded,
+      });
+    });
+  }
+
+  // De animatie: dicht (of open, bij overpakken) naar het midden van het eiland, omdraaien en schitteren,
+  // dan naar de stapel van `seat` (seat null: verdwijnt in het midden).
+  function showCard({ id, seat, color, caption, fromRect = null, faceUp = false, fromSeat = null, onLand, onLanded }) {
     busy = true;
-    const seat = player.seat;
     ensureStage();
     const v = vmin();
     const isl = islandBox();
     const H = Math.min(56 * v, isl.h * 0.78), W = H / 1.4;
-    const rot = isTop(seat) ? 180 : 0;
-    const panel = document.querySelector(`.player-panel[data-seat="${seat}"]`).getBoundingClientRect();
-    const from = { x: panel.left + panel.width / 2, y: panel.top + panel.height / 2 };
+    const rot = isTop(seat ?? fromSeat) ? 180 : 0;
+    const rot0 = fromSeat ? (isTop(fromSeat) ? 180 : 0) : rot;
     const mid = { x: isl.x, y: isl.y };
+    const from = fromRect ? { x: fromRect.left + fromRect.width / 2, y: fromRect.top + fromRect.height / 2 } : mid;
+    const startScale = fromRect ? Math.max(0.08, (faceUp ? fromRect.height : fromRect.height * 0.8) / H) : 0.15;
 
     // Achtergrond: stralen + gloed (los van de kaart, zodat ze niet meedraaien met de flip)
     const fx = document.createElement("div");
     fx.className = "dev-fx";
-    fx.style.setProperty("--c", player.color);
+    fx.style.setProperty("--c", color);
     fx.style.left = `${mid.x}px`;
     fx.style.top = `${mid.y}px`;
     fx.style.setProperty("--size", `${H * 2.1}px`);
@@ -283,7 +356,7 @@ const DevCards = (() => {
 
     // De kaart: voorkant + achterkant (draait om bij aankomst), glansstreep over de voorkant
     const card = document.createElement("div");
-    card.className = "dev-fly";
+    card.className = `dev-fly${BY_ID[id].special ? " special" : ""}`;
     Object.assign(card.style, { width: `${W}px`, height: `${H}px` });
     card.innerHTML = `
       <div class="dev-flip">
@@ -294,27 +367,34 @@ const DevCards = (() => {
         <div class="dev-face dev-back"><span class="dev-back-hex"></span></div>
       </div>
       <div class="dev-caption"></div>`;
-    card.querySelector(".dev-caption").textContent = `${player.name} speelt ${d.vp ? "een overwinningspunt" : d.name}`;
-    card.style.setProperty("--c", player.color);
+    card.querySelector(".dev-caption").textContent = caption;
+    card.style.setProperty("--c", color);
     stage.append(card);
     const flip = card.querySelector(".dev-flip");
     const at = (p, s, r) => `translate(${p.x - W / 2}px, ${p.y - H / 2}px) rotate(${r}deg) scale(${s})`;
-    const startScale = Math.max(0.12, (panel.height * 0.8) / H);
 
-    // 1. Dicht vanaf het vak naar het midden, in een boog, en daar omdraaien
-    const ctrl = { x: (from.x + mid.x) / 2 + (mid.y - from.y) * 0.25, y: (from.y + mid.y) / 2 - (mid.x - from.x) * 0.12 };
-    const inAnim = card.animate([
-      { transform: at(from, startScale, rot - 30), opacity: 0 },
-      { transform: at(from, startScale * 1.1, rot - 24), opacity: 1, offset: 0.1 },
-      { transform: at(ctrl, 0.7, rot - 8), offset: 0.55 },
-      { transform: at(mid, 1.08, rot + 2), offset: 0.88 },
-      { transform: at(mid, 1, rot) },
-    ], { duration: FLY_IN, easing: "cubic-bezier(0.4, 0.05, 0.3, 1)", fill: "forwards" });
-    flip.animate([
-      { transform: "rotateY(180deg)" },
-      { transform: "rotateY(180deg)", offset: 0.5 },
-      { transform: "rotateY(0deg)" },
-    ], { duration: FLY_IN, easing: "cubic-bezier(0.5, 0, 0.3, 1.2)", fill: "forwards" });
+    // 1. Naar het midden (in een boog), en daar omdraaien; zonder beginplek groeit hij uit het licht
+    if (fromRect) {
+      const ctrl = { x: (from.x + mid.x) / 2 + (mid.y - from.y) * 0.25, y: (from.y + mid.y) / 2 - (mid.x - from.x) * 0.12 };
+      card.animate([
+        { transform: at(from, startScale, rot0 - (faceUp ? 0 : 30)), opacity: faceUp ? 1 : 0 },
+        { transform: at(from, startScale * 1.1, rot0 - (faceUp ? 4 : 24)), opacity: 1, offset: 0.1 },
+        { transform: at(ctrl, 0.7, (rot0 + rot) / 2 - 8), offset: 0.55 },
+        { transform: at(mid, 1.08, rot + 2), offset: 0.88 },
+        { transform: at(mid, 1, rot) },
+      ], { duration: FLY_IN, easing: "cubic-bezier(0.4, 0.05, 0.3, 1)", fill: "forwards" });
+    } else {
+      card.animate([
+        { transform: at(mid, 0.1, rot - 40), opacity: 0 },
+        { transform: at(mid, 0.6, rot - 14), opacity: 1, offset: 0.4 },
+        { transform: at(mid, 1.1, rot + 3), offset: 0.85 },
+        { transform: at(mid, 1, rot) },
+      ], { duration: FLY_IN, easing: "cubic-bezier(0.3, 0.1, 0.3, 1)", fill: "forwards" });
+    }
+    flip.animate(faceUp
+      ? [{ transform: "rotateY(0deg)" }, { transform: "rotateY(360deg)" }]
+      : [{ transform: "rotateY(180deg)" }, { transform: "rotateY(180deg)", offset: 0.5 }, { transform: "rotateY(0deg)" }],
+    { duration: FLY_IN, easing: "cubic-bezier(0.5, 0, 0.3, 1.2)", fill: "forwards" });
 
     // 2. In het midden: flits, stralen, glans, sterretjes, rustig zweven
     timers.push(setTimeout(() => {
@@ -328,40 +408,48 @@ const DevCards = (() => {
       sparkle(stage, mid, W, H, HOLD - 400);
     }, FLY_IN * 0.9));
 
-    // 3. Naar de stapel naast het spelersvak
+    // 3. Naar de stapel naast het spelersvak (of verdwijnen in het midden)
     timers.push(setTimeout(() => {
       fx.classList.remove("on");
       fx.classList.add("off");
       card.classList.remove("shining");
       card.classList.add("leaving");
-      const slot = buildPile(seat, id);
-      const r = slot ? slot.getBoundingClientRect() : { left: from.x, top: from.y, width: 0, height: 0 };
-      const to = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-      const s = Math.max(0.05, r.height / H);
-      const out = card.animate([
-        { transform: at(mid, 1, rot) },
-        { transform: at(mid, 1.1, rot - 4), offset: 0.15 },
-        { transform: at(to, s, rot) },
-      ], { duration: FLY_OUT, easing: "cubic-bezier(0.5, 0, 0.25, 1)", fill: "forwards" });
+      const slot = seat ? buildPile(seat, id) : null;
+      let frames;
+      if (seat) {
+        const r = slot ? slot.getBoundingClientRect() : { left: mid.x, top: mid.y, width: 0, height: 0 };
+        const to = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+        const s = Math.max(0.05, r.height / H);
+        frames = [
+          { transform: at(mid, 1, rot) },
+          { transform: at(mid, 1.1, rot - 4), offset: 0.15 },
+          { transform: at(to, s, rot) },
+        ];
+      } else {
+        frames = [
+          { transform: at(mid, 1, rot), opacity: 1 },
+          { transform: at(mid, 0.2, rot + 25), opacity: 0 },
+        ];
+      }
+      const out = card.animate(frames, { duration: FLY_OUT, easing: "cubic-bezier(0.5, 0, 0.25, 1)", fill: "forwards" });
       out.onfinish = () => {
         card.remove();
         fx.remove();
-        (played[seat] ||= []).push(id);
+        onLand?.();
         if (slot?.isConnected) {
           slot.classList.remove("pending");
           slot.classList.add("landed");
           const badge = slot.parentElement.querySelector(".dev-count-badge");
           const n = Number(badge.dataset.n) + 1;
           badge.dataset.n = String(n);
-          badge.textContent = badge.classList.contains("vp") ? `+${n}` : `×${n}`;
+          badge.textContent = badgeText(badge.dataset.key, n);
           badge.classList.add("bump");
-        } else buildPile(seat); // tussendoor opnieuw opgebouwd (bijv. venstermaat): gewoon opnieuw tekenen
+        } else if (seat) buildPile(seat); // tussendoor opnieuw opgebouwd (bijv. venstermaat): gewoon opnieuw tekenen
         busy = false;
-        onLanded?.(d);
+        onLanded?.();
+        next();
       };
     }, FLY_IN + HOLD));
-    void inAnim;
-    return null;
   }
 
   // Vierpuntige sterretjes rond en op de kaart
@@ -390,13 +478,15 @@ const DevCards = (() => {
     timers.forEach(clearTimeout);
     timers = [];
     busy = false;
+    queue = [];
     stage?.replaceChildren();
     for (const seat in piles) { piles[seat].remove(); delete piles[seat]; }
   }
 
   return {
     DEFS, renderMenu, resetConfig, summary,
-    newGame, check, play, clear, info, vpOf, knightsOf,
+    SPECIALS, newGame, check, play, award, whenIdle, clear, info, vpOf, knightsOf,
+    holderOf: (id) => target[id] ?? null, // wie hem heeft of krijgt
     get busy() { return busy; },
     get played() { return played; },
   };
