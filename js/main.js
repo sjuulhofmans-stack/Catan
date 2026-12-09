@@ -32,6 +32,9 @@ const model = {};
 // (dorp 1, stad 2) en laat op de projectie kort een lichtpuls zien. Het bord dwingt geen regels af.
 const BUILD_POINTS = { dorp: 1, stad: 2, straat: 0 };
 const BUILD_NAMES = { dorp: "een dorp", stad: "een stad", straat: "een straat" };
+// Voorraad per speler: zoveel stukken mogen tegelijk op het bord staan (een stad maakt zijn dorp weer vrij)
+const BUILD_MAX = { dorp: 5, stad: 4, straat: 13 };
+const BUILD_PLURAL = { dorp: "dorpen", stad: "steden", straat: "straten" };
 const builds = new Map();
 let buildHistory = []; // [{ id, prev }] voor "ongedaan maken"
 let turnSerial = 0;    // telt elke beurtwissel; ongedaan maken en weghalen alleen binnen de huidige beurt (staat hier: sendBuilds gebruikt hem al bij het laden)
@@ -78,7 +81,7 @@ function canUndo() {
 
 function sendBuilds() {
   const points = Object.fromEntries((window.gameConfig?.players ?? []).map((p) => [p.seat, pointsOf(p.seat)]));
-  Lobby.send("host", { type: "builds", builds: buildList(), points, canUndo: canUndo(), turn: turnSerial });
+  Lobby.send("host", { type: "builds", builds: buildList(), points, canUndo: canUndo(), turn: turnSerial, max: BUILD_MAX });
 }
 
 function setBuild(id, value) {
@@ -171,6 +174,12 @@ function handleHostMessage(msg) {
     if (msg.kind === "stad" && have?.kind !== "dorp") { rejectHost("Een stad komt op een eigen dorp"); return; }
     if (msg.kind === "dorp" && have?.kind === "stad") { rejectHost("Een stad kan geen dorp meer worden"); return; }
     if (have && have.kind === msg.kind) { rejectHost(`Daar staat al ${BUILD_NAMES[msg.kind]}`); return; }
+    // Voorraad: max. 5 dorpen, 4 steden, 13 straten tegelijk op het bord
+    const inUse = [...builds.values()].filter((b) => b.seat === cur.seat && b.kind === msg.kind).length;
+    if (inUse >= BUILD_MAX[msg.kind]) {
+      rejectHost(`${cur.name} heeft geen ${BUILD_PLURAL[msg.kind]} meer (max. ${BUILD_MAX[msg.kind]})`);
+      return;
+    }
     // Afstandsregel: geen dorp direct naast een ander dorp of een stad (van wie dan ook)
     if (msg.kind === "dorp" && !have) {
       const close = model.edges
