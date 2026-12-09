@@ -284,6 +284,20 @@ const DevCards = (() => {
   function relayout() {
     for (const seat in piles) buildPile(seat);
   }
+
+  // Einde van de beurt: alleen ridders en overwinningspunten blijven liggen (en de speciale kaarten);
+  // monopolie, stratenbouw en jaar van overvloed vervagen en zijn weg.
+  const KEEP = (id) => id === "ridder" || Boolean(BY_ID[id]?.vp);
+  function endTurn() {
+    for (const seat in played) {
+      if (played[seat].every(KEEP)) continue;
+      played[seat] = played[seat].filter(KEEP);
+      const el = piles[seat];
+      if (!el) continue;
+      el.querySelectorAll("img[data-id]").forEach((img) => { if (!KEEP(img.dataset.id) && !BY_ID[img.dataset.id]?.special) img.parentElement.classList.add("out"); });
+      timers.push(setTimeout(() => buildPile(seat), 650)); // daarna schuiven de overgebleven stapels aan
+    }
+  }
   window.addEventListener("resize", () => { if (model) relayout(); });
 
   // Speel kaart `id` voor speler `player` ({seat, name, color}). onLanded(def) als hij op de stapel ligt.
@@ -485,7 +499,7 @@ const DevCards = (() => {
 
   return {
     DEFS, renderMenu, resetConfig, summary,
-    SPECIALS, newGame, check, play, award, whenIdle, clear, info, vpOf, knightsOf,
+    SPECIALS, newGame, check, play, award, whenIdle, clear, endTurn, info, vpOf, knightsOf,
     holderOf: (id) => target[id] ?? null, // wie hem heeft of krijgt
     get busy() { return busy; },
     get played() { return played; },

@@ -979,6 +979,7 @@ function endTurn() {
   stopTimer();
   Board.setRolled($("tokens"), model, []); // markering van de worp vervaagt bij beurt eindigen
   Cards.clear();
+  DevCards.endTurn(); // gespeelde actiekaarten weg; ridders en punten blijven liggen
   const prevSeat = curSeat();
   turnIndex = (turnIndex + 1) % turnOrder.length;
   phase = "roll";
