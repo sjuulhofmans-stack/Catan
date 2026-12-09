@@ -34,6 +34,7 @@ const BUILD_POINTS = { dorp: 1, stad: 2, straat: 0 };
 const BUILD_NAMES = { dorp: "een dorp", stad: "een stad", straat: "een straat" };
 const builds = new Map();
 let buildHistory = []; // [{ id, prev }] voor "ongedaan maken"
+let turnSerial = 0;    // telt elke beurtwissel; ongedaan maken en weghalen alleen binnen de huidige beurt (staat hier: sendBuilds gebruikt hem al bij het laden)
 
 function resetBuilds() {
   builds.clear();
@@ -77,7 +78,7 @@ function canUndo() {
 
 function sendBuilds() {
   const points = Object.fromEntries((window.gameConfig?.players ?? []).map((p) => [p.seat, pointsOf(p.seat)]));
-  Lobby.send("host", { type: "builds", builds: buildList(), points, canUndo: canUndo() });
+  Lobby.send("host", { type: "builds", builds: buildList(), points, canUndo: canUndo(), turn: turnSerial });
 }
 
 function setBuild(id, value) {
@@ -145,7 +146,10 @@ function handleHostMessage(msg) {
     if (!b) return;
     if (b.seat !== cur?.seat) { rejectHost(`Alleen stukken van ${cur?.name} (aan de beurt)`); return; }
     if (inSetup && b.setupTurn !== setupPos) { rejectHost("In de opbouw alleen stukken van deze beurt"); return; }
-    setBuild(msg.id, null);
+    // Alleen wat deze beurt gebouwd is; stukken van eerdere beurten blijven staan
+    if (b.turn !== turnSerial) { rejectHost("Alleen stukken die deze beurt gebouwd zijn"); return; }
+    // Stad van deze beurt op een ouder dorp: weer dat dorp
+    setBuild(msg.id, b.kind === "stad" && b.from ? b.from : null);
     // Dorp uit de opbouw weg: de straat die eraan vastzat ook
     if (inSetup && b.kind === "dorp") {
       for (const sid of setupPieces("straat")) {
@@ -166,6 +170,7 @@ function handleHostMessage(msg) {
     }
     if (msg.kind === "stad" && have?.kind !== "dorp") { rejectHost("Een stad komt op een eigen dorp"); return; }
     if (msg.kind === "dorp" && have?.kind === "stad") { rejectHost("Een stad kan geen dorp meer worden"); return; }
+    if (have && have.kind === msg.kind) { rejectHost(`Daar staat al ${BUILD_NAMES[msg.kind]}`); return; }
     // Afstandsregel: geen dorp direct naast een ander dorp of een stad (van wie dan ook)
     if (msg.kind === "dorp" && !have) {
       const close = model.edges
@@ -178,7 +183,9 @@ function handleHostMessage(msg) {
         return;
       }
     }
-    const value = { kind: msg.kind, seat: cur.seat };
+    const value = { kind: msg.kind, seat: cur.seat, turn: turnSerial }; // turn: weghalen kan alleen in deze beurt
+    if (msg.kind === "stad" && have.turn !== turnSerial) value.from = have; // ouder dorp: bij weghalen komt het terug
+    if (have?.second) value.second = true;
     // Gewoon spel: alles moet aansluiten op het eigen wegennet
     //   straat: een van de twee hoekpunten heeft een eigen dorp/stad, of een eigen straat zonder dat daar
     //           een dorp/stad van een ander tussen staat (andermans dorp onderbreekt je weg)
@@ -692,7 +699,6 @@ let phase = "roll";
 let lockUntil = 0;
 let turnEndsAt = 0;
 let timerTick = null;
-let turnSerial = 0;        // telt elke beurtwissel; "ongedaan maken" alleen binnen de huidige beurt
 // Wie begint?
 let startContenders = [];  // stoelen die (nog) meegooien, met de klok mee
 let startIdx = 0;
