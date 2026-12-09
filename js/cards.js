@@ -39,6 +39,90 @@ const Cards = (() => {
     return out;
   }
 
+  // Schermrechthoeken van alle tegels (incl. mist): de hand mag daar niet overheen
+  function tileBoxes(model, ctm) {
+    return model.tiles.map((t) => {
+      const ps = t.corners.map((c) => new DOMPoint(c.x, c.y).matrixTransform(ctm));
+      const xs = ps.map((p) => p.x), ys = ps.map((p) => p.y);
+      return { l: Math.min(...xs), r: Math.max(...xs), t: Math.min(...ys), b: Math.max(...ys) };
+    });
+  }
+
+  // Hand boven het vak: stapels per grondstof (kaarten schuin naar rechtsboven), stapels schuiven
+  // over elkaar heen als de ruimte tot de eerste tegel te klein is; pas daarna worden de kaarten kleiner.
+  function buildHand(seat, groups, boxes) {
+    const vmin = Math.min(innerWidth, innerHeight) / 100;
+    const panel = document.querySelector(`.player-panel[data-seat="${seat}"]`).getBoundingClientRect();
+    const top = seat === "tl" || seat === "tr";
+    const left = seat === "tl" || seat === "bl";
+    const G = groups.length;
+    const maxN = Math.max(...groups.map((g) => g.length));
+    const d = maxN > 1 ? Math.min(0.9 * vmin, (4 * vmin) / (maxN - 1)) : 0; // schuine verschuiving per kaart
+    const dTot = d * (maxN - 1);
+    const BADGE = 2.4 * vmin, GAP = 1.6 * vmin, MARGIN = 2.2 * vmin;
+    let w = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--card-w")) * vmin || 8.5 * vmin;
+
+    // Vrije breedte in de band waar de hand komt (hoogte hangt van w af: twee keer rekenen)
+    const freeWidth = (w) => {
+      const hgt = w * 1.4 + dTot + BADGE;
+      const y0 = top ? panel.bottom + GAP : panel.top - GAP - hgt;
+      const y1 = y0 + hgt;
+      let room = Infinity;
+      for (const b of boxes) {
+        if (b.b < y0 || b.t > y1) continue;
+        room = Math.min(room, left ? b.l - panel.left : panel.right - b.r);
+      }
+      return Math.max(panel.width, room - MARGIN);
+    };
+    const MIN_STEP = 0.55; // minstens ruim de helft van elke stapel zichtbaar (plaatje in het midden)
+    const need = (w, step) => (G - 1) * step + w + dTot;
+    let avail = freeWidth(w);
+    let step = w + 1.2 * vmin;
+    if (need(w, step) > avail && G > 1) step = (avail - w - dTot) / (G - 1);
+    if (step < MIN_STEP * w || need(w, step) > avail) {
+      w = Math.max(4 * vmin, (avail - dTot) / (1 + MIN_STEP * (G - 1)));
+      avail = freeWidth(w);
+      w = Math.max(4 * vmin, Math.min(w, (avail - dTot) / (1 + MIN_STEP * (G - 1))));
+      step = G > 1 ? Math.min(w + 1.2 * vmin, (avail - w - dTot) / (G - 1)) : 0;
+    }
+    const h = w * 1.4;
+    const width = need(w, step), height = h + dTot;
+
+    const el = hand(seat);
+    el.replaceChildren();
+    el.classList.remove("out");
+    Object.assign(el.style, {
+      width: `${width}px`,
+      height: `${height}px`,
+      left: `${left ? panel.left : panel.right - width}px`,
+      top: `${top ? panel.bottom + GAP : panel.top - GAP - height}px`,
+    });
+
+    groups.forEach((cards, k) => {
+      const grp = document.createElement("div");
+      grp.className = "card-group";
+      const n = cards.length;
+      cards.forEach((g, i) => {
+        const img = document.createElement("img");
+        img.className = "card pending";
+        img.src = src(g.type);
+        img.alt = "";
+        Object.assign(img.style, { left: `${k * step + i * d}px`, top: `${dTot - i * d}px`, width: `${w}px`, height: `${h}px` });
+        grp.appendChild(img);
+        g.slot = img;
+        g.group = grp;
+      });
+      // Aantal linksboven op de bovenste kaart: zo bedekt de volgende stapel het nooit
+      const badge = document.createElement("span");
+      badge.className = "card-count";
+      badge.textContent = "+0";
+      badge.dataset.n = "0";
+      Object.assign(badge.style, { left: `${k * step + (n - 1) * d - 1.2 * vmin}px`, top: `${dTot - (n - 1) * d - 1.8 * vmin}px` });
+      grp.appendChild(badge);
+      el.appendChild(grp);
+    });
+  }
+
   function give(model, builds, sum, blockedTile) {
     clear(true);
     const list = gains(model, builds, sum, blockedTile);
@@ -49,40 +133,18 @@ const Cards = (() => {
       $("table").appendChild(layer);
     }
 
+    const svg = $("board");
+    const ctm = svg.getScreenCTM();
+    const boxes = tileBoxes(model, ctm);
+
     // Eerst de handen opbouwen met onzichtbare kaarten: zo weten we precies waar elke kaart landt
     const bySeat = {};
     list.forEach((g) => { ((bySeat[g.seat] ||= {})[g.type] ||= []).push(g); });
     for (const seat in bySeat) {
-      const h = hand(seat);
-      h.replaceChildren();
-      h.classList.remove("out");
-      for (const type of ORDER) {
-        const cards = bySeat[seat][type];
-        if (!cards) continue;
-        const grp = document.createElement("div");
-        grp.className = "card-group";
-        grp.style.setProperty("--n", cards.length);
-        cards.forEach((g, i) => {
-          const img = document.createElement("img");
-          img.className = "card pending";
-          img.src = src(type);
-          img.alt = "";
-          img.style.setProperty("--i", i);
-          grp.appendChild(img);
-          g.slot = img;
-          g.group = grp;
-        });
-        const badge = document.createElement("span");
-        badge.className = "card-count";
-        badge.textContent = "+0";
-        badge.dataset.n = "0";
-        grp.appendChild(badge);
-        h.appendChild(grp);
-      }
+      const groups = ORDER.filter((t) => bySeat[seat][t]).map((t) => bySeat[seat][t]);
+      buildHand(seat, groups, boxes);
     }
 
-    const svg = $("board");
-    const ctm = svg.getScreenCTM();
     const tiles = new Map(model.tiles.map((t) => [t.id, t]));
     list.forEach((g, k) => {
       timers.push(setTimeout(() => fly(g, tiles.get(g.tileId), ctm), k * STAGGER_MS));
