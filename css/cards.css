@@ -1,40 +1,24 @@
 /* Grondstofkaarten (js/cards.js): vliegen van de tegel naar de speler en liggen boven het spelersvak */
 :root {
   --card-w: 8.5vmin;
-  --card-h: calc(var(--card-w) * 1.4);
-  --card-step: 2vmin; /* zichtbaar stukje van elke kaart in een stapel */
 }
 
 #cards { position: absolute; inset: 0; pointer-events: none; z-index: 8; }
 #cards .card { position: absolute; left: 0; top: 0; will-change: transform; filter: drop-shadow(0 0.8vmin 1.2vmin rgba(0, 0, 0, 0.6)); }
 
-/* Hand boven het vak (bovenste spelers: onder hun vak op het scherm, op z'n kop) */
+/* Hand boven het vak (bovenste spelers: onder hun vak op het scherm, op z'n kop).
+   Plek, breedte en kaartmaat rekent js/cards.js uit, zodat de hand nooit over de tegels valt. */
 .card-hand {
   position: absolute;
   z-index: 6;
-  display: flex;
-  align-items: flex-end;
-  gap: 2vmin;
   pointer-events: none;
   transition: opacity 0.6s ease;
 }
 .card-hand.out { opacity: 0; }
-.hand-bl { left: var(--gutter); bottom: calc(var(--gutter) + var(--panel-size) * 0.75 + 1.6vmin); }
-.hand-br { right: var(--gutter); bottom: calc(var(--gutter) + var(--panel-size) * 0.75 + 1.6vmin); flex-direction: row-reverse; }
-.hand-tl { left: var(--gutter); top: calc(var(--gutter) + var(--panel-size) * 0.75 + 1.6vmin); transform: rotate(180deg); flex-direction: row-reverse; }
-.hand-tr { right: var(--gutter); top: calc(var(--gutter) + var(--panel-size) * 0.75 + 1.6vmin); transform: rotate(180deg); }
+.hand-tl, .hand-tr { transform: rotate(180deg); }
 
-.card-group {
-  position: relative;
-  width: calc(var(--card-w) + (var(--n) - 1) * var(--card-step));
-  height: var(--card-h);
-}
 .card-group .card {
   position: absolute;
-  top: 0;
-  left: calc(var(--i) * var(--card-step));
-  width: var(--card-w);
-  height: var(--card-h);
   filter: drop-shadow(0 0.5vmin 0.8vmin rgba(0, 0, 0, 0.55));
 }
 .card-group .card.pending { visibility: hidden; }
@@ -47,8 +31,7 @@
 /* Aantal per grondstof: verschijnt bij de eerste kaart, springt bij elke volgende */
 .card-count {
   position: absolute;
-  top: -2vmin;
-  right: -1.5vmin;
+  z-index: 2;
   min-width: 4.4vmin;
   padding: 0.3vmin 0.8vmin;
   font-size: 2.9vmin;
