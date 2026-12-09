@@ -184,11 +184,57 @@ function handleHostMessage(msg) {
 // In de fiche-SVG (boven tegels, mist, weer en lichtlaag), boven de fiches: straten onder, dorpen/steden erboven.
 // Nieuwe stukken ploppen op; bestaande blijven staan; weggehaalde vervagen.
 const SVG_NS = "http://www.w3.org/2000/svg";
-const PIECE_PATH = {
-  dorp: "M-0.7,0.65 V-0.05 L0,-0.7 L0.7,-0.05 V0.65 Z",
-  stad: "M-0.9,0.7 V-0.1 L-0.45,-0.55 L0,-0.1 V-0.25 H0.9 V0.7 Z",
-};
-const PIECE_SCALE = { dorp: 0.27, stad: 0.345 };
+// Stukken van bovenaf, in de stijl van de tegels (ontwerp: artifact "Dorp, stad en straat — 6 varianten",
+// gekozen: dorp 6, stad 6, straat 2). Spelerskleur via `color` op de <use> (currentColor in de symbolen).
+// Eenheden = bordeenheden (tegelgrootte 1), licht van linksboven.
+const PIECE_DEFS = `
+<filter id="pc-sh" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="0.016"/></filter>
+<filter id="pc-shU" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="0.06"/></filter>
+<radialGradient id="pc-cone" cx="0.36" cy="0.34" r="0.72"><stop offset="0" stop-color="#fff" stop-opacity="0.5"/><stop offset="0.45" stop-color="#fff" stop-opacity="0"/><stop offset="0.55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.45"/></radialGradient>
+<g id="pc-hh">
+  <rect x="-0.44" y="-0.24" width="1" height="0.66" fill="#000" opacity="0.5" filter="url(#pc-shU)"/>
+  <rect x="-0.5" y="-0.33" width="1" height="0.66" fill="currentColor"/>
+  <polygon points="-0.5,-0.33 -0.22,0 -0.5,0.33" fill="#fff" opacity="0.14"/>
+  <polygon points="0.5,-0.33 0.22,0 0.5,0.33" fill="#000" opacity="0.2"/>
+  <polygon points="-0.5,0.33 -0.22,0 0.22,0 0.5,0.33" fill="#000" opacity="0.32"/>
+  <path d="M-0.5 -0.33L-0.22 0L-0.5 0.33M0.5 -0.33L0.22 0L0.5 0.33" fill="none" stroke="#2b1d12" stroke-opacity="0.5" stroke-width="1" vector-effect="non-scaling-stroke"/>
+  <line x1="-0.22" y1="0" x2="0.22" y2="0" stroke="#fff" stroke-opacity="0.6" stroke-width="0.05"/>
+  <rect x="-0.5" y="-0.33" width="1" height="0.66" fill="none" stroke="#2b1d12" stroke-width="1" vector-effect="non-scaling-stroke"/>
+</g>
+<g id="pc-t">
+  <circle cx="0.08" cy="0.12" r="0.5" fill="#000" opacity="0.5" filter="url(#pc-shU)"/>
+  <circle r="0.5" fill="currentColor"/>
+  <circle r="0.5" fill="url(#pc-cone)"/>
+  <path d="M0 0L0.5 0M0 0L0.25 0.433M0 0L-0.25 0.433M0 0L-0.5 0M0 0L-0.25 -0.433M0 0L0.25 -0.433" stroke="#2b1d12" stroke-opacity="0.35" stroke-width="1" vector-effect="non-scaling-stroke"/>
+  <circle r="0.09" fill="#6b4a2b"/>
+  <circle r="0.5" fill="none" stroke="#2b1d12" stroke-width="1" vector-effect="non-scaling-stroke"/>
+</g>
+<g id="pc-dorp">
+  <circle cx="0.03" cy="0.045" r="0.21" fill="#000" opacity="0.5" filter="url(#pc-sh)"/>
+  <circle r="0.2" fill="currentColor" stroke="#fff8e6" stroke-width="0.022"/>
+  <circle r="0.2" fill="url(#pc-cone)" opacity="0.6"/>
+  <circle r="0.212" fill="none" stroke="#2b1d12" stroke-width="0.006"/>
+  <use href="#pc-hh" color="#a65a3a" transform="rotate(-8) scale(0.24)"/>
+</g>
+<g id="pc-stad">
+  <polygon points="0.33,0.045 0.18,0.305 -0.12,0.305 -0.27,0.045 -0.12,-0.215 0.18,-0.215" fill="#000" opacity="0.5" filter="url(#pc-sh)"/>
+  <polygon points="0.3,0 0.15,0.26 -0.15,0.26 -0.3,0 -0.15,-0.26 0.15,-0.26" fill="currentColor" stroke="#fff8e6" stroke-width="0.022" stroke-linejoin="round"/>
+  <polygon points="0.3,0 0.15,0.26 -0.15,0.26 -0.3,0 -0.15,-0.26 0.15,-0.26" fill="url(#pc-cone)" opacity="0.6"/>
+  <polygon points="0.315,0 0.158,0.273 -0.158,0.273 -0.315,0 -0.158,-0.273 0.158,-0.273" fill="none" stroke="#2b1d12" stroke-width="0.006"/>
+  <use href="#pc-hh" color="#a65a3a" transform="translate(-0.07 -0.07) rotate(10) scale(0.17)"/>
+  <use href="#pc-hh" color="#a65a3a" transform="translate(0.1 0.03) rotate(-15) scale(0.15)"/>
+  <use href="#pc-hh" color="#a65a3a" transform="translate(-0.06 0.12) rotate(5) scale(0.15)"/>
+  <use href="#pc-t" color="#8d8478" transform="translate(0.1 -0.13) scale(0.1)"/>
+</g>
+<g id="pc-straat">
+  <rect x="-0.26" y="-0.015" width="0.56" height="0.09" rx="0.03" fill="#000" opacity="0.45" filter="url(#pc-sh)"/>
+  <rect x="-0.28" y="-0.04" width="0.56" height="0.08" rx="0.015" fill="currentColor"/>
+  <rect x="-0.28" y="-0.04" width="0.56" height="0.04" rx="0.015" fill="#fff" opacity="0.13"/>
+  <line x1="-0.28" y1="0" x2="0.28" y2="0" stroke="#000" stroke-opacity="0.35" stroke-width="0.005"/>
+  <line x1="-0.28" y1="-0.02" x2="0.28" y2="-0.02" stroke="#000" stroke-opacity="0.35" stroke-width="0.04" stroke-dasharray="0.005 0.035"/>
+  <line x1="-0.28" y1="0.02" x2="0.28" y2="0.02" stroke="#000" stroke-opacity="0.35" stroke-width="0.04" stroke-dasharray="0.005 0.035" stroke-dashoffset="0.02"/>
+  <rect x="-0.28" y="-0.04" width="0.56" height="0.08" rx="0.015" fill="none" stroke="#2b1d12" stroke-width="0.006"/>
+</g>`;
 
 function svgEl(name, attrs) {
   const n = document.createElementNS(SVG_NS, name);
@@ -199,6 +245,11 @@ function svgEl(name, attrs) {
 function pieceLayers() {
   const svg = $("pieces");
   let roads = svg.querySelector("#layer-roads"), towns = svg.querySelector("#layer-towns");
+  if (!svg.querySelector("#pc-defs")) {
+    const defs = svgEl("defs", { id: "pc-defs" });
+    defs.innerHTML = PIECE_DEFS;
+    svg.prepend(defs);
+  }
   if (!roads) {
     roads = svgEl("g", { id: "layer-roads" });
     towns = svgEl("g", { id: "layer-towns" });
@@ -221,28 +272,23 @@ function renderPieces() {
   // Nieuw: tekenen
   for (const [key, b] of want) {
     const color = players.find((p) => p.seat === b.seat)?.color ?? "#888";
-    const outline = textOn(color) === "#ffffff" ? "#fff8e6" : "#1a1a1a";
     const g = svgEl("g", { class: `piece piece-${b.kind}`, "data-key": key });
-    g.style.setProperty("--c", color);
     if (b.kind === "straat") {
       const e = model.edges.find((x) => x.id === b.id);
       if (!e) continue;
       const a = model.vertices.find((v) => v.id === e.a), z = model.vertices.find((v) => v.id === e.b);
-      const pts = { x1: a.x + (z.x - a.x) * 0.22, y1: a.y + (z.y - a.y) * 0.22, x2: a.x + (z.x - a.x) * 0.78, y2: a.y + (z.y - a.y) * 0.78 };
-      g.append(svgEl("line", { class: "piece-shadow", ...pts, transform: "translate(0.02 0.035)" }));
-      g.append(svgEl("line", { class: "piece-edge", ...pts, stroke: outline }));
-      g.append(svgEl("line", { class: "piece-body", ...pts, stroke: color }));
+      // Symbool ligt langs de x-as (−0,28..0,28 = 22–78 % van een rand met lengte 1)
+      const ang = (Math.atan2(z.y - a.y, z.x - a.x) * 180) / Math.PI;
+      g.setAttribute("transform", `translate(${(a.x + z.x) / 2} ${(a.y + z.y) / 2}) rotate(${ang})`);
+      g.append(svgEl("use", { href: "#pc-straat", color }));
       roads.append(g);
     } else {
       const v = model.vertices.find((x) => x.id === b.id);
       if (!v) continue;
       g.setAttribute("transform", `translate(${v.x} ${v.y})`);
-      // pop (CSS-animatie) en schaal (attribuut) op aparte groepen: CSS-transform zou het attribuut overschrijven
+      // pop (CSS-animatie) op een eigen groep: een CSS-transform zou het transform-attribuut overschrijven
       const pop = svgEl("g", { class: "piece-pop" });
-      const inner = svgEl("g", { transform: `scale(${PIECE_SCALE[b.kind]})` });
-      inner.append(svgEl("path", { class: "piece-shadow", d: PIECE_PATH[b.kind], transform: "translate(0.1 0.16)" }));
-      inner.append(svgEl("path", { class: "piece-body", d: PIECE_PATH[b.kind], fill: color, stroke: outline }));
-      pop.append(inner);
+      pop.append(svgEl("use", { href: `#pc-${b.kind}`, color }));
       g.append(pop);
       towns.append(g);
     }
@@ -644,6 +690,7 @@ function broadcastState() {
     lockMs: Math.max(0, lockUntil - Date.now()),
     started: gameStarted,
     setup: setupStatus(),
+    diceMode, // "one": de telefoon bedient iedereen
   });
   renderTestControls();
 }
@@ -690,7 +737,6 @@ function renderTestControls() {
 // Knop met vaste maat: hoofdtekst + kleine regel eronder. Past de tekst niet, dan krimpt de letter, niet de knop.
 function setButtonText(btn, label, sub) {
   const labelEl = btn.querySelector(".btn-label");
-    diceMode, // "one": de telefoon bedient iedereen
   btn.querySelector(".btn-sub").textContent = sub;
   if (labelEl.textContent === label) return;
   labelEl.textContent = label;
