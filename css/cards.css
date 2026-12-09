@@ -1,8 +1,8 @@
 /* Grondstofkaarten (js/cards.js): vliegen van de tegel naar de speler en liggen boven het spelersvak */
 :root {
-  --card-w: 6.2vmin;
+  --card-w: 8.5vmin;
   --card-h: calc(var(--card-w) * 1.4);
-  --card-step: 1.5vmin; /* zichtbaar stukje van elke kaart in een stapel */
+  --card-step: 2vmin; /* zichtbaar stukje van elke kaart in een stapel */
 }
 
 #cards { position: absolute; inset: 0; pointer-events: none; z-index: 8; }
@@ -14,7 +14,7 @@
   z-index: 6;
   display: flex;
   align-items: flex-end;
-  gap: 1.6vmin;
+  gap: 2vmin;
   pointer-events: none;
   transition: opacity 0.6s ease;
 }
@@ -47,11 +47,11 @@
 /* Aantal per grondstof: verschijnt bij de eerste kaart, springt bij elke volgende */
 .card-count {
   position: absolute;
-  top: -1.6vmin;
-  right: -1.2vmin;
-  min-width: 3.6vmin;
+  top: -2vmin;
+  right: -1.5vmin;
+  min-width: 4.4vmin;
   padding: 0.3vmin 0.8vmin;
-  font-size: 2.3vmin;
+  font-size: 2.9vmin;
   font-weight: 800;
   line-height: 1.2;
   text-align: center;
