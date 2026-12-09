@@ -510,6 +510,7 @@ function openLobby() {
   $("room-code").textContent = "····";
   $("qr").replaceChildren();
   $("qr-host").replaceChildren();
+  hostWasJoined = false;
   const host = gameConfig?.players.find((p) => p.seat === gameConfig.host);
   $("slot-host-name").textContent = host ? `Host (${host.name})` : "Host";
   $("lobby-status").textContent = "Room wordt aangemaakt…";
@@ -527,7 +528,11 @@ function openLobby() {
       if (typeof QRCode !== "undefined") {
         new QRCode($("qr"), { text: url, width: 512, height: 512, correctLevel: QRCode.CorrectLevel.M });
         new QRCode($("qr-host"), { text: hostUrl, width: 256, height: 256, correctLevel: QRCode.CorrectLevel.M });
+        $("qr-host-side").replaceChildren();
+        new QRCode($("qr-host-side"), { text: hostUrl, width: 256, height: 256, correctLevel: QRCode.CorrectLevel.M });
       }
+      $("side-room-code").textContent = code;
+      $("side-host").hidden = false;
       $("lobby-status").textContent = location.protocol === "file:"
         ? "Let op: lokaal geopend. Telefoons kunnen alleen joinen via de GitHub Pages-versie."
         : "";
@@ -539,6 +544,7 @@ function openLobby() {
   });
 }
 
+let hostWasJoined = false;
 function renderSlots(slots) {
   const joined = Object.values(slots).filter(Boolean).length;
   for (const side of Lobby.ROLES) {
@@ -548,6 +554,14 @@ function renderSlots(slots) {
   }
   // Met de knop op het bord kan het spel ook zonder enige telefoon starten
   $("btn-start").disabled = joined === 0 && diceMode !== "none";
+
+  // Status van de hosttelefoon in het zijmenu; tijdens het spel een melding als hij wegvalt
+  const hostState = $("side-host-state");
+  hostState.textContent = slots.host ? "verbonden ✓" : "niet verbonden: scan de code";
+  hostState.classList.toggle("ok", slots.host);
+  if (gameStarted && hostWasJoined && !slots.host) showToast("Hosttelefoon losgekoppeld: scan de QR-code in het menu links");
+  if (gameStarted && !hostWasJoined && slots.host) showToast("Hosttelefoon weer verbonden");
+  hostWasJoined = slots.host;
 
   if (gameStarted) { broadcastState(); return; } // telefoon die tijdens het spel (opnieuw) joint
   clearTimeout(autoStartTimer);
@@ -601,6 +615,7 @@ $("dice-mode").addEventListener("click", (e) => {
 });
 applyDiceMode();
 $("btn-back").addEventListener("click", () => {
+  $("side-host").hidden = true;
   clearTimeout(autoStartTimer);
   Lobby.close();
   showScreen("settings");
@@ -1137,6 +1152,7 @@ function goToMainMenu() {
   Cards.clear(true);
   setTimeout(() => { if (!gameStarted) Boats.stop(); }, 1000); // na het uitfaden van het bord
   Lobby.close();
+  $("side-host").hidden = true;
   $("table").classList.add("hidden");
   setTimeout(() => {
     document.body.classList.remove("game-started", "show-debug"); // zodat de fade-in volgende keer opnieuw speelt

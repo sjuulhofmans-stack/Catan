@@ -554,6 +554,15 @@ body.game-started .player-panel { animation: fade-in 1.5s ease forwards 2.4s; }
 
 .side-menu.open { transform: translateX(0); }
 
+/* Host-QR onderin het zijmenu: opnieuw joinen als de hosttelefoon is weggevallen */
+.side-host { margin-top: auto; display: flex; flex-direction: column; gap: 1vmin; }
+.side-host[hidden] { display: none; }
+.qr.qr-side { width: 100%; height: auto; aspect-ratio: 1; padding: 1.2vmin; box-sizing: border-box; }
+.side-host-code { margin: 0; font-size: 2vmin; color: var(--muted); }
+.side-host-code b { color: #fff; letter-spacing: 0.15em; }
+.side-host-state { margin: 0; font-size: 1.9vmin; color: #ff8a80; }
+.side-host-state.ok { color: #9be39b; }
+
 .side-menu-title {
   margin: 0 0 1vmin;
   font-size: 2vmin;
