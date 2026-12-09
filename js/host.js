@@ -2,7 +2,9 @@
 // Zet een speler fysiek een dorp, stad of straat neer, dan tikt de host hier aan waar.
 // Het bord (index.html) is de baas: het krijgt "build"/"remove"/"undo" en stuurt "builds" terug.
 //   bord -> host: welcome, full, board (tegels, hoekpunten, randen, spelers), builds, state
-//   host -> bord: build { kind, id, seat }, remove { id }, undo, rover { id } (na een 7, na bevestigen)
+//   host -> bord: build { kind, id, seat }, remove { id }, undo, rover { id } (na een 7, na bevestigen),
+//                 dev { card } (ontwikkelingskaart voor de speler aan de beurt)
+//   bord -> host: dev { cards: [{ id, name, vp, left, total }], busy }
 //   state.rover = { tile, choosing }: waar de struikrover staat en of hij verzet moet worden
 const PREFIX = "hexbord-";
 const NS = "http://www.w3.org/2000/svg";
@@ -120,6 +122,8 @@ function onMessage(msg) {
       rover = msg.rover || { tile: null, choosing: false };
       if (!rover.choosing) roverPick = null;
       roverSent = false;
+      devBusy = Boolean(msg.devBusy);
+      if (current?.seat !== devSeat) { devSeat = current?.seat ?? null; devOpen = false; devPick = null; }
       // Opbouw: na het dorp meteen door naar de straat (en bij 2 + 2 weer terug naar het dorp)
       if (setup) {
         const next = setup.dorp > setup.straat ? "straat" : setup.dorp < setup.need ? "dorp" : null;
@@ -131,6 +135,7 @@ function onMessage(msg) {
       renderTools();
       renderBuilds(); // oplichtende dorpen volgen de speler aan de beurt
       renderRover();
+      renderDev();
       break;
     }
     case "reject":
@@ -138,8 +143,70 @@ function onMessage(msg) {
       navigator.vibrate?.([30, 60, 30]);
       if (roverSent) { roverSent = false; renderRover(); }
       break;
+    case "dev":
+      devCards = msg.cards || [];
+      devBusy = Boolean(msg.busy);
+      if (devPick && !devCards.some((c) => c.id === devPick && c.left > 0)) devPick = null;
+      renderTools();
+      renderDev();
+      break;
   }
 }
+
+// ---------- Ontwikkelingskaarten ----------
+// Knop "Kaart": paneel met de kaarten die meedoen; tik = kiezen, "Spelen" = naar het bord (voor de speler aan de beurt)
+let devCards = [];         // [{ id, name, vp, left, total }]
+let devBusy = false;       // bord speelt nog een kaart af
+let devOpen = false;
+let devPick = null;
+let devSeat = null;        // paneel sluit bij een nieuwe beurt
+
+function canPlayDev() {
+  return started && (phase === "roll" || phase === "rolled") && devCards.length > 0;
+}
+
+// Welk paneel staat er onder de spelers: gereedschap, struikrover of kaarten
+function renderPanels() {
+  const choosing = started && rover.choosing;
+  const dev = devOpen && !choosing;
+  $("rover-panel").hidden = !choosing;
+  $("dev-panel").hidden = !dev;
+  $("tools").hidden = choosing || dev;
+}
+
+function renderDev() {
+  if (devOpen && !canPlayDev()) { devOpen = false; devPick = null; }
+  renderPanels();
+  if (!devOpen) return;
+  $("dev-title").textContent = current ? `Kaart voor ${current.name}` : "Ontwikkelingskaart";
+  const grid = $("dev-grid");
+  grid.replaceChildren();
+  for (const c of devCards) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = `dev-card${c.id === devPick ? " picked" : ""}`;
+    b.disabled = c.left <= 0;
+    b.innerHTML = `<img src="assets/devcards/${c.id}.webp" alt=""><span class="dev-left"></span>`;
+    b.querySelector(".dev-left").textContent = c.vp ? (c.left > 0 ? "+1 punt" : "gespeeld") : (c.left > 0 ? `nog ${c.left}` : "op");
+    b.addEventListener("click", () => { devPick = c.id; navigator.vibrate?.(20); renderDev(); });
+    grid.append(b);
+  }
+  const pick = devCards.find((c) => c.id === devPick);
+  $("btn-dev-play").disabled = !pick || devBusy;
+  $("btn-dev-play").textContent = devBusy ? "Even wachten…" : pick ? `${pick.name} spelen` : "Spelen";
+}
+
+$("btn-dev").addEventListener("click", () => {
+  if (!canPlayDev()) return;
+  devOpen = true;
+  devPick = null;
+  renderDev();
+});
+$("btn-dev-cancel").addEventListener("click", () => { devOpen = false; devPick = null; renderDev(); });
+$("btn-dev-play").addEventListener("click", () => {
+  if (!devPick || devBusy) return;
+  if (send({ type: "dev", card: devPick })) { devOpen = false; devPick = null; renderDev(); }
+});
 
 let phase = null;
 let setup = null;          // opbouw: { need, dorp, straat, ready }
@@ -161,6 +228,7 @@ function renderTools() {
     b.disabled = noBuild || (phase === "setup" && b.dataset.tool === "stad");
   });
   if (noBuild) $("btn-undo").disabled = true;
+  $("btn-dev").disabled = !canPlayDev();
   renderStock();
 }
 
@@ -274,8 +342,7 @@ function renderRover() {
   if (pick) layer.append(roverFigure(pick, "h-rover-fig ghost"));
 
   // Paneel in plaats van het gereedschap
-  $("rover-panel").hidden = !choosing;
-  $("tools").hidden = choosing;
+  renderPanels();
   $("rover-pick").textContent = pick
     ? `${TERRAIN_NAMES[pick.terrain] ?? pick.terrain}${pick.number ? ` (${pick.number})` : ""}`
     : "Tik een tegel aan";

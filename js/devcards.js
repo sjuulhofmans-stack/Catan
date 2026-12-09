@@ -1,0 +1,403 @@
+// Ontwikkelingskaarten (eigen ontwerp, assets/devcards/<id>.webp).
+// - Menu "Ontwikkelingskaarten": kiezen welke kaarten meedoen (actiekaarten met aantal, overwinningspunten aan/uit).
+//   Bewaard in localStorage (KEY).
+// - In het spel: de host kiest op de telefoon een kaart voor de speler aan de beurt; main.js roept play() aan.
+//   De kaart vliegt dicht van het spelersvak naar het midden van het eiland, draait om en schittert (stralen,
+//   gloed, glansstreep, sterretjes). Na een paar seconden vliegt hij naar de stapel naast het spelersvak.
+//   Elke overwinningspuntkaart bestaat één keer (+1 punt); van de actiekaarten zoveel als ingesteld.
+const DevCards = (() => {
+  const DEFS = [
+    { id: "ridder", name: "Ridder", count: 14 },
+    { id: "monopolie", name: "Monopolie", count: 2 },
+    { id: "stratenbouw", name: "Stratenbouw", count: 2 },
+    { id: "overvloed", name: "Jaar van overvloed", count: 2 },
+    { id: "bibliotheek", name: "Bibliotheek", vp: true },
+    { id: "markt", name: "Markt", vp: true },
+    { id: "parlement", name: "Parlement", vp: true },
+    { id: "aartsbisschop", name: "Aartsbisschop", vp: true },
+    { id: "universiteit", name: "Universiteit", vp: true },
+  ];
+  const BY_ID = Object.fromEntries(DEFS.map((d) => [d.id, d]));
+  const KEY = "hexbord-devcards";
+  const MAX_COUNT = 20;
+  const src = (id) => `assets/devcards/${id}.webp`;
+  DEFS.forEach((d) => { new Image().src = src(d.id); }); // vooraf laden: de eerste vlucht hapert niet
+
+  // Tijden van de animatie (ms)
+  const FLY_IN = 1150, HOLD = 3600, FLY_OUT = 1100;
+
+  // ---------- Instellingen ----------
+  const defaults = () => Object.fromEntries(DEFS.map((d) => [d.id, d.vp ? 1 : d.count]));
+  let config = load();
+
+  function load() {
+    const c = defaults();
+    try {
+      const saved = JSON.parse(localStorage.getItem(KEY) || "null");
+      if (saved) for (const d of DEFS) if (Number.isFinite(saved[d.id])) c[d.id] = Math.max(0, Math.min(d.vp ? 1 : MAX_COUNT, saved[d.id]));
+    } catch { /* kapotte opslag: standaard */ }
+    return c;
+  }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(config)); } catch { /* opslag geblokkeerd */ }
+  }
+
+  // Keuzescherm in het menu: per kaart het plaatje, actiekaarten met − n +, overwinningspunten aan/uit
+  function renderMenu(box) {
+    box.replaceChildren();
+    for (const d of DEFS) {
+      const n = config[d.id];
+      const item = document.createElement("div");
+      item.className = `dev-opt${n ? "" : " off"}${d.vp ? " vp" : ""}`;
+      item.innerHTML = `<button type="button" class="dev-opt-card" aria-label="${d.name} aan/uit"><img src="${src(d.id)}" alt=""></button>`;
+      const ctl = document.createElement("div");
+      ctl.className = "dev-opt-ctl";
+      if (d.vp) {
+        ctl.innerHTML = `<button type="button" class="dev-toggle">${n ? "Doet mee" : "Doet niet mee"}</button>`;
+      } else {
+        ctl.innerHTML = `<button type="button" class="dev-step" data-d="-1" aria-label="Minder">−</button>
+          <span class="dev-count">${n}</span>
+          <button type="button" class="dev-step" data-d="1" aria-label="Meer">+</button>`;
+        ctl.querySelector('[data-d="-1"]').disabled = n <= 0;
+        ctl.querySelector('[data-d="1"]').disabled = n >= MAX_COUNT;
+      }
+      item.append(ctl);
+      // Klik op de kaart: aan/uit (actiekaart uit = 0, weer aan = standaardaantal)
+      item.querySelector(".dev-opt-card").addEventListener("click", () => {
+        config[d.id] = config[d.id] ? 0 : (d.vp ? 1 : d.count);
+        save(); renderMenu(box);
+      });
+      item.querySelector(".dev-toggle")?.addEventListener("click", () => {
+        config[d.id] = config[d.id] ? 0 : 1;
+        save(); renderMenu(box);
+      });
+      item.querySelectorAll(".dev-step").forEach((b) => b.addEventListener("click", () => {
+        config[d.id] = Math.max(0, Math.min(MAX_COUNT, config[d.id] + Number(b.dataset.d)));
+        save(); renderMenu(box);
+      }));
+      // Actiekaarten op de eerste rij, overwinningspunten op de tweede
+      if (d.vp && !box.querySelector(".dev-break")) box.append(Object.assign(document.createElement("div"), { className: "dev-break" }));
+      box.append(item);
+    }
+  }
+
+  function resetConfig() { config = defaults(); save(); }
+  function summary() {
+    const action = DEFS.filter((d) => !d.vp).reduce((s, d) => s + config[d.id], 0);
+    const vp = DEFS.filter((d) => d.vp).reduce((s, d) => s + config[d.id], 0);
+    return `${action} actiekaarten · ${vp} overwinningspunten`;
+  }
+
+  // ---------- Spelstand ----------
+  let deck = {};     // id -> nog te spelen
+  let played = {};   // seat -> [id] in volgorde van spelen (geland)
+  let busy = false;  // er vliegt/schittert een kaart
+  let model = null;
+  let stage = null;  // laag voor de vliegende kaart
+  const piles = {};  // seat -> div naast het spelersvak
+  let timers = [];
+
+  function newGame(boardModel) {
+    model = boardModel;
+    deck = { ...config };
+    played = {};
+    clear();
+  }
+
+  // Waarom (niet) spelen? -> foutmelding of null
+  function check(id) {
+    const d = BY_ID[id];
+    if (!d) return "Onbekende kaart";
+    if (!deck[id]) return d.vp ? `${d.name} is al gespeeld` : `${d.name}: alle kaarten zijn al gespeeld`;
+    if (busy) return "Er wordt al een kaart gespeeld";
+    return null;
+  }
+
+  function vpOf(seat) { return (played[seat] || []).filter((id) => BY_ID[id].vp).length; }
+  function knightsOf(seat) { return (played[seat] || []).filter((id) => id === "ridder").length; }
+
+  // Voor de hosttelefoon
+  function info() {
+    return DEFS.filter((d) => config[d.id] > 0).map((d) => ({ id: d.id, name: d.name, vp: Boolean(d.vp), left: deck[d.id] ?? 0, total: config[d.id] }));
+  }
+
+  // ---------- Animatie ----------
+  const isTop = (seat) => seat === "tl" || seat === "tr";
+  const isLeft = (seat) => seat === "tl" || seat === "bl";
+  const vmin = () => Math.min(innerWidth, innerHeight) / 100;
+
+  function ensureStage() {
+    if (stage) return stage;
+    stage = document.createElement("div");
+    stage.id = "dev-stage";
+    $("table").appendChild(stage);
+    return stage;
+  }
+
+  // Midden en hoogte van het eiland op het scherm
+  function islandBox() {
+    const ctm = $("board").getScreenCTM();
+    let l = Infinity, r = -Infinity, t = Infinity, b = -Infinity;
+    for (const tile of model.tiles) {
+      for (const c of tile.corners) {
+        const p = new DOMPoint(c.x, c.y).matrixTransform(ctm);
+        l = Math.min(l, p.x); r = Math.max(r, p.x); t = Math.min(t, p.y); b = Math.max(b, p.y);
+      }
+    }
+    return { x: (l + r) / 2, y: (t + b) / 2, w: r - l, h: b - t, l, r, t, b };
+  }
+
+  // Stapel naast het spelersvak (richting het midden van de tafelrand); groepen: per actiekaart, alle punten samen.
+  // Past het niet tot de eerste tegel, dan schuiven de kaarten over elkaar en daarna worden ze kleiner.
+  function groupsOf(seat, extra) {
+    const list = [...(played[seat] || []), ...(extra ? [extra] : [])];
+    const order = ["ridder", "monopolie", "stratenbouw", "overvloed", "vp"];
+    const g = {};
+    for (const id of list) {
+      const key = BY_ID[id].vp ? "vp" : id;
+      (g[key] ||= { key, ids: [] }).ids.push(id);
+    }
+    return order.filter((k) => g[k]).map((k) => g[k]);
+  }
+
+  function tileBoxes() {
+    const ctm = $("board").getScreenCTM();
+    return model.tiles.map((t) => {
+      const ps = t.corners.map((c) => new DOMPoint(c.x, c.y).matrixTransform(ctm));
+      const xs = ps.map((p) => p.x), ys = ps.map((p) => p.y);
+      return { l: Math.min(...xs), r: Math.max(...xs), t: Math.min(...ys), b: Math.max(...ys) };
+    });
+  }
+
+  // Bouwt de stapel van één speler; pending = id dat nog aan komt vliegen (plek bestaat al, kaart nog onzichtbaar)
+  function buildPile(seat, pending = null) {
+    const panelEl = document.querySelector(`.player-panel[data-seat="${seat}"]`);
+    if (!panelEl || !model) return null;
+    const groups = groupsOf(seat, pending);
+    let el = piles[seat];
+    if (!el) {
+      el = piles[seat] = document.createElement("div");
+      el.className = `dev-pile pile-${seat}`;
+      $("table").appendChild(el);
+    }
+    el.replaceChildren();
+    if (!groups.length) return null;
+    const v = vmin();
+    const panel = panelEl.getBoundingClientRect();
+    const left = isLeft(seat);
+    const GAP = 1.6 * v, MARGIN = 1.6 * v, BADGE = 1.6 * v;
+    const G = groups.length;
+    let h = panel.height * 0.86, w = h / 1.4;
+    const y0 = panel.top + (panel.height - h) / 2;
+    const boxes = tileBoxes();
+    const room = () => {
+      let r = left ? innerWidth - panel.right : panel.left;
+      for (const b of boxes) {
+        if (b.b < y0 - BADGE || b.t > y0 + h) continue;
+        r = Math.min(r, left ? b.l - panel.right : panel.left - b.r);
+      }
+      return Math.max(w * 0.6, r - GAP - MARGIN);
+    };
+    const avail = room();
+    let step = w + 1 * v;
+    if (G > 1 && (G - 1) * step + w > avail) step = Math.max(w * 0.4, (avail - w) / (G - 1));
+    if ((G - 1) * step + w > avail) {
+      const k = avail / ((G - 1) * step + w);
+      w *= Math.max(0.55, k); h = w * 1.4; step *= Math.max(0.55, k);
+    }
+    const width = (G - 1) * step + w;
+    Object.assign(el.style, {
+      left: `${left ? panel.right + GAP : panel.left - GAP - width}px`,
+      top: `${panel.top + (panel.height - h) / 2}px`,
+      width: `${width}px`,
+      height: `${h}px`,
+    });
+    let slot = null;
+    groups.forEach((g, k) => {
+      const grp = document.createElement("div");
+      grp.className = "dev-group";
+      // De eerste groep (ridders) ligt het dichtst bij het vak; bij de bovenste spelers staat de stapel
+      // op z'n kop (180°), dus daar gespiegeld
+      const x = left !== isTop(seat) ? k * step : width - w - k * step;
+      Object.assign(grp.style, { left: `${x}px`, width: `${w}px`, height: `${h}px`, zIndex: String(10 - k) });
+      const ids = g.ids;
+      const last = ids[ids.length - 1];
+      const shownBefore = pending && last === pending ? ids[ids.length - 2] : last;
+      // De onderste kaart (wat er al lag) + bij een binnenvliegende kaart de nieuwe erbovenop (nog onzichtbaar)
+      if (shownBefore) grp.append(cardImg(shownBefore, "dev-pcard"));
+      if (pending && last === pending) {
+        slot = cardImg(pending, "dev-pcard pending");
+        grp.append(slot);
+      }
+      const n = ids.length - (pending && last === pending ? 1 : 0);
+      const badge = document.createElement("span");
+      badge.className = "dev-count-badge";
+      badge.textContent = g.key === "vp" ? `+${n}` : `×${n}`;
+      badge.dataset.n = String(n);
+      if (g.key === "vp") badge.classList.add("vp");
+      grp.append(badge);
+      el.append(grp);
+    });
+    return slot;
+  }
+
+  function cardImg(id, cls) {
+    const img = document.createElement("img");
+    img.className = cls;
+    img.src = src(id);
+    img.alt = BY_ID[id].name;
+    return img;
+  }
+
+  function relayout() {
+    for (const seat in piles) buildPile(seat);
+  }
+  window.addEventListener("resize", () => { if (model) relayout(); });
+
+  // Speel kaart `id` voor speler `player` ({seat, name, color}). onLanded() als hij op de stapel ligt.
+  function play(player, id, { onLanded } = {}) {
+    const err = check(id);
+    if (err) return err;
+    const d = BY_ID[id];
+    deck[id]--;
+    busy = true;
+    const seat = player.seat;
+    ensureStage();
+    const v = vmin();
+    const isl = islandBox();
+    const H = Math.min(56 * v, isl.h * 0.78), W = H / 1.4;
+    const rot = isTop(seat) ? 180 : 0;
+    const panel = document.querySelector(`.player-panel[data-seat="${seat}"]`).getBoundingClientRect();
+    const from = { x: panel.left + panel.width / 2, y: panel.top + panel.height / 2 };
+    const mid = { x: isl.x, y: isl.y };
+
+    // Achtergrond: stralen + gloed (los van de kaart, zodat ze niet meedraaien met de flip)
+    const fx = document.createElement("div");
+    fx.className = "dev-fx";
+    fx.style.setProperty("--c", player.color);
+    fx.style.left = `${mid.x}px`;
+    fx.style.top = `${mid.y}px`;
+    fx.style.setProperty("--size", `${H * 2.1}px`);
+    fx.innerHTML = `<div class="dev-rays"></div><div class="dev-rays slow"></div><div class="dev-halo"></div><div class="dev-burst"></div>`;
+    stage.append(fx);
+
+    // De kaart: voorkant + achterkant (draait om bij aankomst), glansstreep over de voorkant
+    const card = document.createElement("div");
+    card.className = "dev-fly";
+    Object.assign(card.style, { width: `${W}px`, height: `${H}px` });
+    card.innerHTML = `
+      <div class="dev-flip">
+        <div class="dev-face dev-front">
+          <img src="${src(id)}" alt="">
+          <div class="dev-shine" style="-webkit-mask-image:url(${src(id)});mask-image:url(${src(id)})"></div>
+        </div>
+        <div class="dev-face dev-back"><span class="dev-back-hex"></span></div>
+      </div>
+      <div class="dev-caption"></div>`;
+    card.querySelector(".dev-caption").textContent = `${player.name} speelt ${d.vp ? "een overwinningspunt" : d.name}`;
+    card.style.setProperty("--c", player.color);
+    stage.append(card);
+    const flip = card.querySelector(".dev-flip");
+    const at = (p, s, r) => `translate(${p.x - W / 2}px, ${p.y - H / 2}px) rotate(${r}deg) scale(${s})`;
+    const startScale = Math.max(0.12, (panel.height * 0.8) / H);
+
+    // 1. Dicht vanaf het vak naar het midden, in een boog, en daar omdraaien
+    const ctrl = { x: (from.x + mid.x) / 2 + (mid.y - from.y) * 0.25, y: (from.y + mid.y) / 2 - (mid.x - from.x) * 0.12 };
+    const inAnim = card.animate([
+      { transform: at(from, startScale, rot - 30), opacity: 0 },
+      { transform: at(from, startScale * 1.1, rot - 24), opacity: 1, offset: 0.1 },
+      { transform: at(ctrl, 0.7, rot - 8), offset: 0.55 },
+      { transform: at(mid, 1.08, rot + 2), offset: 0.88 },
+      { transform: at(mid, 1, rot) },
+    ], { duration: FLY_IN, easing: "cubic-bezier(0.4, 0.05, 0.3, 1)", fill: "forwards" });
+    flip.animate([
+      { transform: "rotateY(180deg)" },
+      { transform: "rotateY(180deg)", offset: 0.5 },
+      { transform: "rotateY(0deg)" },
+    ], { duration: FLY_IN, easing: "cubic-bezier(0.5, 0, 0.3, 1.2)", fill: "forwards" });
+
+    // 2. In het midden: flits, stralen, glans, sterretjes, rustig zweven
+    timers.push(setTimeout(() => {
+      fx.classList.add("on");
+      card.classList.add("shining");
+      card.animate([
+        { transform: at(mid, 1, rot) },
+        { transform: at(mid, 1.035, rot + 0.6) },
+        { transform: at(mid, 1, rot) },
+      ], { duration: 1800, iterations: 2, easing: "ease-in-out" });
+      sparkle(stage, mid, W, H, HOLD - 400);
+    }, FLY_IN * 0.9));
+
+    // 3. Naar de stapel naast het spelersvak
+    timers.push(setTimeout(() => {
+      fx.classList.remove("on");
+      fx.classList.add("off");
+      card.classList.remove("shining");
+      card.classList.add("leaving");
+      const slot = buildPile(seat, id);
+      const r = slot ? slot.getBoundingClientRect() : { left: from.x, top: from.y, width: 0, height: 0 };
+      const to = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      const s = Math.max(0.05, r.height / H);
+      const out = card.animate([
+        { transform: at(mid, 1, rot) },
+        { transform: at(mid, 1.1, rot - 4), offset: 0.15 },
+        { transform: at(to, s, rot) },
+      ], { duration: FLY_OUT, easing: "cubic-bezier(0.5, 0, 0.25, 1)", fill: "forwards" });
+      out.onfinish = () => {
+        card.remove();
+        fx.remove();
+        (played[seat] ||= []).push(id);
+        if (slot?.isConnected) {
+          slot.classList.remove("pending");
+          slot.classList.add("landed");
+          const badge = slot.parentElement.querySelector(".dev-count-badge");
+          const n = Number(badge.dataset.n) + 1;
+          badge.dataset.n = String(n);
+          badge.textContent = badge.classList.contains("vp") ? `+${n}` : `×${n}`;
+          badge.classList.add("bump");
+        } else buildPile(seat); // tussendoor opnieuw opgebouwd (bijv. venstermaat): gewoon opnieuw tekenen
+        busy = false;
+        onLanded?.(d);
+      };
+    }, FLY_IN + HOLD));
+    void inAnim;
+    return null;
+  }
+
+  // Vierpuntige sterretjes rond en op de kaart
+  function sparkle(layer, mid, W, H, ms) {
+    const end = performance.now() + ms;
+    const spawn = () => {
+      if (performance.now() > end || !layer.isConnected) return;
+      for (let i = 0; i < 2; i++) {
+        const s = document.createElement("span");
+        s.className = "dev-spark";
+        const onCard = Math.random() < 0.45;
+        const x = mid.x + (Math.random() - 0.5) * W * (onCard ? 0.95 : 1.7);
+        const y = mid.y + (Math.random() - 0.5) * H * (onCard ? 0.95 : 1.4);
+        const size = (0.8 + Math.random() * 1.8) * vmin();
+        Object.assign(s.style, { left: `${x}px`, top: `${y}px`, width: `${size}px`, height: `${size}px`, animationDuration: `${700 + Math.random() * 700}ms` });
+        s.addEventListener("animationend", () => s.remove());
+        layer.append(s);
+      }
+      timers.push(setTimeout(spawn, 70));
+    };
+    spawn();
+  }
+
+  // Menu / nieuw potje: alles weg
+  function clear() {
+    timers.forEach(clearTimeout);
+    timers = [];
+    busy = false;
+    stage?.replaceChildren();
+    for (const seat in piles) { piles[seat].remove(); delete piles[seat]; }
+  }
+
+  return {
+    DEFS, renderMenu, resetConfig, summary,
+    newGame, check, play, clear, info, vpOf, knightsOf,
+    get busy() { return busy; },
+    get played() { return played; },
+  };
+})();

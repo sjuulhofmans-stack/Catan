@@ -155,7 +155,7 @@ button { font: inherit; cursor: pointer; border: none; }
 .player.at-turn { border-color: #3b4a43; }
 .player.selected { border-color: var(--c); background: #24312b; }
 
-.tools { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.tools { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
 .tool {
   display: flex; flex-direction: column; align-items: center; gap: 3px;
   padding: 8px 2px; border-radius: 10px;
@@ -188,6 +188,29 @@ button { font: inherit; cursor: pointer; border: none; }
   padding: 12px; border-radius: 10px;
   background: var(--accent); color: #1a1a1a; font-size: 19px; font-weight: 800;
 }
+
+/* Ontwikkelingskaarten: knop "Kaart" in blauw, paneel met de kaarten (vervangt het gereedschap) */
+.tool-dev { color: #c9d6f0; }
+.dev-panel {
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 8px; border-radius: 10px;
+  background: #141c2e; border: 2px solid #4a6aa8;
+}
+.dev-title { font-family: Cinzel, Georgia, serif; font-weight: 800; font-size: 15px; color: #c9d6f0; text-align: center; }
+.dev-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+.dev-card {
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  min-width: 0; min-height: 0; padding: 3px; border-radius: 8px;
+  background: #1c2638; border: 2px solid #1c2638; color: var(--text);
+}
+.dev-card img { width: 100%; height: auto; display: block; }
+.dev-left { font-size: 11px; font-weight: 700; color: #c9d6f0; white-space: nowrap; }
+.dev-card.picked { background: #3a2616; border-color: var(--gold); }
+.dev-card.picked .dev-left { color: var(--gold-light); }
+.dev-card:disabled img { filter: grayscale(1) brightness(0.45); }
+.dev-actions { display: grid; grid-template-columns: 1fr 2fr; gap: 6px; }
+.dev-cancel { padding: 10px; border-radius: 10px; background: var(--btn-bg); color: var(--text); font-weight: 700; }
+.dev-play { padding: 10px; border-radius: 10px; background: var(--accent); color: #1a1a1a; font-size: 17px; font-weight: 800; }
 
 /* ---------- Liggend: bord links, rechts één kolom met beurt, spelers en gereedschap onder elkaar ---------- */
 @media (orientation: landscape) {
@@ -224,6 +247,19 @@ button { font: inherit; cursor: pointer; border: none; }
   .tool svg { width: 20px; height: 20px; flex-shrink: 0; }
   .rover-panel { flex: 1; justify-content: center; gap: 4px; padding: 6px 8px; }
   .rover-ok { padding: 8px; font-size: 17px; }
+  /* Kaarten: paneel vult de resthoogte, twee rijen die meekrimpen */
+  .dev-panel { flex: 1; min-height: 0; gap: 4px; padding: 5px; }
+  .dev-grid { flex: 1; min-height: 0; grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 3px; }
+  .dev-card { padding: 2px; overflow: hidden; }
+  .dev-card img { flex: 1 1 0; min-height: 0; width: 100%; height: 100%; object-fit: contain; }
+  .dev-left { font-size: 10px; }
+  .dev-cancel, .dev-play { padding: 6px; font-size: 14px; }
+}
+
+/* Liggend maar hoog (tablet, laptop): kaarten 3 × 3, dan worden ze groter */
+@media (orientation: landscape) and (min-height: 560px) {
+  .dev-grid { grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, minmax(0, 1fr)); }
+  .dev-left { font-size: 12px; }
 }
 
 /* Heel lage telefoon (adresbalk in beeld): spelers in twee kolommen, zodat alles zonder scrollen past */
