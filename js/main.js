@@ -157,6 +157,7 @@ function handleHostMessage(msg) {
       return;
     }
     if (msg.kind === "stad" && have?.kind !== "dorp") { rejectHost("Een stad komt op een eigen dorp"); return; }
+    if (msg.kind === "dorp" && have?.kind === "stad") { rejectHost("Een stad kan geen dorp meer worden"); return; }
     // Afstandsregel: geen dorp direct naast een ander dorp of een stad (van wie dan ook)
     if (msg.kind === "dorp" && !have) {
       const close = model.edges

@@ -103,6 +103,9 @@ button { font: inherit; cursor: pointer; border: none; }
 .h-road-edge { stroke-width: 0.24; stroke-linecap: round; }
 .h-road { stroke-width: 0.16; stroke-linecap: round; }
 .h-town { stroke-width: 0.13; stroke-linejoin: round; }
+/* Stad gekozen: eigen dorpen van de speler aan de beurt lichten op */
+.h-target { fill: rgba(255, 215, 90, 0.35); stroke: #ffd75a; stroke-width: 0.05; animation: h-target 1.4s ease-in-out infinite; }
+@keyframes h-target { 50% { fill-opacity: 0.1; stroke-opacity: 0.4; } }
 .h-hint { fill: none; stroke: #fff; stroke-width: 0.06; stroke-dasharray: 0.08 0.06; }
 
 .host-msg {
