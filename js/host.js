@@ -104,9 +104,11 @@ function onMessage(msg) {
       builds = msg.builds;
       points = msg.points || {};
       turnNo = msg.turn ?? null;
+      if (msg.max) buildMax = msg.max;
       $("btn-undo").disabled = !msg.canUndo;
       renderBuilds();
       renderPlayers();
+      renderStock();
       break;
     case "state": {
       started = msg.started !== false;
@@ -159,6 +161,21 @@ function renderTools() {
     b.disabled = noBuild || (phase === "setup" && b.dataset.tool === "stad");
   });
   if (noBuild) $("btn-undo").disabled = true;
+  renderStock();
+}
+
+// Voorraad van de speler aan de beurt: badge per knop met wat er nog over is (bord stuurt de maxima mee)
+let buildMax = null;
+function renderStock() {
+  document.querySelectorAll("#tools [data-tool]").forEach((b) => {
+    const kind = b.dataset.tool;
+    let badge = b.querySelector(".tool-left");
+    if (!buildMax || !(kind in buildMax) || !current) { badge?.remove(); return; }
+    if (!badge) { badge = document.createElement("span"); badge.className = "tool-left"; b.append(badge); }
+    const left = buildMax[kind] - (builds || []).filter((x) => x.seat === current.seat && x.kind === kind).length;
+    badge.textContent = Math.max(0, left);
+    badge.classList.toggle("empty", left <= 0);
+  });
 }
 
 // ---------- Tekenen ----------
