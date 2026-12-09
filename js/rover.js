@@ -1,19 +1,22 @@
 // De rover: een donkere gestalte die op een landtegel staat en die tegel verduistert
 // (ook het nummerfiche wordt gedimd). Eigen SVG-laag boven de fiches, met dezelfde viewBox als het bord.
 // - Begin van het spel: op de woestijn (als die er is).
-// - Na een 7 (of met toets R): kiesmodus; landtegels lichten op, klik = rover springt erheen.
+// - Na een 7 (of met toets R): kiesmodus; landtegels lichten op. De host kiest de tegel op de telefoon
+//   en bevestigt (place), of klik op het bord. De rover springt hoog op en komt met een BOEM neer:
+//   schokgolven, puin en een aardbeving op de tegel (de buren beven zachter mee).
 // Het bord dwingt niets af: de spelers handelen de rest (stelen, kaarten inleveren) zelf af.
 const Rover = (() => {
   const SVG_NS = "http://www.w3.org/2000/svg";
-  const JUMP_MS = 950;
+  const LEAP_MS = 1500;                // sprong: op, hangen, neerkomen
+  const QUAKE_MS = 1400;               // aardbeving na de klap
   const FIGURE_SCALE = 0.9;            // hoogte van de gestalte t.o.v. de tegelstraal
   const FIGURE_OFFSET = { x: -0.48, y: 0.5 }; // links naast het fiche, binnen de tegel
 
   let svg, boardSvg, model;
   let layerShade, layerHit, figure, hint;
   let tileId = null;                   // tegel waar de rover nu staat
-  let choosing = false, onPlaced = null;
-  let anim = 0;
+  let choosing = false, onPlaced = null, onCancel = null;
+  let anim = 0, moving = false;
 
   function el(name, attrs = {}) {
     const n = document.createElementNS(SVG_NS, name);
@@ -126,6 +129,7 @@ const Rover = (() => {
   function reset() {
     cancel();
     cancelAnimationFrame(anim);
+    moving = false;
     syncViewBox();
     clearShade(false);
     const desert = model.tiles?.find((t) => t.terrain === "woestijn");
@@ -142,19 +146,22 @@ const Rover = (() => {
   function hide() {
     cancel();
     cancelAnimationFrame(anim);
+    moving = false;
     clearShade(false);
     figure.style.display = "none";
     figure.classList.remove("appear");
     tileId = null;
   }
 
-  // Kiesmodus: klik op een landtegel. color = kleur van de speler die de rover verzet.
-  function choose({ color = "#ff5a5a", done } = {}) {
+  // Kiesmodus: klik op een landtegel (of de host kiest hem op de telefoon, zie place()).
+  // color = kleur van de speler die de rover verzet. done(tegel) na de landing, cancelled() bij annuleren.
+  function choose({ color = "#ff5a5a", done, cancelled } = {}) {
     if (!model.tiles) return;
     cancel();
     syncViewBox();
     choosing = true;
     onPlaced = done || null;
+    onCancel = cancelled || null;
     svg.classList.add("choosing");
     svg.style.setProperty("--c", color);
     for (const t of model.tiles) {
@@ -170,25 +177,37 @@ const Rover = (() => {
     }
   }
 
-  function cancel() {
+  // silent: geen cancelled()-melding (bij verzetten zelf)
+  function cancel(silent = false) {
     if (!choosing) return;
+    const cb = onCancel;
     choosing = false;
     onPlaced = null;
+    onCancel = null;
     svg.classList.remove("choosing");
     layerHit.replaceChildren();
     hint?.classList.remove("show");
+    if (!silent) cb?.();
+  }
+
+  // Van buitenaf (hosttelefoon): alleen in kiesmodus, op een andere landtegel
+  function place(id) {
+    const t = tileById(id);
+    if (!choosing || !t || !isLand(t) || id === tileId) return false;
+    moveTo(id);
+    return true;
   }
 
   function moveTo(id) {
     const to = tileById(id);
-    if (!to) return;
+    if (!to || moving) return;
     const done = onPlaced;
-    cancel();
+    cancel(true);
     const from = tileById(tileId);
     tileId = id;
-    clearShade(true);
-    drawShade(to);
     if (!from || figure.style.display === "none") {
+      clearShade(true);
+      drawShade(to);
       placeFigure(spot(to));
       figure.style.display = "";
       figure.classList.remove("appear");
@@ -197,24 +216,109 @@ const Rover = (() => {
       done?.(to);
       return;
     }
-    // Sprong in een boog: optillen, vliegen, neerkomen met een stofwolk
+    // Grote sprong: hoog opstijgen (komt naar je toe), even hangen, dan met een klap neerkomen
     const a = spot(from), b = spot(to);
     const dist = Math.hypot(b.x - a.x, b.y - a.y);
+    const peak = (1.6 + dist * 0.15) * model.size;
     const t0 = performance.now();
-    figure.classList.remove("appear", "land");
+    moving = true;
+    clearShade(true); // de oude tegel klaart op zodra hij weg is
+    figure.classList.remove("appear", "land", "slam");
     cancelAnimationFrame(anim);
     const step = (now) => {
-      const k = Math.min(1, (now - t0) / JUMP_MS);
-      const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
-      const lift = Math.sin(Math.PI * k) * (0.5 + dist * 0.12) * model.size;
-      placeFigure({ x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e }, 1 + Math.sin(Math.PI * k) * 0.25, lift);
+      const k = Math.min(1, (now - t0) / LEAP_MS);
+      // Horizontaal: rustig erheen, zodat hij boven de tegel hangt voor de val
+      const e = Math.min(1, k / 0.78);
+      const h = 1 - Math.pow(1 - e, 3);
+      // Verticaal: snel op (0–0,4), hangen (0,4–0,72), dan steeds harder omlaag (0,72–1)
+      let lift;
+      if (k < 0.4) lift = peak * Math.sin((k / 0.4) * Math.PI / 2);
+      else if (k < 0.72) lift = peak * (1 + 0.05 * Math.sin(((k - 0.4) / 0.32) * Math.PI));
+      else lift = peak * (1 - Math.pow((k - 0.72) / 0.28, 2.4));
+      const grow = 1 + (lift / peak) * 0.45;
+      placeFigure({ x: a.x + (b.x - a.x) * h, y: a.y + (b.y - a.y) * h }, grow, lift);
       if (k < 1) { anim = requestAnimationFrame(step); return; }
       placeFigure(b);
-      figure.classList.add("land");
-      dust(b);
+      moving = false;
+      void figure.getBBox();
+      figure.classList.add("slam");
+      impact(to);
       done?.(to);
     };
     anim = requestAnimationFrame(step);
+  }
+
+  // ---------- De klap: BOEM, schokgolven en een aardbeving op de tegel ----------
+  function impact(t) {
+    const c = t.center, s = model.size;
+    drawShade(t);
+    // Tegel, fiche en verduistering schudden samen; de buren beven zachter mee
+    const quake = (els, amp, delay = 0) => {
+      const kf = [];
+      const N = 16;
+      for (let i = 0; i <= N; i++) {
+        const f = i / N;
+        const decay = Math.pow(1 - f, 1.6);
+        // Pulsen: de tegel wordt in golven omlaag gedrukt (kleiner) en veert terug
+        const pulse = 1 - amp * 0.09 * decay * Math.abs(Math.cos(f * Math.PI * 3.5));
+        const dx = (i % 2 ? 1 : -1) * amp * 0.06 * s * decay * (0.6 + Math.random() * 0.4);
+        const dy = (Math.random() - 0.5) * amp * 0.08 * s * decay;
+        kf.push({ offset: f, transform: `translate(${dx}px, ${dy}px) scale(${pulse})` });
+      }
+      kf[N].transform = "translate(0px, 0px) scale(1)";
+      for (const n of els) {
+        if (!n) continue;
+        n.style.transformBox = "fill-box";
+        n.style.transformOrigin = "center";
+        n.animate(kf, { duration: QUAKE_MS, delay, easing: "linear" });
+      }
+    };
+    const parts = (id) => [
+      boardSvg.querySelector(`.tile[data-tile="${id}"] image`),
+      document.querySelector(`#tokens .token[data-tile="${id}"] .token-inner`),
+      layerShade.querySelector(`.rover-shade[data-tile="${id}"]:not(.out)`),
+    ];
+    quake(parts(t.id), 1);
+    for (const n of model.tiles) {
+      if (n.id === t.id || !isLand(n)) continue;
+      const d = Math.hypot(n.center.x - c.x, n.center.y - c.y) / s;
+      if (d < 1.9) quake(parts(n.id), 0.45, 60);       // directe buren
+      else if (d < 3.6) quake(parts(n.id), 0.18, 140);  // de ring daarachter
+    }
+
+    // Schokgolven: drie ringen die over het bord uitwaaieren
+    for (let i = 0; i < 3; i++) {
+      const ring = el("polygon", { class: "rover-shock", points: pts(t.corners) });
+      ring.style.animationDelay = `${i * 260}ms`;
+      ring.addEventListener("animationend", () => ring.remove());
+      svg.insertBefore(ring, figure);
+    }
+    // Flits en stofwolk op de landingsplek
+    const flash = el("polygon", { class: "rover-flash", points: pts(t.corners) });
+    flash.addEventListener("animationend", () => flash.remove());
+    svg.insertBefore(flash, figure);
+    dust(spot(t));
+    for (let i = 0; i < 9; i++) {
+      const ang = (i / 9) * Math.PI * 2 + Math.random() * 0.4;
+      const r = (0.5 + Math.random() * 0.45) * s;
+      const p = spot(t);
+      const chip = el("circle", { class: "rover-debris", cx: p.x, cy: p.y, r: (0.025 + Math.random() * 0.03) * s });
+      chip.style.setProperty("--dx", `${Math.cos(ang) * r}px`);
+      chip.style.setProperty("--dy", `${Math.sin(ang) * r * 0.6 - 0.25 * s}px`);
+      chip.style.animationDelay = `${Math.random() * 80}ms`;
+      chip.addEventListener("animationend", () => chip.remove());
+      svg.append(chip);
+    }
+
+    // BOEM: grote letters boven de tegel
+    const boem = el("g", { class: "rover-boem", transform: `translate(${c.x} ${c.y - 0.62 * s})` });
+    const inner = el("g", { class: "rover-boem-inner" });
+    const txt = el("text", { x: 0, y: 0 });
+    txt.textContent = "BOEM!";
+    inner.append(txt);
+    boem.append(inner);
+    boem.addEventListener("animationend", (e) => { if (e.target === inner) boem.remove(); });
+    svg.append(boem);
   }
 
   function dust(p) {
@@ -227,7 +331,7 @@ const Rover = (() => {
   }
 
   return {
-    init, reset, hide, choose, cancel,
+    init, reset, hide, choose, cancel, place,
     get choosing() { return choosing; },
     get tile() { return tileId; },
   };

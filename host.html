@@ -8,7 +8,7 @@
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&display=swap">
-  <link rel="stylesheet" href="css/host.css?v=80">
+  <link rel="stylesheet" href="css/host.css?v=81">
 </head>
 <body>
   <main id="step-join" class="join">
@@ -36,6 +36,7 @@
         <g id="hrot">
           <g id="h-tiles"></g>
           <g id="h-tokens"></g>
+          <g id="h-rover"></g>
           <g id="h-roads"></g>
           <g id="h-hint"></g>
           <g id="h-towns"></g>
@@ -63,10 +64,16 @@
         <button id="btn-undo" type="button" class="tool tool-undo" disabled>
           <svg viewBox="-1 -1 2 2" aria-hidden="true"><path class="line" d="M-0.3,-0.65 L-0.75,-0.25 L-0.3,0.15 M-0.7,-0.25 H0.2 A0.5,0.5 0 0 1 0.2,0.75 H-0.2"/></svg>Terug</button>
       </div>
+      <!-- Na een 7: tegel kiezen voor de struikrover, pas na bevestigen springt hij op het bord -->
+      <div id="rover-panel" class="rover-panel" hidden>
+        <span class="rover-title">Struikrover verzetten</span>
+        <span id="rover-pick" class="rover-pick">Tik een tegel aan</span>
+        <button id="btn-rover-ok" type="button" class="rover-ok" disabled>Bevestigen</button>
+      </div>
     </footer>
   </section>
 
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-  <script src="js/host.js?v=80"></script>
+  <script src="js/host.js?v=81"></script>
 </body>
 </html>

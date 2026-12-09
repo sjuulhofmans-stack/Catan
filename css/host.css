@@ -106,6 +106,22 @@ button { font: inherit; cursor: pointer; border: none; }
 /* Stad gekozen: eigen dorpen van de speler aan de beurt lichten op */
 .h-target { fill: rgba(255, 215, 90, 0.35); stroke: #ffd75a; stroke-width: 0.05; animation: h-target 1.4s ease-in-out infinite; }
 @keyframes h-target { 50% { fill-opacity: 0.1; stroke-opacity: 0.4; } }
+/* Struikrover: verduisterde tegel + gestalte; na een 7 pulseren de tegels waar hij heen kan */
+.h-rover-shade { fill: rgba(8, 4, 14, 0.55); pointer-events: none; transition: opacity 0.2s; }
+.h-rover-shade.leaving { opacity: 0.45; }
+.h-rover-fig { pointer-events: none; }
+.h-rover-fig.leaving { opacity: 0.4; }
+.h-rover-cloak { fill: #241c30; stroke: #c9b8ec; stroke-width: 0.03; }
+.h-rover-hood { fill: #1a1424; stroke: #c9b8ec; stroke-width: 0.03; }
+.h-rover-eye { fill: #ffd36a; }
+.h-rover-fig.ghost { animation: h-rover-ghost 1s ease-in-out infinite; }
+@keyframes h-rover-ghost { 50% { opacity: 0.6; } }
+.h-rover-target {
+  fill: rgba(255, 90, 90, 0.08); stroke: #ff6a5a; stroke-width: 0.045; stroke-linejoin: round;
+  pointer-events: none; animation: h-rover-target 1.5s ease-in-out infinite;
+}
+@keyframes h-rover-target { 50% { stroke-opacity: 0.35; } }
+.h-rover-target.picked { fill: rgba(255, 215, 90, 0.3); stroke: #ffd75a; stroke-width: 0.09; animation: none; }
 .h-hint { fill: none; stroke: #fff; stroke-width: 0.06; stroke-dasharray: 0.08 0.06; }
 
 .host-msg {
@@ -152,6 +168,19 @@ button { font: inherit; cursor: pointer; border: none; }
 .tool.selected { background: #3a2616; color: var(--gold-light); border-color: var(--gold); }
 .tool-remove.selected { background: #4a1a1d; color: #ffb3b3; border-color: #c0262e; }
 
+/* Paneel na een 7 (vervangt het gereedschap) */
+.rover-panel {
+  display: flex; flex-direction: column; align-items: stretch; gap: 6px;
+  padding: 8px 10px; border-radius: 10px;
+  background: #24141a; border: 2px solid #c0262e;
+}
+.rover-title { font-family: Cinzel, Georgia, serif; font-weight: 800; font-size: 16px; color: #ffb3b3; text-align: center; }
+.rover-pick { font-size: 17px; font-weight: 700; color: var(--gold-light); text-align: center; }
+.rover-ok {
+  padding: 12px; border-radius: 10px;
+  background: var(--accent); color: #1a1a1a; font-size: 19px; font-weight: 800;
+}
+
 /* ---------- Liggend: bord links, rechts één kolom met beurt, spelers en gereedschap onder elkaar ---------- */
 @media (orientation: landscape) {
   .host {
@@ -185,6 +214,8 @@ button { font: inherit; cursor: pointer; border: none; }
   .tools { flex: 1; grid-template-columns: 1fr; grid-auto-rows: minmax(28px, 1fr); gap: 4px; }
   .tool { flex-direction: row; justify-content: flex-start; gap: 10px; padding: 2px 12px; font-size: 15px; }
   .tool svg { width: 20px; height: 20px; flex-shrink: 0; }
+  .rover-panel { flex: 1; justify-content: center; gap: 4px; padding: 6px 8px; }
+  .rover-ok { padding: 8px; font-size: 17px; }
 }
 
 /* Heel lage telefoon (adresbalk in beeld): spelers in twee kolommen, zodat alles zonder scrollen past */
