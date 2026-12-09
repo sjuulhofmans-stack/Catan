@@ -103,6 +103,7 @@ function onMessage(msg) {
     case "builds":
       builds = msg.builds;
       points = msg.points || {};
+      turnNo = msg.turn ?? null;
       $("btn-undo").disabled = !msg.canUndo;
       renderBuilds();
       renderPlayers();
@@ -143,6 +144,7 @@ let setup = null;          // opbouw: { need, dorp, straat, ready }
 let rover = { tile: null, choosing: false }; // struikrover: waar hij staat en of hij verzet moet worden
 let roverPick = null;      // gekozen tegel, nog niet bevestigd
 let roverSent = false;     // bevestigd, wacht op het bord
+let turnNo = null;         // beurtnummer van het bord: weghalen kan alleen wat deze beurt gebouwd is
 
 function selectTool(name) {
   tool = name;
@@ -414,9 +416,10 @@ function onTap(e) {
   const built = (id) => builds.find((b) => b.id === id);
 
   if (tool === "weg") {
-    // Dichtstbijzijnde gebouwde stuk (hoekpunt of rand) van de speler aan de beurt
+    // Dichtstbijzijnde stuk (hoekpunt of rand) dat de speler aan de beurt deze beurt gebouwd heeft
     let best = null, bd = SNAP * board.size;
-    for (const b of builds.filter((x) => x.seat === buildSeat)) {
+    const fresh = builds.filter((x) => x.seat === buildSeat && x.turn === turnNo);
+    for (const b of fresh) {
       let x, y;
       if (b.kind === "straat") {
         const ed = board.edges.find((q) => q.id === b.id);
@@ -427,7 +430,7 @@ function onTap(e) {
       if (d < bd) { bd = d; best = b; }
     }
     if (best) { send({ type: "remove", id: best.id }); hint(best.id, best.kind); }
-    else flash("Tik op een eigen dorp, stad of straat");
+    else flash(fresh.length ? "Tik op een stuk van deze beurt" : "Deze beurt is nog niets gebouwd");
     return;
   }
 
@@ -450,7 +453,10 @@ function onTap(e) {
   if (!spot) { flash(tool === "straat" ? "Tik op een rand tussen twee tegels" : "Tik op een hoekpunt"); return; }
   const have = built(spot.id);
   // Nog eens hetzelfde stuk van dezelfde speler = weghalen (per ongeluk getikt)
-  if (have && have.kind === tool && have.seat === buildSeat) send({ type: "remove", id: spot.id });
+  if (have && have.kind === tool && have.seat === buildSeat) {
+    if (have.turn !== turnNo) { flash("Dit stuk is van een eerdere beurt"); return; }
+    send({ type: "remove", id: spot.id });
+  }
   else send({ type: "build", kind: tool, id: spot.id, seat: buildSeat });
   hint(spot.id, tool);
 }
