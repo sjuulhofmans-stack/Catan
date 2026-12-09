@@ -36,19 +36,21 @@ const MODE2={naast:'naast elkaar',achter:'achter elkaar',spreid:'uiteenlopend',s
 
 export class DiceRoller{
   constructor(host,o={}){this.host=host;this.onResult=o.onResult;
-    // Aanpassing De kolonisten van Gennep: lichter voor de GPU (geen preserveDrawingBuffer, pixelratio max. 1,5,
-    // schaduwkaart 1024). Een te zware eerste worp liet de GPU vastlopen; dan verloor ook de zee haar context.
-    const r=this.renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance'});r.setPixelRatio(Math.min(1.5,devicePixelRatio));r.outputColorSpace=THREE.SRGBColorSpace;
+    // Aanpassing De kolonisten van Gennep: lichter voor de GPU. Gemeten op Intel Iris Xe: dobbelstenen alleen (89 worpen)
+    // en het spel zonder dobbelstenen (39 worpen) gingen goed, samen crashte het GPU-proces rond worp 15 (wit scherm).
+    // Daarom: geen MSAA (schermvullend canvas, 4x geheugen) maar lichte supersampling, geen schaduwkaart (de stenen
+    // hebben een zachte blob-schaduw), geen preserveDrawingBuffer.
+    const r=this.renderer=new THREE.WebGLRenderer({antialias:false,alpha:true,powerPreference:'high-performance'});r.setPixelRatio(Math.min(1.5,Math.max(1.25,devicePixelRatio)));r.outputColorSpace=THREE.SRGBColorSpace;
     // Context kwijt: niets meer tekenen en een lopende worp meteen afronden (het bord bepaalt de uitslag toch)
     r.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();this.lost=true;console.warn('Dobbelstenen: WebGL-context kwijt');
       const busy=this.play||this.pending||this.fade;this.play=null;this.pending=null;this.fade=null;if(busy&&this.onResult)this.onResult({});});
     r.domElement.addEventListener('webglcontextrestored',()=>{this.lost=false;this.warm=false;this.dirty=true;console.info('Dobbelstenen: WebGL-context hersteld');});
-    r.toneMapping=THREE.ACESFilmicToneMapping;r.toneMappingExposure=1.05;r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFSoftShadowMap;r.setClearColor(0,0);
+    r.toneMapping=THREE.ACESFilmicToneMapping;r.toneMappingExposure=1.05;r.shadowMap.enabled=false;r.setClearColor(0,0);
     r.domElement.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;';host.appendChild(r.domElement);
     this.scene=new THREE.Scene();this.scene.environment=envMap(r);this.cam=new THREE.PerspectiveCamera(24,1,.1,1000);
     const dl=this.dl=new THREE.DirectionalLight(0xfff0d8,2.3);dl.castShadow=true;dl.shadow.mapSize.set(1024,1024);dl.shadow.bias=-.0004;dl.shadow.normalBias=.03;this.scene.add(dl,dl.target);
     this.scene.add(new THREE.HemisphereLight(0xfff4e6,0x5a4a35,.35));
-    const gp=this.ground=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.ShadowMaterial({opacity:.4}));gp.rotation.x=-Math.PI/2;gp.receiveShadow=true;this.scene.add(gp);
+    const gp=this.ground=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.ShadowMaterial({opacity:.4}));gp.rotation.x=-Math.PI/2;gp.receiveShadow=true;gp.visible=false;this.scene.add(gp);
     this.geo=roundedBox(1,.15,12);const bt=blobTex();
     this.dice=[0,1].map(()=>{const outer=new THREE.Group(),inner=new THREE.Mesh(this.geo,[]);inner.castShadow=true;outer.add(inner);outer.visible=false;this.scene.add(outer);
       const blob=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.MeshBasicMaterial({map:bt,color:0,transparent:true,depthWrite:false,opacity:0}));blob.rotation.x=-Math.PI/2;blob.position.y=.002;blob.visible=false;this.scene.add(blob);return{outer,inner,blob};});
