@@ -33,6 +33,7 @@ Een webapp die een speelbord van zeshoeken via een **beamer op een tafel project
 - **Cache-busting:** lokale CSS/JS worden geladen met `?v=N` in `index.html` en `controller.html`. Bij elke push die CSS/JS wijzigt: N overal ophogen (GitHub Pages cachet 10 min).
 - Achtergrond is een geanimeerde zee (`js/sea.js`); `body` blijft zwart als terugval.
 - **Knoppen zijn nooit doorzichtig**, ook niet uitgeschakeld (massief grijs i.p.v. `opacity`). Zie het blok onderaan `css/style.css` en `css/controller.css`.
+- **Alles past altijd op één scherm, nooit scrollen** (gebruikerswens; enige uitzondering: de scenariolijst links in de editor). `js/fit.js` (in index.html en editor.html) krimpt de kinderen van elk `.screen` en van `.ed-view-main` met CSS `zoom` als ze niet passen (vanzelf bij resize/nieuwe inhoud). Telefoonpagina's: compacte `@media (max-height: …)`-regels. Getest van 1920×1080 t/m 500×400 (bord) en 568×320 (telefoon liggend).
 
 ## Structuur
 - `index.html`: bordpagina
