@@ -95,6 +95,22 @@ function rejectHost(text) {
 function setupPieces(kind) {
   return [...builds].filter(([, b]) => b.setupTurn === setupPos && b.kind === kind).map(([id]) => id);
 }
+// Eigen straten aan hoekpunt vid (zonder de rand `except`)
+function ownRoadsAt(vid, seat, except = null) {
+  return model.edges.filter((e) => e.id !== except && (e.a === vid || e.b === vid))
+    .filter((e) => { const b = builds.get(e.id); return b && b.kind === "straat" && b.seat === seat; });
+}
+
+// Sluit rand `edge` aan op het eigen wegennet van `seat`?
+function roadConnects(edge, seat) {
+  return [edge.a, edge.b].some((vid) => {
+    const b = builds.get(vid);
+    if (b && b.seat === seat) return true;   // eigen dorp of stad
+    if (b && b.seat !== seat) return false;  // dorp/stad van een ander onderbreekt de weg
+    return ownRoadsAt(vid, seat, edge.id).length > 0;
+  });
+}
+
 const edgeTouches = (edgeId, vertexId) => {
   const e = model.edges.find((x) => x.id === edgeId);
   return e && (e.a === vertexId || e.b === vertexId);
@@ -154,6 +170,20 @@ function handleHostMessage(msg) {
       }
     }
     const value = { kind: msg.kind, seat: cur.seat };
+    // Gewoon spel: alles moet aansluiten op het eigen wegennet
+    //   straat: een van de twee hoekpunten heeft een eigen dorp/stad, of een eigen straat zonder dat daar
+    //           een dorp/stad van een ander tussen staat (andermans dorp onderbreekt je weg)
+    //   dorp:   aan een eigen straat (plus de afstandsregel hierboven)
+    if (!inSetup && !have) {
+      if (msg.kind === "straat" && !roadConnects(spot, cur.seat)) {
+        rejectHost("Een straat moet aansluiten op een eigen straat, dorp of stad");
+        return;
+      }
+      if (msg.kind === "dorp" && !ownRoadsAt(msg.id, cur.seat).length) {
+        rejectHost("Een dorp moet aan een eigen straat liggen");
+        return;
+      }
+    }
     if (inSetup) {
       if (msg.kind === "stad") { rejectHost("In de opbouw alleen dorpen en straten"); return; }
       if (have) { rejectHost("Daar staat al iets"); return; }
@@ -169,6 +199,9 @@ function handleHostMessage(msg) {
         }
       }
       value.setupTurn = setupPos;
+      // Tweede dorp (terugweg, of het tweede van de laatste speler): levert straks de startgrondstoffen
+      const last = turnOrder.length - 1;
+      if (msg.kind === "dorp" && (setupPos > last || (setupPos === last && dorpen.length === 1))) value.second = true;
     }
     setBuild(msg.id, value);
     pingBuild(msg.id, msg.kind, cur.color);
@@ -913,18 +946,19 @@ function quickStart() {
   });
 
   const order = [...turnOrder, ...[...turnOrder].reverse()];
-  for (const seat of order) {
+  order.forEach((seat, k) => {
+    const second = k >= turnOrder.length; // terugweg = tweede dorp: levert de startgrondstoffen
     // Willekeurig een van de drie beste vrije plekken, zodat het testbord niet elke keer hetzelfde is
     const best = model.vertices.filter(free).map((v) => ({ v, s: score(v) })).filter((x) => x.s > 0)
       .sort((a, b) => b.s - a.s).slice(0, 3);
-    if (!best.length) break;
+    if (!best.length) return;
     const { v } = best[Math.floor(Math.random() * best.length)];
-    builds.set(v.id, { kind: "dorp", seat });
+    builds.set(v.id, second ? { kind: "dorp", seat, second: true } : { kind: "dorp", seat });
     // Straat naar de sterkste vrije buurhoek
     const roads = neighbours(v.id).filter((e) => !builds.has(e.id))
       .sort((a, b) => score(model.vertices.find((x) => x.id === other(b, v.id))) - score(model.vertices.find((x) => x.id === other(a, v.id))));
     if (roads[0]) builds.set(roads[0].id, { kind: "straat", seat });
-  }
+  });
 
   phase = "roll";
   turnIndex = 0;
@@ -933,7 +967,19 @@ function quickStart() {
   renderPieces();
   sendBuilds();
   broadcastState();
-  setTimeout(() => { if (gameStarted) showToast("Testbord: startposities staan klaar, er kan gedobbeld worden"); }, 4200);
+  // Na de aankondiging van de eerste speler (spelersvakken staan dan op hun plek)
+  setTimeout(() => {
+    if (!gameStarted) return;
+    showToast("Testbord: startposities en startgrondstoffen staan klaar, er kan gedobbeld worden");
+    giveStartResources();
+  }, 4200);
+}
+
+// Startgrondstoffen: 1 kaart per grondstoftegel naast het tweede dorp van elke speler.
+// Ze blijven bij de spelersvakken liggen tot de eerste worp.
+function giveStartResources() {
+  const seconds = [...builds].filter(([, b]) => b.kind === "dorp" && b.second).map(([id]) => id);
+  if (seconds.length) Cards.show(model, Cards.startGains(model, builds, seconds));
 }
 
 // ---------- Opbouw ----------
@@ -949,7 +995,8 @@ function endSetupTurn() {
     startRolls = {};
     renderStartRolls();
     nextTurn(prevSeat);
-    showToast(`Het spel begint: ${currentPlayer()?.name} dobbelt`);
+    showToast(`Startgrondstoffen! Het spel begint: ${currentPlayer()?.name} dobbelt`);
+    giveStartResources(); // kaarten van het tweede dorp vliegen naar de spelers
     return;
   }
   nextTurn(prevSeat);
