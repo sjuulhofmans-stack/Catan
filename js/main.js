@@ -52,7 +52,7 @@ function resetBuilds() {
 function pointsOf(seat) {
   let n = 0;
   for (const b of builds.values()) if (b.seat === seat) n += BUILD_POINTS[b.kind];
-  return n;
+  return n + DevCards.vpOf(seat); // + gespeelde overwinningspuntkaarten
 }
 
 function buildList() {
@@ -73,6 +73,36 @@ function sendBoardToHost() {
     host: cfg?.host ?? null,
   });
   sendBuilds();
+  sendDev();
+}
+
+// Ontwikkelingskaarten voor de host: welke doen mee en hoeveel zijn er nog
+function sendDev() {
+  Lobby.send("host", { type: "dev", cards: DevCards.info(), busy: DevCards.busy });
+}
+
+// De host speelt een ontwikkelingskaart voor de speler aan de beurt (ook vóór het dobbelen).
+// Ridder: als de kaart naast het spelersvak ligt, wordt de struikrover verzet (host kiest de tegel).
+function playDevCard(id) {
+  const cur = currentPlayer();
+  if (phase !== "roll" && phase !== "rolled") { rejectHost("Ontwikkelingskaarten pas na de opbouw"); return; }
+  if (Rover.choosing) { rejectHost("Eerst de struikrover verzetten"); return; }
+  const err = DevCards.play(cur, id, {
+    onLanded: (d) => {
+      updatePoints();
+      sendBuilds(); // punten op de host
+      sendDev();
+      broadcastState();
+      if (d.vp) showToast(`${cur.name}: +1 overwinningspunt (${d.name})`);
+      if (id === "ridder" && gameStarted && curSeat() === cur.seat) {
+        showToast(`${cur.name} speelt een ridder: verzet de struikrover`);
+        moveRover();
+      }
+    },
+  });
+  if (err) { rejectHost(err); return; }
+  sendDev();
+  broadcastState();
 }
 
 function canUndo() {
@@ -135,6 +165,7 @@ function handleHostMessage(msg) {
     return;
   }
   if (phase === "startroll" || phase === "busy") { rejectHost("Eerst wordt gedobbeld wie begint"); return; }
+  if (msg.type === "dev") { playDevCard(msg.card); return; }
   const cur = currentPlayer();
   const inSetup = phase === "setup";
   const q = setupQueue[setupPos];
@@ -477,7 +508,7 @@ function applyConfig(config) {
 }
 
 // ---------- Schermen ----------
-const screens = { menu: $("screen-menu"), settings: $("screen-settings"), lobby: $("screen-lobby") };
+const screens = { menu: $("screen-menu"), settings: $("screen-settings"), lobby: $("screen-lobby"), devcards: $("screen-devcards") };
 
 // Wisselen tussen menuschermen gaat direct; alleen naar het spel (name = null) fadet het uit.
 function showScreen(name, fade = false) {
@@ -497,6 +528,8 @@ function startGame() {
   clearTimeout(autoStartTimer);
   $("test-controls").hidden = playDiceMode() !== "none"; // testbord of zonder dobbeltelefoons: knop onderin
   resetTurns();
+  DevCards.newGame(model); // stapel ontwikkelingskaarten volgens het menu, nog niets gespeeld
+  sendDev();
   if (!withPhones) quickStart(); // testbord: startposities staan al, meteen dobbelen
   Lobby.markStarted();
   broadcastState();
@@ -530,6 +563,16 @@ function openSettings(phones) {
 $("btn-new").addEventListener("click", () => openSettings(true));
 $("btn-solo").addEventListener("click", () => openSettings(false));
 $("btn-editor").addEventListener("click", () => { location.href = "editor.html"; });
+
+// Ontwikkelingskaarten kiezen (js/devcards.js): welke doen mee en hoeveel
+function renderDevMenu() {
+  DevCards.renderMenu($("dev-config"));
+  $("dev-summary").textContent = DevCards.summary();
+}
+$("dev-config").addEventListener("click", () => setTimeout(() => { $("dev-summary").textContent = DevCards.summary(); }));
+$("btn-devcards").addEventListener("click", () => { renderDevMenu(); showScreen("devcards"); });
+$("btn-dev-back").addEventListener("click", () => showScreen("menu"));
+$("btn-dev-reset").addEventListener("click", () => { DevCards.resetConfig(); renderDevMenu(); });
 
 // Vanuit de kaarteditor ("Spelen"): meteen naar de instellingen
 if (location.hash === "#spelen") {
@@ -773,6 +816,7 @@ function broadcastState() {
     setup: setupStatus(),
     diceMode: playDiceMode(), // "one": de telefoon bedient iedereen
     rover: { tile: Rover.tile, choosing: Rover.choosing }, // host: waar hij staat, en of hij verzet moet worden
+    devBusy: DevCards.busy, // er wordt een ontwikkelingskaart gespeeld
   });
   renderTestControls();
 }
@@ -845,6 +889,7 @@ function endTurn() {
   if (!gameStarted) return;
   if (phase === "setup") { endSetupTurn(); return; }
   if (phase !== "rolled" || Date.now() < lockUntil) return;
+  if (DevCards.busy) { showToast("Even wachten: er wordt een ontwikkelingskaart gespeeld"); return; }
   stopTimer();
   Board.setRolled($("tokens"), model, []); // markering van de worp vervaagt bij beurt eindigen
   Cards.clear();
@@ -1061,6 +1106,9 @@ function updateTimer() {
 // ---------- Dobbelen ----------
 function roll() {
   if (!gameStarted || phase !== "roll") return;
+  // Ridder vóór het dobbelen: eerst de kaart en de struikrover afmaken
+  if (DevCards.busy) { showToast("Even wachten: er wordt een ontwikkelingskaart gespeeld"); return; }
+  if (Rover.choosing) { showToast("Eerst de struikrover verzetten, dan dobbelen"); return; }
   // Het bord bepaalt de uitslag; de 3D-stenen worden zo gegooid dat ze daarop landen
   const d1 = 1 + Math.floor(Math.random() * 6);
   const d2 = 1 + Math.floor(Math.random() * 6);
@@ -1288,6 +1336,7 @@ function goToMainMenu() {
   clearAfterRoll();
   Board.setRolled($("tokens"), model, []);
   Cards.clear(true);
+  DevCards.clear();
   setTimeout(() => { if (!gameStarted) Boats.stop(); }, 1000); // na het uitfaden van het bord
   Lobby.close();
   $("side-host").hidden = true;
