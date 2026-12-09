@@ -437,8 +437,9 @@ function startGame() {
   if (gameStarted) return;
   gameStarted = true;
   clearTimeout(autoStartTimer);
-  $("test-controls").hidden = withPhones && diceMode !== "none"; // testbord of zonder dobbeltelefoons: knop onderin
+  $("test-controls").hidden = playDiceMode() !== "none"; // testbord of zonder dobbeltelefoons: knop onderin
   resetTurns();
+  if (!withPhones) quickStart(); // testbord: startposities staan al, meteen dobbelen
   Lobby.markStarted();
   broadcastState();
   showScreen(null, true); // menu/lobby faden uit
@@ -486,13 +487,12 @@ $("btn-settings-back").addEventListener("click", () => showScreen("menu"));
 $("btn-settings-next").addEventListener("click", () => {
   applyConfig(Settings.getConfig());
   newBoard(); // nu al, zodat de tegelafbeeldingen laden terwijl de lobby open staat
-  if (withPhones) openLobby();
-  else startGame();
+  openLobby(); // ook het testbord: daar moet de hosttelefoon bij zijn
 });
 
-// Tijdelijk, vanuit de scenario's in de editor ("Start als testbord"): meteen een testbord met
-// deze kaart, met de opgeslagen instellingen en zonder telefoons
-// (via setTimeout: pas starten als dit hele script geladen is, want de beurtvariabelen staan verderop)
+// Vanuit de scenario's in de editor ("Start als testbord"): testbord met deze kaart en de opgeslagen
+// instellingen; meteen naar de lobby om de hosttelefoon te verbinden
+// (via setTimeout: pas als dit hele script geladen is, want de beurtvariabelen staan verderop)
 if (location.hash === "#testbord") {
   history.replaceState(null, "", location.pathname + location.search);
   showScreen(null); // geen hoofdmenu laten zien
@@ -500,12 +500,16 @@ if (location.hash === "#testbord") {
     withPhones = false;
     applyConfig(Settings.getConfig());
     newBoard();
-    startGame();
+    openLobby();
   }, 0);
 }
 
 // ---------- Lobby ----------
 function openLobby() {
+  // Testbord: alleen de hosttelefoon, dobbelen met de knop op het bord
+  $("screen-lobby").classList.toggle("lobby-test", !withPhones);
+  $("lobby-title").textContent = withPhones ? "Join met je telefoon" : "Testbord: verbind de hosttelefoon";
+  applyDiceMode();
   showScreen("lobby");
   $("room-code").textContent = "····";
   $("qr").replaceChildren();
@@ -552,8 +556,8 @@ function renderSlots(slots) {
     li.classList.toggle("joined", slots[side]);
     li.querySelector(".slot-state").textContent = slots[side] ? "verbonden ✓" : "wachten…";
   }
-  // Met de knop op het bord kan het spel ook zonder enige telefoon starten
-  $("btn-start").disabled = joined === 0 && diceMode !== "none";
+  // Met de knop op het bord kan het spel ook zonder enige telefoon starten; het testbord kan niet zonder host
+  $("btn-start").disabled = withPhones ? joined === 0 && diceMode !== "none" : !slots.host;
 
   // Status van de hosttelefoon in het zijmenu; tijdens het spel een melding als hij wegvalt
   const hostState = $("side-host-state");
@@ -566,7 +570,7 @@ function renderSlots(slots) {
   if (gameStarted) { broadcastState(); return; } // telefoon die tijdens het spel (opnieuw) joint
   clearTimeout(autoStartTimer);
   // Vanzelf starten zodra de dobbeltelefoon(s) van deze keuze én de host er zijn
-  const needed = [...DICE_SIDES[diceMode], "host"];
+  const needed = [...DICE_SIDES[playDiceMode()], "host"];
   if (needed.every((r) => slots[r])) {
     $("lobby-status").textContent = "Iedereen is er! Het spel start…";
     autoStartTimer = setTimeout(startGame, 2000);
@@ -602,8 +606,13 @@ function applyDiceMode() {
   lobby.classList.toggle("dice-none", diceMode === "none");
   $("dice-mode-hint").textContent = DICE_HINTS[diceMode];
   $("slot-links-name").textContent = diceMode === "one" ? "Dobbeltelefoon" : "Links";
-  Lobby.setSides(DICE_SIDES[diceMode]);
+  Lobby.setSides(DICE_SIDES[playDiceMode()]);
   if (!gameStarted) renderSlots(Lobby.getSlots());
+}
+
+// Hoe er in dit potje gedobbeld wordt: het testbord altijd met de knop op het bord (de opgeslagen keuze blijft)
+function playDiceMode() {
+  return withPhones ? diceMode : "none";
 }
 
 $("dice-mode").addEventListener("click", (e) => {
@@ -705,7 +714,7 @@ function broadcastState() {
     lockMs: Math.max(0, lockUntil - Date.now()),
     started: gameStarted,
     setup: setupStatus(),
-    diceMode, // "one": de telefoon bedient iedereen
+    diceMode: playDiceMode(), // "one": de telefoon bedient iedereen
   });
   renderTestControls();
 }
@@ -885,6 +894,48 @@ function renderStartRolls(winner = null) {
   });
 }
 
+// ---------- Testbord: startposities automatisch ----------
+// Geen "wie begint" en geen opbouw: in dezelfde volgorde als de opbouw (heen met de klok mee, terug ertegenin)
+// krijgt elke speler 2 dorpen met elk een straat, op sterke plekken (meeste stipjes, liefst verschillende
+// grondstoffen), volgens de afstandsregel. Daarna kan de eerste speler (linksboven, met de klok mee) meteen dobbelen.
+function quickStart() {
+  const tileById = new Map(model.tiles.map((t) => [t.id, t]));
+  const pips = (n) => (n ? 6 - Math.abs(7 - n) : 0);
+  const neighbours = (vid) => model.edges.filter((e) => e.a === vid || e.b === vid);
+  const other = (e, vid) => (e.a === vid ? e.b : e.a);
+  const score = (v) => {
+    const ts = v.tileIds.map((id) => tileById.get(id)).filter((t) => t && t.number);
+    return ts.reduce((s, t) => s + pips(t.number), 0) + new Set(ts.map((t) => t.terrain)).size * 0.8;
+  };
+  const free = (v) => !builds.has(v.id) && !neighbours(v.id).some((e) => {
+    const b = builds.get(other(e, v.id));
+    return b && b.kind !== "straat";
+  });
+
+  const order = [...turnOrder, ...[...turnOrder].reverse()];
+  for (const seat of order) {
+    // Willekeurig een van de drie beste vrije plekken, zodat het testbord niet elke keer hetzelfde is
+    const best = model.vertices.filter(free).map((v) => ({ v, s: score(v) })).filter((x) => x.s > 0)
+      .sort((a, b) => b.s - a.s).slice(0, 3);
+    if (!best.length) break;
+    const { v } = best[Math.floor(Math.random() * best.length)];
+    builds.set(v.id, { kind: "dorp", seat });
+    // Straat naar de sterkste vrije buurhoek
+    const roads = neighbours(v.id).filter((e) => !builds.has(e.id))
+      .sort((a, b) => score(model.vertices.find((x) => x.id === other(b, v.id))) - score(model.vertices.find((x) => x.id === other(a, v.id))));
+    if (roads[0]) builds.set(roads[0].id, { kind: "straat", seat });
+  }
+
+  phase = "roll";
+  turnIndex = 0;
+  turnSerial++;
+  updatePoints();
+  renderPieces();
+  sendBuilds();
+  broadcastState();
+  setTimeout(() => { if (gameStarted) showToast("Testbord: startposities staan klaar, er kan gedobbeld worden"); }, 4200);
+}
+
 // ---------- Opbouw ----------
 function endSetupTurn() {
   const st = setupStatus();
@@ -1058,7 +1109,7 @@ const SIDE_OF_SEAT = { tl: "links", bl: "links", tr: "rechts", br: "rechts" };
 function handleMessage(side, msg) {
   if (side === "host") { handleHostMessage(msg); return; }
   // Eén dobbeltelefoon: die bedient iedereen; anders alleen de kant van de speler aan de beurt
-  if (diceMode !== "one" && SIDE_OF_SEAT[currentPlayer()?.seat] !== side) return;
+  if (playDiceMode() !== "one" && SIDE_OF_SEAT[currentPlayer()?.seat] !== side) return;
   if (msg.type === "roll") { if (phase === "startroll") startRoll(); else roll(); }
   if (msg.type === "endTurn") endTurn();
 }
