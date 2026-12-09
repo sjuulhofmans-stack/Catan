@@ -10,6 +10,12 @@ const Lobby = (() => {
   let peer = null;
   let handlers = {};
   let started = false;
+  let openSides = [...SIDES]; // dobbeltelefoons die mogen joinen (1 telefoon: alleen "links"; geen: geen)
+
+  // Keuze in de lobby: welke dobbelplekken open staan. Al verbonden telefoons blijven verbonden.
+  function setSides(list) {
+    openSides = SIDES.filter((s) => list.includes(s));
+  }
   const slots = Object.fromEntries(ROLES.map((s) => [s, null]));
 
   function randomCode() {
@@ -43,7 +49,7 @@ const Lobby = (() => {
   function onConnection(conn) {
     conn.on("open", () => {
       const wantsHost = conn.metadata?.role === "host";
-      const side = wantsHost ? (slots.host ? null : "host") : SIDES.find((s) => !slots[s]);
+      const side = wantsHost ? (slots.host ? null : "host") : openSides.find((s) => !slots[s]);
       if (!side) {
         conn.send({ type: "full" });
         setTimeout(() => conn.close(), 500);
@@ -87,5 +93,5 @@ const Lobby = (() => {
     peer = null;
   }
 
-  return { SIDES, ROLES, open, close, broadcast, send, markStarted, getSlots };
+  return { SIDES, ROLES, open, close, broadcast, send, markStarted, getSlots, setSides };
 })();

@@ -322,13 +322,16 @@ h2 { margin: 0; font-size: 5vmin; font-weight: 600; }
 .qr.qr-small { width: 16vmin; height: 16vmin; padding: 1vmin; border-radius: 1vmin; }
 
 /* Lobby zonder dobbeltelefoons: alleen de hosttelefoon joint, dobbelen met de knop op het bord */
-.lobby-toggle { font-size: 2.4vmin; color: var(--text); }
-.lobby-toggle input { width: 2.6vmin; height: 2.6vmin; }
-#screen-lobby.dice-on-board #qr,
-#screen-lobby.dice-on-board .join-dice,
-#screen-lobby.dice-on-board #slot-links,
-#screen-lobby.dice-on-board #slot-rechts { display: none; }
-#screen-lobby.dice-on-board .qr.qr-small { width: 26vmin; height: 26vmin; padding: 1.5vmin; }
+/* Keuze hoe er gedobbeld wordt: 2 telefoons (links + rechts), 1 telefoon (gaat rond) of de knop op het bord */
+.lobby-dice { display: flex; flex-direction: column; gap: 1vmin; }
+.lobby-dice .setting-label { min-width: 0; font-size: 2.2vmin; }
+.lobby-dice .muted { font-size: 1.9vmin; word-break: normal; }
+#screen-lobby.dice-none #qr,
+#screen-lobby.dice-none .join-dice,
+#screen-lobby.dice-none #slot-links,
+#screen-lobby.dice-none #slot-rechts,
+#screen-lobby.dice-one #slot-rechts { display: none; }
+#screen-lobby.dice-none .qr.qr-small { width: 26vmin; height: 26vmin; padding: 1.5vmin; }
 
 .hint { margin: 0; min-height: 2.4vmin; font-size: 2vmin; color: var(--muted); }
 
