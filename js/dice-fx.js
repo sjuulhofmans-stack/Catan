@@ -3,15 +3,16 @@
 // Per worp wordt uit elke groep willekeurig één effect gekozen (nooit twee keer achter elkaar hetzelfde):
 //   aanloop:    komeetstaart (1), uit de wolken (2), windvlaag (4)
 //   landing:    schokgolf (7), stofwolkjes (8), vonken (9), tegelrimpel (10), cameraschok (30)
-//   verdwijnen: wegzinken (20), rookwolk (21), lichtlijnen (22)
-// Altijd: getal rijst op (13); bij 2 of 12 de zeldzame worp (29); af en toe slow motion (25).
+//   verdwijnen: wegzinken (20), rookwolk (21)
+// Bij 2 of 12 de zeldzame worp (29); af en toe slow motion (25).
+// (Getal rijst op (13) en lichtlijnen (22) zaten er eerst in, maar zijn op verzoek weer weggehaald.)
 // Twee canvassen: #dicefx-under (onder de stenen) en #dicefx-over (erboven), beide in #table.
 // Testen in de console: DiceFx.debug.force = { aanloop: "wind", landing: "vonken", exit: "rook", slow: true }
 const DiceFx = (() => {
   const POOLS = {
     aanloop: ["komeet", "wolken", "wind"],
     landing: ["schokgolf", "stof", "vonken", "rimpel", "schok"],
-    exit: ["zinken", "rook", "lijnen"],
+    exit: ["zinken", "rook"],
   };
   const SLOW_CHANCE = 0.2;
   const TAU = Math.PI * 2;
@@ -213,8 +214,8 @@ const DiceFx = (() => {
     c.fillStyle = `rgba(30,40,60,${0.18 * v})`; c.fillRect(0, 0, W, H);
   }
 
-  // ---------- Uitslag ----------
-  // Tekst rond het midden tussen de stenen; voor de bovenste spelers op z'n kop
+  // ---------- Zeldzame worp (2 of 12) ----------
+  // Tekst boven het midden tussen de stenen; voor de bovenste spelers op z'n kop
   function label(c, text, mx, my, dy, size, fill, alpha) {
     if (alpha <= 0.01) return;
     c.translate(mx, my); if (flip) c.rotate(Math.PI);
@@ -223,26 +224,21 @@ const DiceFx = (() => {
     c.shadowColor = "rgba(255,200,80,.8)"; c.shadowBlur = size * 0.5; c.fillStyle = fill; c.fillText(text, 0, dy);
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
-  let numberItem = null;
-  function showNumber(sum, mx, my) {
+  let rareItem = null;
+  function showRare(sum, mx, my) {
     const u = unit;
-    numberItem = { fade: null };
-    const me = numberItem;
+    rareItem = { fade: null };
+    const me = rareItem;
     items.push({ t0: performance.now(), dur: Infinity, layer: "over", draw: (c, _p, age, now) => {
-      const p = win(age, 200, 700);
+      const q = win(age, 150, 550);
       const out = me.fade ? 1 - win(now, me.fade, me.fade + 300) : 1;
       if (out <= 0) return false;
-      const sc = 0.4 + 0.8 * easeOut(p) - 0.2 * ease(win(age, 650, 950));
-      label(c, String(sum), mx, my, -(0.6 + 0.9 * easeOut(p)) * u, 1.5 * u * sc, "#ffd76a", Math.min(1, p * 2) * out);
-      if (plan && plan.rare) {
-        const q = win(age, 350, 700);
-        label(c, sum === 2 ? "Twee!" : "Twaalf!", mx, my, -2.6 * u, 0.95 * u * (0.6 + 0.4 * easeOut(q)), "#fff1c2", q * out);
-      }
+      label(c, sum === 2 ? "Twee!" : "Twaalf!", mx, my, -(0.8 + 0.6 * easeOut(q)) * u, 1.1 * u * (0.6 + 0.4 * easeOut(q)), "#ffd76a", q * out);
     } });
     run();
   }
-  function fadeNumber() {
-    if (numberItem && !numberItem.fade) numberItem.fade = performance.now();
+  function fadeLabel() {
+    if (rareItem && !rareItem.fade) rareItem.fade = performance.now();
   }
   function fireworks() {
     const u = unit;
@@ -260,12 +256,11 @@ const DiceFx = (() => {
 
   // ---------- Verdwijnen ----------
   // Geeft de duur in ms terug; daarna verbergt main.js de stenen en start de lichtdans
-  function vanish(targets) {
+  function vanish() {
     if (!plan || !plan.exit || !roller) return 0;
-    fadeNumber();
+    fadeLabel();
     const pos = roller.positions(), u = pos.unit, dice = pos.dice.filter((d) => d.visible);
     if (!dice.length) return 0;
-    const mx = dice.reduce((s, d) => s + d.gx, 0) / dice.length, my = dice.reduce((s, d) => s + d.gy, 0) / dice.length;
     if (plan.exit === "zinken") {
       roller.exitAnim("sink", 800);
       for (const d of dice) for (let m = 0; m < 3; m++) add("under", 900, (c, p) => {
@@ -274,7 +269,8 @@ const DiceFx = (() => {
       }, m * 200);
       return 950;
     }
-    if (plan.exit === "rook") {
+    // Rookwolk
+    {
       setTimeout(() => roller?.exitAnim("fade", 60), 120);
       for (const d of dice) {
         const puffs = Array.from({ length: 11 }, (_, j) => ({ a: Math.random() * TAU, st: Math.random() * 150, r: 0.7 + 0.6 * Math.random(), g: j % 2 }));
@@ -291,25 +287,6 @@ const DiceFx = (() => {
       }
       return 1000;
     }
-    // Lichtlijnen: gouden lijnen naar de tegels met het gegooide getal, zeshoek van licht bij aankomst
-    setTimeout(() => roller?.exitAnim("fade", 600), 250);
-    add("over", 1100, (c, _p, age) => {
-      const p = easeOut(win(age, 0, 350)), fade = 1 - win(age, 850, 1100);
-      c.globalCompositeOperation = "lighter"; c.strokeStyle = "#ffd76a"; c.shadowColor = "#ffb030"; c.shadowBlur = u * 0.3; c.lineCap = "round";
-      for (const t of targets) {
-        const x = mx + (t.x - mx) * p, y = my + (t.y - my) * p;
-        c.globalAlpha = fade * 0.85; c.lineWidth = Math.max(2, u * 0.08);
-        c.beginPath(); c.moveTo(mx, my); c.lineTo(x, y); c.stroke();
-        c.fillStyle = "#fff6d0"; c.beginPath(); c.arc(x, y, Math.max(2.5, u * 0.1), 0, TAU); c.fill();
-        const q = win(age, 350, 900);
-        if (q > 0 && q < 1) {
-          c.globalAlpha = (1 - q) * fade; c.lineWidth = Math.max(2, u * 0.08);
-          const R = t.r * (0.9 + 0.6 * easeOut(q));
-          c.beginPath(); for (let k = 0; k < 6; k++) { const an = k * Math.PI / 3; c.lineTo(t.x + R * Math.cos(an), t.y + R * Math.sin(an)); } c.closePath(); c.stroke();
-        }
-      }
-    });
-    return 1100;
   }
 
   // ---------- Aansturing vanuit main.js ----------
@@ -347,24 +324,24 @@ const DiceFx = (() => {
       if (p.aanloop === "wind") startWind(seat);
       run();
     },
-    // Stenen liggen stil: getal tonen (en bij 2/12 vuurwerk)
+    // Stenen liggen stil: bij 2/12 vuurwerk + "Twee!"/"Twaalf!"
     landed(sum) {
       throwing = false; slowV = 0;
       if (wind) wind.end = performance.now() + 600;
-      if (!plan || !roller) return;
+      if (!plan || !roller || !plan.rare) return;
       const pos = roller.positions(), d = pos.dice.filter((x) => x.visible);
       if (!d.length) return;
       unit = pos.unit;
       const mx = d.reduce((s, x) => s + x.tx, 0) / d.length, my = d.reduce((s, x) => s + x.ty, 0) / d.length;
-      showNumber(sum, mx, my);
-      if (plan.rare) fireworks();
+      showRare(sum, mx, my);
+      fireworks();
     },
     get exit() { return plan ? plan.exit : null; },
     vanish,
-    // Getal laten vervagen (bij het gewone wegvagen)
-    fadeNumber,
+    // Tekst van de zeldzame worp laten vervagen (bij het gewone wegvagen)
+    fadeLabel,
     clear() {
-      items = []; hist = []; plan = null; throwing = false; wind = null; slowV = 0; numberItem = null;
+      items = []; hist = []; plan = null; throwing = false; wind = null; slowV = 0; rareItem = null;
       shakeAnim?.cancel(); shakeAnim = null;
       if (cu) for (const c of [cu, co]) { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, c.canvas.width, c.canvas.height); }
     },
