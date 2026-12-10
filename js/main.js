@@ -521,6 +521,7 @@ function pingBuild(id, kind, color) {
 // Nieuw bord: kaart uit de editor (vast terrein) of het standaardbord met willekeurig terrein
 function newBoard() {
   Glow.stop();
+  RollFx.stop();
   for (const k of Object.keys(model)) delete model[k];
   Object.assign(model, Board.createModel({ radius: 2, size: 1, map: playMap }));
   // Gebalanceerd bord (js/mapgen.js); een kaart uit de editor houdt zijn terrein en krijgt alleen eerlijke fiches
@@ -1254,6 +1255,7 @@ function clearAfterRoll() {
   afterRollTimers.forEach(clearTimeout);
   afterRollTimers = [];
   $("dice-layer").classList.remove("vanish");
+  RollFx.stop();
   Glow.stop();
 }
 
@@ -1267,23 +1269,24 @@ function afterRoll(sum) {
     Cards.give(model, builds, sum, Rover.tile); // grondstofkaarten vliegen naar de spelers (js/cards.js)
   };
   const opts = sum === 7 ? { onDone: () => { if (gameStarted && phase === "rolled") moveRover(); } } : { onDone: markRolled };
-  if (!diceRoller) { Glow.play(sum, opts); return; } // zonder 3D-stenen meteen de dans
+  // Volgorde: stenen verdwijnen en tegelijk valt het getal op het bord (js/roll-fx.js, "Inslag");
+  // als het getal wegvaagt begint de lichtdans op de tegels (Glow).
+  const flip = /^t/.test(currentPlayer()?.seat ?? "");
+  const showNumber = () => RollFx.play(sum, { flip, onDone: () => { if (gameStarted) Glow.play(sum, opts); } });
+  if (!diceRoller) { showNumber(); return; } // zonder 3D-stenen meteen het getal
   // Eigen verdwijn-effect (wegzinken of rookwolk)
   if (DiceFx.exit && !diceRoller.lost) {
     afterRollTimers.push(setTimeout(() => {
       const ms = DiceFx.vanish();
-      afterRollTimers.push(setTimeout(() => {
-        diceRoller.hide();
-        if (gameStarted) Glow.play(sum, opts);
-      }, ms));
+      showNumber();
+      afterRollTimers.push(setTimeout(() => diceRoller.hide(), ms));
     }, DICE_HOLD_MS));
     return;
   }
-  afterRollTimers.push(setTimeout(() => { $("dice-layer").classList.add("vanish"); DiceFx.fadeLabel(); }, DICE_HOLD_MS));
+  afterRollTimers.push(setTimeout(() => { $("dice-layer").classList.add("vanish"); DiceFx.fadeLabel(); showNumber(); }, DICE_HOLD_MS));
   afterRollTimers.push(setTimeout(() => {
     diceRoller.hide();
     $("dice-layer").classList.remove("vanish");
-    if (gameStarted) Glow.play(sum, opts);
   }, DICE_HOLD_MS + DICE_VANISH_MS));
 }
 
