@@ -460,84 +460,147 @@ body.show-debug .debug { display: inline; }
 
 .vertex { fill: var(--accent); opacity: 0.8; }
 
-/* ---------- Spelersvakken ---------- */
+/* ---------- Spelershoeken (mahonie met gouden inleg) ----------
+   Ontwerp: https://claude.ai/artifact/K6ye8ycW8dYgNhVHvWzUyP (variant 6, aangepast).
+   Elke hoek: zijbalk langs de schermrand (dorpen/steden/straten), zeshoek in de hoek (naam + punten),
+   onderbalk zo breed als 3 kaarten (daarop de blijvende kaarten, js/devcards.js), daarboven de
+   grondstoffen van deze beurt (js/cards.js). Maten in --u (ontwerp-px).
+   bl en tr: zijbalk links in het vak; br en tl: gespiegeld (direction: rtl, logische eigenschappen).
+   tl en tr staan op hun kop (180°), dus tr = bl gedraaid en tl = br gedraaid. */
 .player-panel {
+  --u: 0.12vmin;
+  --wa: #521b11;
+  --wb: #7e3322;
+  --grain: rgba(0, 0, 0, 0.25);
+  --gold: #d9ae48;
   position: absolute;
-  width: var(--panel-size);
-  height: calc(var(--panel-size) * 0.75);
-  padding: 1.5vmin;
-  border: 0.4vmin solid var(--player-color, #888);
-  border-radius: 2vmin;
-  background: #0d1512;
-  display: flex;
-  flex-direction: column;
-  gap: 1vmin;
+  width: calc(356 * var(--u));
+  height: calc(318 * var(--u));
   opacity: 0;
+  pointer-events: none;
+  filter: drop-shadow(0 0 calc(8 * var(--u)) rgba(0, 0, 0, 0.55));
+  transition: filter 0.6s ease;
 }
+.player-panel.pc-right { direction: rtl; }
+.player-panel > * { position: absolute; }
 
 body.game-started .player-panel { animation: fade-in 1.5s ease forwards 2.4s; }
 
-.corner-tl { top: var(--gutter); left: var(--gutter); }
-.corner-tr { top: var(--gutter); right: var(--gutter); }
-.corner-bl { bottom: var(--gutter); left: var(--gutter); }
-.corner-br { bottom: var(--gutter); right: var(--gutter); }
+.corner-tl { top: 0; left: 0; }
+.corner-tr { top: 0; right: 0; }
+.corner-bl { bottom: 0; left: 0; }
+.corner-br { bottom: 0; right: 0; }
 
-/* Bovenste spelers zitten tegenover: hun vak staat op z'n kop */
+/* Bovenste spelers zitten tegenover: hun hoek staat op z'n kop */
 .corner-tl, .corner-tr { transform: rotate(180deg); }
 
-/* Aan de beurt: vak licht op in de spelerskleur */
-.player-panel {
-  transition: box-shadow 0.5s ease, background 0.5s ease;
+/* Hout: gelakt mahonie met nerf, glans bovenop en een gouden inlegrand */
+.pc-side, .pc-bar, .pc-hex {
+  --gloss: linear-gradient(180deg, rgba(255, 255, 255, 0.14), transparent 45%);
 }
-
-.player-panel.active-turn {
-  background: color-mix(in srgb, var(--player-color) 18%, #0d1512);
-  box-shadow: 0 0 4vmin color-mix(in srgb, var(--player-color) 60%, transparent);
+.pc-side {
+  inset-inline-start: 0;
+  bottom: 0;
+  width: calc(50 * var(--u));
+  height: calc(318 * var(--u));
+  border-start-end-radius: calc(10 * var(--u));
+  background: var(--gloss), repeating-linear-gradient(90deg, var(--grain) 0 1px, transparent 1px calc(6 * var(--u))),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.1) 0 calc(11 * var(--u)), transparent calc(11 * var(--u)) calc(23 * var(--u))),
+    linear-gradient(90deg, var(--wa), var(--wb) 55%, var(--wa));
+  box-shadow: inset 0 0 0 calc(4 * var(--u)) var(--wa), inset 0 0 0 calc(5 * var(--u)) var(--gold);
 }
-
-.player-timer { font-variant-numeric: tabular-nums; }
-
-/* Wie begint? Worp in het spelersvak; de startspeler in goud */
-.player-start { font-size: 3vmin; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
-.player-start.winner { color: #ffd166; text-shadow: 0 0 1.5vmin rgba(255, 209, 102, 0.8); }
-.player-panel.active-turn .player-timer { font-size: 3.2vmin; font-weight: 700; color: var(--text); }
-
-/* Tijd om: rood knipperen tot er opnieuw gedobbeld wordt.
-   Via ::after, zodat de fade-in-animatie van het vak zelf niet wordt overschreven. */
-.player-panel::after {
-  content: "";
+.pc-bar {
+  inset-inline-start: 0;
+  bottom: 0;
+  width: calc(356 * var(--u));
+  height: calc(30 * var(--u));
+  border-start-end-radius: calc(10 * var(--u));
+  background: var(--gloss), repeating-linear-gradient(0deg, var(--grain) 0 1px, transparent 1px calc(6 * var(--u))),
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.1) 0 calc(9 * var(--u)), transparent calc(9 * var(--u)) calc(19 * var(--u))),
+    linear-gradient(0deg, var(--wa), var(--wb) 55%, var(--wa));
+  box-shadow: inset 0 0 0 calc(4 * var(--u)) var(--wa), inset 0 0 0 calc(5 * var(--u)) var(--gold);
+}
+.pc-hex, .pc-ring, .pc-inner { clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); }
+.pc-hex {
+  inset-inline-start: calc(-60 * var(--u));
+  bottom: 0;
+  width: calc(166 * var(--u));
+  height: calc(144 * var(--u));
+  background: var(--gloss), repeating-linear-gradient(35deg, var(--grain) 0 1px, transparent 1px calc(6 * var(--u))),
+    linear-gradient(135deg, var(--wb), var(--wa));
+  transform-origin: 36% 100%;
+}
+.pc-ring { position: absolute; inset: calc(9 * var(--u)); background: var(--gold); }
+.pc-inner {
   position: absolute;
-  inset: -0.4vmin;
-  border-radius: inherit;
-  pointer-events: none;
-  opacity: 0;
-}
-
-.player-panel.time-up::after {
-  border: 0.4vmin solid #ff4d5a;
-  animation: time-up 1s ease-in-out infinite;
-}
-
-.player-panel.time-up .player-timer { color: #ff4d5a; }
-
-@keyframes time-up {
-  0%, 100% { opacity: 1; box-shadow: 0 0 4vmin rgba(255, 77, 90, 0.8); }
-  50%      { opacity: 0.3; box-shadow: 0 0 1vmin rgba(255, 77, 90, 0.2); }
-}
-
-.player-name { font-size: 2.6vmin; font-weight: 600; color: var(--player-color); }
-
-.player-body {
-  flex: 1;
-  border-radius: 1vmin;
-  border: 0.2vmin dashed rgba(255, 255, 255, 0.2);
+  inset: calc(13 * var(--u));
+  padding-inline-start: calc(42 * var(--u));
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.6vmin;
-  font-size: 1.8vmin;
-  opacity: 0.8;
+  gap: calc(2 * var(--u));
+  background: var(--player-color, #888);
+  color: var(--pc-text, #fff);
+  direction: ltr;
+}
+.pc-right .pc-inner { padding-inline-start: 0; padding-right: calc(42 * var(--u)); }
+.pc-hex { transform-origin: 36% 100%; }
+.pc-right .pc-hex { transform-origin: 64% 100%; }
+
+.player-name {
+  max-width: calc(100 * var(--u));
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-family: Cinzel, Georgia, serif;
+  font-weight: 800;
+  font-size: calc(17 * var(--u));
+  letter-spacing: 0.03em;
+}
+.pc-score { display: flex; align-items: center; gap: calc(6 * var(--u)); }
+.pc-score svg { width: calc(34 * var(--u)); height: calc(34 * var(--u)); }
+.player-points { font-family: Cinzel, Georgia, serif; font-weight: 900; font-size: calc(32 * var(--u)); line-height: 1; font-variant-numeric: tabular-nums; }
+.player-timer, .player-start { font-weight: 700; font-size: calc(15 * var(--u)); line-height: 1; font-variant-numeric: tabular-nums; }
+
+/* Zijbalk: dorpen, steden en straten op het bord */
+.pc-stock {
+  position: absolute;
+  inset-inline: 0;
+  bottom: calc(150 * var(--u));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(12 * var(--u));
+  direction: ltr;
+  color: #f3d58a;
+  font-family: Cinzel, Georgia, serif;
+  font-weight: 900;
+  font-size: calc(17 * var(--u));
+}
+.pc-item { display: flex; flex-direction: column; align-items: center; gap: 1px; line-height: 1; }
+.pc-item svg { width: calc(28 * var(--u)); height: calc(24 * var(--u)); }
+.pc-item path { fill: var(--player-color, #888); stroke: #1c120a; stroke-width: 1.6; stroke-linejoin: round; }
+
+/* Plekken die js/cards.js en js/devcards.js uitmeten */
+.pc-pile-anchor { inset-inline-start: calc(112 * var(--u)); bottom: calc(12 * var(--u)); width: calc(234 * var(--u)); height: calc(101 * var(--u)); }
+.pc-hand-anchor { inset-inline-start: calc(50 * var(--u)); bottom: calc(150 * var(--u)); width: 0; height: 0; }
+
+/* Aan de beurt: de hoek gloeit in de spelerskleur, de gouden ring licht op */
+.player-panel.active-turn {
+  filter: drop-shadow(0 0 calc(10 * var(--u)) var(--player-color)) drop-shadow(0 0 calc(26 * var(--u)) color-mix(in srgb, var(--player-color) 70%, transparent));
+}
+.player-panel.active-turn .pc-ring { background: #ffe08a; }
+.player-panel.active-turn .player-timer { font-size: calc(19 * var(--u)); }
+
+/* Wie begint? De winnaar in goud */
+.player-start.winner { color: #ffd166; text-shadow: 0 0 1vmin rgba(0, 0, 0, 0.9); }
+
+/* Tijd om: de ring knippert rood tot er opnieuw gedobbeld wordt */
+.player-panel.time-up .pc-ring { animation: time-up 1s ease-in-out infinite; }
+@keyframes time-up {
+  0%, 100% { background: #ff4d5a; }
+  50%      { background: #5a1010; }
 }
 
 /* ---------- Zijmenu (links) ---------- */
@@ -650,17 +713,13 @@ body.game-started .token {
 
 /* Vak licht kort extra op als de komeet aankomt */
 /* (vervangt de fade-in-animatie van het vak, dus opacity hier vastzetten) */
-body.game-started .player-panel.turn-arrive { opacity: 1; animation: turn-arrive 0.9s cubic-bezier(0.2, 1.6, 0.4, 1); }
-body.game-started .corner-tl.turn-arrive, body.game-started .corner-tr.turn-arrive { animation-name: turn-arrive-flipped; }
+/* (vervangt de fade-in-animatie van het vak, dus opacity hier vastzetten; de zeshoek veert op vanuit de hoek) */
+body.game-started .player-panel.turn-arrive { opacity: 1; animation: none; }
+body.game-started .player-panel.turn-arrive .pc-hex { animation: turn-arrive 0.9s cubic-bezier(0.2, 1.6, 0.4, 1); }
 @keyframes turn-arrive {
   0%   { transform: scale(1); }
-  35%  { transform: scale(1.08); box-shadow: 0 0 9vmin var(--player-color); }
+  35%  { transform: scale(1.14); }
   100% { transform: scale(1); }
-}
-@keyframes turn-arrive-flipped {
-  0%   { transform: rotate(180deg) scale(1); }
-  35%  { transform: rotate(180deg) scale(1.08); box-shadow: 0 0 9vmin var(--player-color); }
-  100% { transform: rotate(180deg) scale(1); }
 }
 
 /* Banier "<naam> is aan de beurt" aan de kant van de speler */

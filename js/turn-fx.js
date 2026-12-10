@@ -40,7 +40,8 @@ const TurnFx = (() => {
   function panelCenter(seat) {
     const p = document.querySelector(`.player-panel[data-seat="${seat}"]`);
     if (!p || p.hidden) return null;
-    const r = p.getBoundingClientRect();
+    // midden van de zeshoek met naam en punten (de hoek zelf is L-vormig)
+    const r = (p.querySelector(".pc-score") || p).getBoundingClientRect();
     return { x: r.left + r.width / 2, y: r.top + r.height / 2, panel: p };
   }
 

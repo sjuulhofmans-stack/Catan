@@ -209,33 +209,17 @@ const DevCards = (() => {
     }
     el.replaceChildren();
     if (!groups.length) return null;
-    const v = vmin();
-    const panel = panelEl.getBoundingClientRect();
-    const left = isLeft(seat);
-    const GAP = 1.6 * v, MARGIN = 1.6 * v, BADGE = 1.6 * v;
+    // Vaste plek op de onderbalk van de spelershoek, zo breed als 3 kaarten; meer groepen schuiven over elkaar
+    const slotEl = panelEl.querySelector(".pc-pile-anchor") || panelEl;
+    const area = slotEl.getBoundingClientRect();
     const G = groups.length;
-    let h = panel.height * 0.86, w = h / 1.4;
-    const y0 = panel.top + (panel.height - h) / 2;
-    const boxes = tileBoxes();
-    const room = () => {
-      let r = left ? innerWidth - panel.right : panel.left;
-      for (const b of boxes) {
-        if (b.b < y0 - BADGE || b.t > y0 + h) continue;
-        r = Math.min(r, left ? b.l - panel.right : panel.left - b.r);
-      }
-      return Math.max(w * 0.6, r - GAP - MARGIN);
-    };
-    const avail = room();
-    let step = w + 1 * v;
-    if (G > 1 && (G - 1) * step + w > avail) step = Math.max(w * 0.4, (avail - w) / (G - 1));
-    if ((G - 1) * step + w > avail) {
-      const k = avail / ((G - 1) * step + w);
-      w *= Math.max(0.55, k); h = w * 1.4; step *= Math.max(0.55, k);
-    }
-    const width = (G - 1) * step + w;
+    const left = isLeft(seat);
+    const width = area.width, h = area.height; // 180° gedraaid vak: de rechthoek blijft gelijk
+    const w = h / 1.4;
+    const step = G > 1 ? Math.min((width - w) / 2, (width - w) / (G - 1)) : 0;
     Object.assign(el.style, {
-      left: `${left ? panel.right + GAP : panel.left - GAP - width}px`,
-      top: `${panel.top + (panel.height - h) / 2}px`,
+      left: `${area.left}px`,
+      top: `${area.top}px`,
       width: `${width}px`,
       height: `${h}px`,
     });
@@ -306,7 +290,8 @@ const DevCards = (() => {
     if (err) return err;
     const d = BY_ID[id];
     deck[id]--;
-    const panel = document.querySelector(`.player-panel[data-seat="${player.seat}"]`).getBoundingClientRect();
+    const panel = (document.querySelector(`.player-panel[data-seat="${player.seat}"] .pc-score`)
+      || document.querySelector(`.player-panel[data-seat="${player.seat}"]`)).getBoundingClientRect();
     showCard({
       id, seat: player.seat, color: player.color,
       caption: `${player.name} speelt ${d.vp ? "een overwinningspunt" : d.name}`,
