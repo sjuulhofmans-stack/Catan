@@ -1058,7 +1058,7 @@ function startRoll() {
 // Stenen even laten liggen en dan wegvagen (zonder lichtdans)
 function clearDiceSoon() {
   clearAfterRoll();
-  afterRollTimers.push(setTimeout(() => { $("dice-layer").classList.add("vanish"); DiceFx.fadeNumber(); }, DICE_HOLD_MS + 400));
+  afterRollTimers.push(setTimeout(() => { $("dice-layer").classList.add("vanish"); DiceFx.fadeLabel(); }, DICE_HOLD_MS + 400));
   afterRollTimers.push(setTimeout(() => {
     diceRoller?.hide();
     $("dice-layer").classList.remove("vanish");
@@ -1245,8 +1245,8 @@ function roll() {
   if (!throwDice(player, [d1, d2], landed)) landed();
 }
 
-// Na de worp: stenen even laten liggen (het getal rijst op, js/dice-fx.js), verdwijnen, dan de dans over het bord + finale op de tegel(s)
-const DICE_HOLD_MS = 1100;
+// Na de worp: stenen even laten liggen, verdwijnen (js/dice-fx.js), dan de dans over het bord + finale op de tegel(s)
+const DICE_HOLD_MS = 700;
 const DICE_VANISH_MS = 450; // gelijk aan de transition van .dice-layer in style.css
 let afterRollTimers = [];
 
@@ -1268,11 +1268,10 @@ function afterRoll(sum) {
   };
   const opts = sum === 7 ? { onDone: () => { if (gameStarted && phase === "rolled") moveRover(); } } : { onDone: markRolled };
   if (!diceRoller) { Glow.play(sum, opts); return; } // zonder 3D-stenen meteen de dans
-  // Eigen verdwijn-effect (wegzinken, rookwolk, lichtlijnen naar de gegooide tegels; bij een 7 naar de rover)
+  // Eigen verdwijn-effect (wegzinken of rookwolk)
   if (DiceFx.exit && !diceRoller.lost) {
     afterRollTimers.push(setTimeout(() => {
-      const targets = fxTiles(sum === 7 ? (t) => t.id === Rover.tile : (t) => t.number === sum);
-      const ms = DiceFx.vanish(targets);
+      const ms = DiceFx.vanish();
       afterRollTimers.push(setTimeout(() => {
         diceRoller.hide();
         if (gameStarted) Glow.play(sum, opts);
@@ -1280,7 +1279,7 @@ function afterRoll(sum) {
     }, DICE_HOLD_MS));
     return;
   }
-  afterRollTimers.push(setTimeout(() => { $("dice-layer").classList.add("vanish"); DiceFx.fadeNumber(); }, DICE_HOLD_MS));
+  afterRollTimers.push(setTimeout(() => { $("dice-layer").classList.add("vanish"); DiceFx.fadeLabel(); }, DICE_HOLD_MS));
   afterRollTimers.push(setTimeout(() => {
     diceRoller.hide();
     $("dice-layer").classList.remove("vanish");
@@ -1346,7 +1345,7 @@ function initDice() {
 window.addEventListener("dice-ready", initDice);
 initDice();
 
-// Tegels voor de effecten (tegelrimpel, lichtlijnen): schermpositie binnen #table
+// Tegels voor de tegelrimpel (js/dice-fx.js): schermpositie binnen #table
 function fxTiles(filter) {
   const m = $("board").getScreenCTM();
   if (!m) return [];
