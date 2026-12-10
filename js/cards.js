@@ -53,14 +53,16 @@ const Cards = (() => {
   // over elkaar heen als de ruimte tot de eerste tegel te klein is; pas daarna worden de kaarten kleiner.
   function buildHand(seat, groups, boxes) {
     const vmin = Math.min(innerWidth, innerHeight) / 100;
-    const panel = document.querySelector(`.player-panel[data-seat="${seat}"]`).getBoundingClientRect();
+    // Ankerpunt in de spelershoek: boven de zeshoek, tegen de zijbalk (breedte 0, dus left = right)
+    const panelEl = document.querySelector(`.player-panel[data-seat="${seat}"]`);
+    const panel = (panelEl.querySelector(".pc-hand-anchor") || panelEl).getBoundingClientRect();
     const top = seat === "tl" || seat === "tr";
     const left = seat === "tl" || seat === "bl";
     const G = groups.length;
     // Per grondstof één kaart: alle kaarten van die soort vliegen naar dezelfde plek en landen op elkaar;
     // het getal ("+3") zegt hoeveel het er zijn (gebruikerswens: geen waaier van kaarten meer).
     const dTot = 0;
-    const BADGE = 2.4 * vmin, GAP = 1.6 * vmin, MARGIN = 2.2 * vmin;
+    const BADGE = 2.4 * vmin, GAP = 0.6 * vmin, MARGIN = 2.2 * vmin;
     let w = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--card-w")) * vmin || 8.5 * vmin;
 
     // Vrije breedte in de band waar de hand komt (hoogte hangt van w af: twee keer rekenen)

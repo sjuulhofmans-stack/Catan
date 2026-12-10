@@ -474,7 +474,11 @@ function updatePoints() {
   const cfg = window.gameConfig;
   document.querySelectorAll(".player-panel").forEach((panel) => {
     const el = panel.querySelector(".player-points");
-    if (el && cfg) el.textContent = `${pointsOf(panel.dataset.seat)} / ${cfg.targetPoints} punten`;
+    if (el && cfg) el.textContent = String(pointsOf(panel.dataset.seat));
+    // Zijbalk: hoeveel dorpen, steden en straten deze speler op het bord heeft
+    const n = { dorp: 0, stad: 0, straat: 0 };
+    for (const b of builds.values()) if (b.seat === panel.dataset.seat && b.kind in n) n[b.kind]++;
+    panel.querySelectorAll(".pc-n").forEach((s) => { s.textContent = String(n[s.dataset.k]); });
   });
 }
 
@@ -581,16 +585,46 @@ function applyConfig(config) {
     panel.hidden = !player;
     if (!player) return;
     panel.style.setProperty("--player-color", player.color);
+    panel.style.setProperty("--pc-text", isLightColor(player.color) ? "#2a1a0c" : "#fff");
+    // bl en tr: zijbalk links in het vak; br en tl gespiegeld (zie css/style.css)
+    panel.classList.toggle("pc-right", panel.dataset.seat === "br" || panel.dataset.seat === "tl");
+    const item = (k, d) => `<div class="pc-item" title="${k}"><svg viewBox="0 0 28 24" aria-hidden="true"><path d="${d}"></path></svg><span class="pc-n" data-k="${k}">0</span></div>`;
     panel.innerHTML = `
-      <div class="player-name"></div>
-      <div class="player-body">
-        <span class="player-points">${pointsOf(player.seat)} / ${config.targetPoints} punten</span>
-        <span class="player-start" hidden></span>
-        ${config.timer.enabled ? `<span class="player-timer">⏱ ${formatTime(config.timer.seconds)}</span>` : ""}
+      <div class="pc-side">
+        <div class="pc-stock">
+          ${item("dorp", "M4 22 V11 L14 3 L24 11 V22 Z")}
+          ${item("stad", "M2 22 V13 L8 8 L14 13 V22 Z M14 22 V7 h2.5 v-3 h2 v3 h2 v-3 h2 v3 h2.5 V22 Z")}
+          ${item("straat", "M3 17 L21 5 L25 10 L7 22 Z")}
+        </div>
+      </div>
+      <div class="pc-bar"></div>
+      <div class="pc-pile-anchor"></div>
+      <div class="pc-hand-anchor"></div>
+      <div class="pc-hex">
+        <div class="pc-ring"></div>
+        <div class="pc-inner">
+          <div class="player-name"></div>
+          <div class="pc-score">
+            <svg viewBox="0 0 40 40" aria-hidden="true"><polygon points="10,3 30,3 39,20 30,37 10,37 1,20" fill="#e8c35a" stroke="#6b4512" stroke-width="2"/><path d="M11 27 L9 14 L15 19 L20 11 L25 19 L31 14 L29 27 Z" fill="#6b4512"/><rect x="11" y="28.5" width="18" height="3" fill="#6b4512"/></svg>
+            <span class="player-points">${pointsOf(player.seat)}</span>
+          </div>
+          <span class="player-start" hidden></span>
+          ${config.timer.enabled ? `<span class="player-timer">${formatTime(config.timer.seconds)}</span>` : ""}
+        </div>
       </div>
     `;
     panel.querySelector(".player-name").textContent = player.name;
+    panel.querySelector(".pc-hex").title = `${player.name}: doel ${config.targetPoints} punten`;
   });
+  updatePoints();
+}
+
+// Lichte spelerskleur (wit)? Dan donkere tekst in de zeshoek
+function isLightColor(c) {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(c || "");
+  if (!m) return false;
+  const [r, g, b] = m.slice(1).map((x) => parseInt(x, 16));
+  return 0.299 * r + 0.587 * g + 0.114 * b > 170;
 }
 
 // ---------- Schermen ----------
