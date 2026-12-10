@@ -935,6 +935,8 @@ body.game-started .player-panel.turn-arrive .pc-hex { animation: turn-arrive 0.9
 }
 /* Wegvagen na de worp; daarna begint de dans */
 .dice-layer.vanish { opacity: 0; filter: blur(8px); transform: scale(1.04); }
+/* Effecten rond de worp (js/dice-fx.js): onder en boven de stenen */
+.dicefx { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
 
 /* ---------- Testbord-knop (onderin het midden) ---------- */
 .test-controls {
