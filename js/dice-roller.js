@@ -108,14 +108,37 @@ export class DiceRoller{
     return{frames:fr,final:fin,ok,score};}
   // Een worp op een vlakke tafel blijft natuurkundig gelijk als je hem verschuift. Verschuif de hele worp zodat
   // de stenen binnen o.landR eindigen, mits ze dan nog van buiten beeld en uit de richting o.from komen.
+  // Aanpassing: eenmaal in beeld mag een steen niet meer (deels) uit beeld stuiteren.
   fit(r,o){const fin=r.final,mx=(fin[0][0]+fin[1][0])/2,mz=(fin[0][2]+fin[1][2])/2,ta=R()*TAU,tr=Math.sqrt(R())*o.landR*.45;
-    const dx=Math.cos(ta)*tr-mx,dz=Math.sin(ta)*tr-mz,ux=Math.cos(o.from),uz=Math.sin(o.from);
+    const dx=Math.cos(ta)*tr-mx,dz=Math.sin(ta)*tr-mz,ux=Math.cos(o.from),uz=Math.sin(o.from),ex=this.hx-.75,ez=this.hz-.75;
     if(fin.some(f=>Math.hypot(f[0]+dx,f[2]+dz)>o.landR-.7))return null;
-    for(const fr of r.frames){const s=fr[0],sx=s[0]+dx,sz=s[2]+dz;if(Math.abs(sx)<this.hx+.8&&Math.abs(sz)<this.hz+.8)return null;if(sx*ux+sz*uz<=0)return null;}
-    const seen=new Set();r.frames.forEach(fr=>fr.forEach(p=>{if(seen.has(p))return;seen.add(p);p[0]+=dx;p[2]+=dz;}));return r;}
-  simulate(o){let best=null;for(let i=0;i<40;i++){const P=this.randomThrow(o),r=this.run(P);r.info=P.info;
-      if(r.ok&&o&&o.landR){for(let k=0;k<6;k++){const s=this.fit(r,o);if(s)return s;}continue;}
-      if(r.ok)return r;if(!best||r.score>best.score)best=r;}return best||this.run(this.randomThrow());}
+    for(const fr of r.frames){const s=fr[0],sx=s[0]+dx,sz=s[2]+dz;if(Math.abs(sx)<this.hx+.8&&Math.abs(sz)<this.hz+.8)return null;if(sx*ux+sz*uz<=0)return null;
+      let inside=false;for(const p of fr){const x=Math.abs(p[0]+dx),z=Math.abs(p[2]+dz);if(x<ex&&z<ez)inside=true;else if(inside)return null;}}
+    return this.shift(r,dx,dz);}
+  shift(r,dx,dz){const seen=new Set();r.frames.forEach(fr=>fr.forEach(p=>{if(seen.has(p))return;seen.add(p);p[0]+=dx;p[2]+=dz;}));return r;}
+  // Noodgeval (geen worp past netjes): toch zo verschuiven dat de stenen binnen o.landR eindigen, met de start
+  // zo ver mogelijk buiten beeld. Geeft null als de stenen te ver uit elkaar liggen.
+  fitLoose(r,o){const fin=r.final,mx=(fin[0][0]+fin[1][0])/2,mz=(fin[0][2]+fin[1][2])/2;let bd=null,bs=-1e9;
+    for(let k=0;k<60;k++){const ta=R()*TAU,tr=k?Math.sqrt(R())*o.landR:0,dx=Math.cos(ta)*tr-mx,dz=Math.sin(ta)*tr-mz;
+      if(fin.some(f=>Math.hypot(f[0]+dx,f[2]+dz)>o.landR-.7))continue;
+      const sc=Math.min(...r.frames.map(fr=>Math.max(Math.abs(fr[0][0]+dx)-this.hx,Math.abs(fr[0][2]+dz)-this.hz)));if(sc>bs){bs=sc;bd=[dx,dz];}}
+    if(!bd)return null;this.shift(r,bd[0],bd[1]);if(bs<.8)this.leadIn(r);return r;}
+  // Laat beide stenen in een rechte lijn (met hun beginsnelheid) van buiten beeld aanvliegen: de baan wordt naar
+  // achteren doorgetrokken, voor beide stenen evenveel frames zodat hun botsing gelijk blijft.
+  leadIn(r){const L=r.frames.map(fr=>{let j=0;while(j<fr.length-2&&Math.hypot(fr[j+1][0]-fr[j][0],fr[j+1][2]-fr[j][2])<1e-4)j++;
+      const a=fr[j],b=fr[j+1],vx=b[0]-a[0],vz=b[2]-a[2];let k=0;
+      if(Math.hypot(vx,vz)>1e-3)while(k<600&&Math.abs(a[0]-vx*k)<this.hx+.8&&Math.abs(a[2]-vz*k)<this.hz+.8)k++;
+      return{fr,j,a,vx,vz,k};});
+    const N=Math.max(0,...L.map(l=>l.k-l.j));
+    L.forEach(({fr,j,a,vx,vz})=>{const pre=[];for(let i=-(N+j);i<0;i++)pre.push([a[0]+vx*i,a[1],a[2]+vz*i,a[3],a[4],a[5],a[6]]);fr.splice(0,j,...pre);});}
+  simulate(o){let best=null;const oks=[],t0=performance.now();
+    for(let i=0;i<120&&(i<40||performance.now()-t0<400);i++){const P=this.randomThrow(o),r=this.run(P);r.info=P.info;
+      if(r.ok&&o&&o.landR){for(let k=0;k<8;k++){const s=this.fit(r,o);if(s)return s;}oks.push(r);continue;}
+      if(r.ok)return r;if(!best||r.score>best.score)best=r;}
+    // Noodgeval: de goede worp met de stenen het dichtst bij elkaar binnen het bord schuiven
+    if(o&&o.landR){const gap=r=>Math.hypot(r.final[0][0]-r.final[1][0],r.final[0][2]-r.final[1][2]);
+      for(const r of [...oks.sort((a,b)=>gap(a)-gap(b)),...(best?[best]:[])])if(this.fitLoose(r,o))return r;}
+    return best||this.run(this.randomThrow());}
   roll(force,o){const res=this.simulate(o);this.pending={res,force:force||[]};if(this.dice[0].outer.visible&&!this.fade){this.fade=performance.now();this.play=null;}else if(!this.fade)this.start();this.dirty=true;return res.info;}
   start(){const{res,force}=this.pending;this.pending=null;const vals=[],q=new THREE.Quaternion(),up=new THREE.Vector3();
     res.final.forEach((f,i)=>{q.set(f[3],f[4],f[5],f[6]).invert();up.set(0,1,0).applyQuaternion(q);let k=0,bd=-2;FACE_N.forEach((n,j)=>{const d=n.dot(up);if(d>bd){bd=d;k=j;}});
