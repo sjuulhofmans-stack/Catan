@@ -63,14 +63,16 @@ export class DiceRoller{
   setView(wd){if(Math.abs(wd-this.view)<.01)return;this.view=wd;this.updateCam();this.hide();}
   // Aanpassing De kolonisten van Gennep: verbergen tijdens het wegvagen voor een nieuwe worp mag die worp niet laten
   // hangen (anders komt er nooit een uitslag): de wachtende worp start dan meteen.
-  hide(){const go=this.fade&&this.pending;this.play=null;this.fade=null;this.dice.forEach(d=>{d.outer.visible=false;d.blob.visible=false;});this.dirty=true;if(go)this.start();}
+  hide(){const go=this.fade&&this.pending;this.play=null;this.fade=null;this.exitFx=null;this.dice.forEach(d=>{d.outer.visible=false;d.blob.visible=false;});this.dirty=true;if(go)this.start();}
   updateCam(){const a=this.aspect||1,hx=this.view/2,hz=hx/a,Hc=hz/Math.tan(this.cam.fov*Math.PI/360);Object.assign(this,{hx,hz,Hc});
     const c=this.cam;c.aspect=a;c.position.set(0,Hc,0);c.up.set(0,0,-1);c.lookAt(0,0,0);c.near=Hc*.05;c.far=Hc*3;c.updateProjectionMatrix();
     this.dl.position.set(-hx*.9,Hc*.8,-hz*.9);const s=this.dl.shadow.camera,e=Math.max(hx,hz)*1.5;Object.assign(s,{left:-e,right:e,top:e,bottom:-e,near:.1,far:Hc*3});s.updateProjectionMatrix();
     this.ground.scale.set(hx*5,hz*5,1);this.dirty=true;}
   // Aanpassing De kolonisten van Gennep: o.from = richting (radialen, vanaf het midden) waar de speler zit,
   // o.landR = straal rond het midden waarbinnen de stenen moeten landen (het bord).
+  // Aanpassing: o.style dwingt een worpstijl af (windvlaag = 'rol'/'schuif' vanaf de zijkant)
   randomThrow(o={}){const hx=this.hx,hz=this.hz,u=R()*STYLES.reduce((s,x)=>s+x[1],0);let st='worp',acc=0;for(const[k,w]of STYLES){acc+=w;if(u<=acc){st=k;break;}}
+    if(o.style&&SNAME[o.style])st=o.style;
     const th=o.from!=null?o.from+rr(-.3,.3):R()*TAU,c=Math.cos(th),s=Math.sin(th),k=Math.min((hx+2.2)/Math.max(1e-6,Math.abs(c)),(hz+2.2)/Math.max(1e-6,Math.abs(s))),sx=c*k,sz=s*k;
     let tx,tz;if(o.landR){const ta=R()*TAU,tr=Math.sqrt(R())*o.landR*.55;tx=Math.cos(ta)*tr;tz=Math.sin(ta)*tr;}else{tx=(R()-.5)*hx*1.1;tz=(R()-.5)*hz*1.1;}
     let dx=tx-sx,dz=tz-sz;const D=Math.hypot(dx,dz);dx/=D;dz/=D;const hm=this.Hc*.35;
@@ -131,7 +133,13 @@ export class DiceRoller{
       return{fr,j,a,vx,vz,k};});
     const N=Math.max(0,...L.map(l=>l.k-l.j));
     L.forEach(({fr,j,a,vx,vz})=>{const pre=[];for(let i=-(N+j);i<0;i++)pre.push([a[0]+vx*i,a[1],a[2]+vz*i,a[3],a[4],a[5],a[6]]);fr.splice(0,j,...pre);});}
+  // Aanpassing "Uit de wolken": de stenen vallen recht van grote hoogte op het eiland (geen aanloop vanaf de rand)
+  dropThrow(o){const ta=R()*TAU,tr=Math.sqrt(R())*o.landR*.4,tx=Math.cos(ta)*tr,tz=Math.sin(ta)*tr,h=this.Hc*.62,a=R()*TAU,d=rr(.9,1.5);
+    const mk=(ox,oz,dh)=>({p:[tx+ox,h+dh,tz+oz],q:randQuat(),v:[rr(-3,3),-rr(0,15),rr(-3,3)],w:randVec(rr(8,25)),delay:0});
+    return{dice:[mk(Math.cos(a)*d,Math.sin(a)*d,0),mk(-Math.cos(a)*d,-Math.sin(a)*d,rr(-1.5,1.5))],landR:o.landR,info:{style:'uit de wolken',from:'boven',mode:'naast elkaar'}};}
   simulate(o){let best=null;const oks=[],t0=performance.now();
+    if(o&&o.style==='drop'&&o.landR)for(let i=0;i<40;i++){const P=this.dropThrow(o),r=this.run(P);r.info=P.info;r.drop=true;
+      if(r.ok&&r.final.every(f=>Math.hypot(f[0],f[2])<o.landR-.7))return r;}
     for(let i=0;i<120&&(i<40||performance.now()-t0<400);i++){const P=this.randomThrow(o),r=this.run(P);r.info=P.info;
       if(r.ok&&o&&o.landR){for(let k=0;k<8;k++){const s=this.fit(r,o);if(s)return s;}oks.push(r);continue;}
       if(r.ok)return r;if(!best||r.score>best.score)best=r;}
@@ -139,12 +147,27 @@ export class DiceRoller{
     if(o&&o.landR){const gap=r=>Math.hypot(r.final[0][0]-r.final[1][0],r.final[0][2]-r.final[1][2]);
       for(const r of [...oks.sort((a,b)=>gap(a)-gap(b)),...(best?[best]:[])])if(this.fitLoose(r,o))return r;}
     return best||this.run(this.randomThrow());}
-  roll(force,o){const res=this.simulate(o);this.pending={res,force:force||[]};if(this.dice[0].outer.visible&&!this.fade){this.fade=performance.now();this.play=null;}else if(!this.fade)this.start();this.dirty=true;return res.info;}
+  // Aanpassing (js/dice-fx.js): klappen op het bord vooraf uit de baan halen (steen daalt en stopt met dalen,
+  // dicht bij de tafel), met een sterkte 0..1 naar de valsnelheid
+  impacts(frames){const out=[];frames.forEach((F,i)=>{let last=-99;for(let j=1;j<F.length-1;j++){const y0=F[j-1][1],y1=F[j][1],y2=F[j+1][1],v=(y0-y1)*FPS;
+      if(y1<1&&v>4&&y2>=y1-1e-3&&j-last>5){out.push({f:j,i,s:Math.min(1,v/35)});last=j;}}});return out.sort((a,b)=>a.f-b.f);}
+  // Schermpositie (px binnen de host) van een wereldpunt
+  screen(x,y,z){const v=this._v||(this._v=new THREE.Vector3());v.set(x,y,z).project(this.cam);return[(v.x+1)/2*this.host.clientWidth,(1-v.y)/2*this.host.clientHeight];}
+  // Waar liggen de stenen nu: g = punt op tafel, t = bovenkant, h = hoogte boven de rustpositie; unit = px per steenbreedte
+  positions(){return{unit:this.host.clientWidth/(2*this.hx),dice:this.dice.map(d=>{const p=d.outer.position,g=this.screen(p.x,0,p.z),t=this.screen(p.x,p.y+.5,p.z);
+      return{gx:g[0],gy:g[1],tx:t[0],ty:t[1],h:Math.max(0,p.y-.5),visible:d.outer.visible};})};}
+  resetLook(){this.exitFx=null;if(this.mats)this.mats.forEach(m=>{m.opacity=1;m.color.setRGB(1,1,1);});this.dice.forEach(d=>d.outer.scale.setScalar(1));}
+  // Verdwijnen zonder de CSS-vervaging: 'sink' = krimpen, donker worden en vervagen; 'fade' = alleen vervagen
+  exitAnim(kind,ms){if(!this.dice[0].outer.visible)return;this.exitFx={kind,ms,t0:null};this.dirty=true;}
+  roll(force,o){const res=this.simulate(o);res.slow=Boolean(o&&o.slow);this.pending={res,force:force||[]};if(this.dice[0].outer.visible&&!this.fade){this.fade=performance.now();this.play=null;}else if(!this.fade)this.start();this.dirty=true;return res.info;}
   start(){const{res,force}=this.pending;this.pending=null;const vals=[],q=new THREE.Quaternion(),up=new THREE.Vector3();
     res.final.forEach((f,i)=>{q.set(f[3],f[4],f[5],f[6]).invert();up.set(0,1,0).applyQuaternion(q);let k=0,bd=-2;FACE_N.forEach((n,j)=>{const d=n.dot(up);if(d>bd){bd=d;k=j;}});
       const want=force[i]>=1&&force[i]<=6?force[i]:FACE_VALS[k],idx=FACE_VALS.indexOf(want);this.dice[i].inner.quaternion.setFromUnitVectors(FACE_N[idx],FACE_N[k]);vals.push(want);});
     // t0 pas bij de eerste getekende frame zetten, anders springt de animatie na een trage eerste frame vooruit
-    this.mats.forEach(m=>m.opacity=1);this.dice.forEach(d=>{d.outer.visible=true;d.blob.visible=true;});this.play={res,t0:null,vals};}
+    this.resetLook();this.dice.forEach(d=>{d.outer.visible=true;d.blob.visible=true;});
+    // Klappen voor de effecten; slow motion vlak voor de eerste flinke klap tot ~0,7 s (scènetijd) daarna
+    const imp=this.impacts(res.frames),big=imp.find(x=>x.s>.3)||imp[0],slow=res.slow&&big?[Math.max(0,big.f-12),big.f+30]:null;
+    this.play={res,t0:null,vals,imp,ii:0,slow};}
   // Aanpassing De kolonisten van Gennep: alles wat de eerste worp anders laat haperen vooraf doen,
   // onzichtbaar (renderen en weer leegmaken binnen dezelfde taak): textures naar de GPU, shaders en
   // schaduwpas compileren, en de natuurkunde één keer laten draaien zodat de JS-engine hem kent.
@@ -156,12 +179,23 @@ export class DiceRoller{
       this.run(this.randomThrow({from:0,landR:3}));}catch(e){console.warn('Opwarmen dobbelstenen mislukt:',e);}}
   loop(now){this.raf=requestAnimationFrame(this.loop);if(this.lost)return;
     if(this.fade){const k=(now-this.fade)/240;if(k>=1){this.fade=null;this.start();}else{this.mats.forEach(m=>m.opacity=1-k);this.dice.forEach(d=>{d.outer.position.y+=.04;d.blob.material.opacity*=.9;});this.renderer.render(this.scene,this.cam);return;}}
-    if(this.play){const P=this.play;if(P.t0==null)P.t0=now;const f=Math.max(0,(now-P.t0)/1000*FPS),/* rAF-tijd kan vóór t0 liggen: niet negatief */q1=new THREE.Quaternion(),q2=new THREE.Quaternion();let done=true;
+    if(this.play){const P=this.play;
+      // Aanpassing: scènetijd optellen per frame (max. 6 frames per keer) zodat slow motion kan; snelheid 0,25 binnen P.slow
+      if(P.t0==null){P.t0=P.last=now;P.f=0;}else{const rate=P.slow&&P.f>=P.slow[0]&&P.f<P.slow[1]?.25:1;P.f+=Math.min(6,Math.max(0,(now-P.last)/1000*FPS))*rate;P.last=now;}
+      const f=P.f,q1=new THREE.Quaternion(),q2=new THREE.Quaternion();let done=true;
+      if(P.res.drop)this.mats.forEach(m=>m.opacity=Math.min(1,f/8)); // uit de wolken: zacht in beeld komen
       P.res.frames.forEach((fr,i)=>{const L=fr.length,j=Math.min(Math.floor(f),L-2),u=cl(f-j,0,1),a=fr[j],b=fr[j+1],d=this.dice[i];if(f<L-1)done=false;
         d.outer.position.set(a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,a[2]+(b[2]-a[2])*u);q1.set(a[3],a[4],a[5],a[6]);q2.set(b[3],b[4],b[5],b[6]);d.outer.quaternion.slerpQuaternions(q1,q2,u);
         const y=d.outer.position.y;d.blob.position.x=d.outer.position.x+.06;d.blob.position.z=d.outer.position.z+.06;d.blob.material.opacity=.5*cl(1-(y-.5)/3,0,1);d.blob.scale.setScalar(1+Math.max(0,y-.5)*.25);});
       this.renderer.render(this.scene,this.cam);
+      if(this.onFrame||this.onImpact){const pos=this.positions();
+        while(P.ii<P.imp.length&&P.imp[P.ii].f<=f){const e=P.imp[P.ii++],d=pos.dice[e.i];this.onImpact&&this.onImpact({x:d.gx,y:d.gy,s:e.s,i:e.i,unit:pos.unit});}
+        let sv=0;if(P.slow){const a=P.slow[0],b=P.slow[1];sv=cl(Math.min((f-a+8)/8,(b+8-f)/8),0,1);}pos.slow=sv;this.onFrame&&this.onFrame(pos);}
       if(done){const v=P.vals;this.play=null;const det={a:v[0],b:v[1],sum:v[0]+v[1],...P.res.info};this.onResult&&this.onResult(det);window.dispatchEvent(new CustomEvent('dice-result',{detail:det}));}return;}
+    if(this.exitFx){const E=this.exitFx;if(E.t0==null)E.t0=now;const k=cl((now-E.t0)/E.ms,0,1),e=k*k*(3-2*k);
+      this.mats.forEach(m=>{m.opacity=1-e;if(E.kind==='sink')m.color.setRGB(1-.7*e,1-.6*e,1-.55*e);});
+      this.dice.forEach(d=>{if(E.kind==='sink')d.outer.scale.setScalar(1-.55*e);d.blob.material.opacity=.5*(1-e);});
+      this.renderer.render(this.scene,this.cam);if(k>=1)this.exitFx=null;return;}
     if(this.dirty){this.dirty=false;this.renderer.render(this.scene,this.cam);}}
   dispose(){cancelAnimationFrame(this.raf);this.ro.disconnect();this.renderer.dispose();this.renderer.domElement.remove();}
 }

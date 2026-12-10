@@ -1051,14 +1051,14 @@ function startRoll() {
     showToast(`${player.name} gooit ${d1} + ${d2} = ${d1 + d2}`);
     setTimeout(() => { if (gameStarted && phase === "busy") afterStartRoll(); }, 1400);
   };
-  if (throwDice(player, [d1, d2], () => { landed(); clearDiceSoon(); })) return;
+  if (throwDice(player, [d1, d2], () => { landed(); clearDiceSoon(); }, { exit: false })) return;
   landed();
 }
 
 // Stenen even laten liggen en dan wegvagen (zonder lichtdans)
 function clearDiceSoon() {
   clearAfterRoll();
-  afterRollTimers.push(setTimeout(() => $("dice-layer").classList.add("vanish"), DICE_HOLD_MS + 400));
+  afterRollTimers.push(setTimeout(() => { $("dice-layer").classList.add("vanish"); DiceFx.fadeNumber(); }, DICE_HOLD_MS + 400));
   afterRollTimers.push(setTimeout(() => {
     diceRoller?.hide();
     $("dice-layer").classList.remove("vanish");
@@ -1245,8 +1245,8 @@ function roll() {
   if (!throwDice(player, [d1, d2], landed)) landed();
 }
 
-// Na de worp: stenen even laten liggen, wegvagen, dan de dans over het bord + finale op de tegel(s)
-const DICE_HOLD_MS = 700;
+// Na de worp: stenen even laten liggen (het getal rijst op, js/dice-fx.js), verdwijnen, dan de dans over het bord + finale op de tegel(s)
+const DICE_HOLD_MS = 1100;
 const DICE_VANISH_MS = 450; // gelijk aan de transition van .dice-layer in style.css
 let afterRollTimers = [];
 
@@ -1268,7 +1268,19 @@ function afterRoll(sum) {
   };
   const opts = sum === 7 ? { onDone: () => { if (gameStarted && phase === "rolled") moveRover(); } } : { onDone: markRolled };
   if (!diceRoller) { Glow.play(sum, opts); return; } // zonder 3D-stenen meteen de dans
-  afterRollTimers.push(setTimeout(() => $("dice-layer").classList.add("vanish"), DICE_HOLD_MS));
+  // Eigen verdwijn-effect (wegzinken, rookwolk, lichtlijnen naar de gegooide tegels; bij een 7 naar de rover)
+  if (DiceFx.exit && !diceRoller.lost) {
+    afterRollTimers.push(setTimeout(() => {
+      const targets = fxTiles(sum === 7 ? (t) => t.id === Rover.tile : (t) => t.number === sum);
+      const ms = DiceFx.vanish(targets);
+      afterRollTimers.push(setTimeout(() => {
+        diceRoller.hide();
+        if (gameStarted) Glow.play(sum, opts);
+      }, ms));
+    }, DICE_HOLD_MS));
+    return;
+  }
+  afterRollTimers.push(setTimeout(() => { $("dice-layer").classList.add("vanish"); DiceFx.fadeNumber(); }, DICE_HOLD_MS));
   afterRollTimers.push(setTimeout(() => {
     diceRoller.hide();
     $("dice-layer").classList.remove("vanish");
@@ -1324,6 +1336,7 @@ function initDice() {
   if (diceRoller || !window.DiceRoller) return;
   try {
     diceRoller = new window.DiceRoller($("dice-layer"));
+    DiceFx.attach(diceRoller); // effecten rond de worp (js/dice-fx.js)
     updateDiceView();
     setTimeout(() => diceRoller?.warmup?.(), 300);
   } catch (err) {
@@ -1333,21 +1346,42 @@ function initDice() {
 window.addEventListener("dice-ready", initDice);
 initDice();
 
-function throwDice(player, values, onLanded) {
+// Tegels voor de effecten (tegelrimpel, lichtlijnen): schermpositie binnen #table
+function fxTiles(filter) {
+  const m = $("board").getScreenCTM();
+  if (!m) return [];
+  const r = $("table").getBoundingClientRect();
+  return model.tiles.filter(filter).map((t) => ({
+    id: t.id,
+    x: t.center.x * m.a + m.e - r.left,
+    y: t.center.y * m.d + m.f - r.top,
+    r: model.size * m.a,
+    size: model.size,
+    els: [$("board").querySelector(`.tile[data-tile="${t.id}"] image`), document.querySelector(`#tokens .token[data-tile="${t.id}"] .token-inner`)],
+  }));
+}
+DiceFx.setTileSource(() => fxTiles((t) => Board.LAND.has(t.terrain)));
+
+// opts.exit = false: geen eigen verdwijn-effect (wie begint: de stenen vagen gewoon weg)
+function throwDice(player, values, onLanded, { exit = true } = {}) {
   initDice();
   diceRoller?.warmup?.(); // voor het geval de worp vóór het opwarmen komt
   updateDiceView();
   const g = diceGeometry();
   if (!diceRoller || diceRoller.lost || !g) return false; // GPU-context kwijt: alleen de uitslag, spel gaat door
   clearAfterRoll();
+  const sum = values[0] + values[1];
+  const fx = DiceFx.plan(sum, { exit });
   const [sx, sz] = SEAT_DIR[player?.seat] ?? [0, 1];
-  const from = Math.atan2(sz * diceRoller.hz, sx * diceRoller.hx); // richting van het midden naar de hoek
+  // Richting van het midden naar de hoek; bij de windvlaag recht van de zijkant van de speler
+  const from = fx.sideways ? (sx > 0 ? 0 : Math.PI) : Math.atan2(sz * diceRoller.hz, sx * diceRoller.hx);
   // Vangnet: komt er (door een hapering in de 3D-laag) geen uitslag, dan gaat het spel na 10 s toch door
   let done = false;
-  const finish = () => { if (done) return; done = true; clearTimeout(safety); onLanded(); };
-  const safety = setTimeout(() => { console.warn("Dobbelstenen gaven geen uitslag; spel gaat door"); diceRoller.hide(); finish(); }, 10000);
+  const finish = () => { if (done) return; done = true; clearTimeout(safety); DiceFx.landed(sum); onLanded(); };
+  const safety = setTimeout(() => { console.warn("Dobbelstenen gaven geen uitslag; spel gaat door"); diceRoller.hide(); finish(); }, 12000);
   diceRoller.onResult = finish;
-  diceRoller.roll(values, { from, landR: g.landR });
+  DiceFx.begin(fx, { color: player?.color, seat: player?.seat });
+  diceRoller.roll(values, { from, landR: g.landR, style: fx.style, slow: fx.slow });
   return true;
 }
 
@@ -1451,6 +1485,7 @@ function goToMainMenu() {
   resetTurns();
   Sea.setShore(false);
   diceRoller?.hide();
+  DiceFx.clear();
   TurnFx.stop();
   Rover.hide();
   setTimeout(() => { if (!gameStarted) { Weather.stop(); TileLife.stop(); Mist.stop(); } }, 1000); // na het uitfaden van het bord
