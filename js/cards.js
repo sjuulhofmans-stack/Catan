@@ -80,13 +80,13 @@ const Cards = (() => {
     const MIN_STEP = 0.55; // minstens ruim de helft van elke stapel zichtbaar (plaatje in het midden)
     const need = (w, step) => (G - 1) * step + w + dTot;
     let avail = freeWidth(w);
-    let step = w + 1.2 * vmin;
+    let step = w + 0.8 * vmin;
     if (need(w, step) > avail && G > 1) step = (avail - w - dTot) / (G - 1);
     if (step < MIN_STEP * w || need(w, step) > avail) {
       w = Math.max(4 * vmin, (avail - dTot) / (1 + MIN_STEP * (G - 1)));
       avail = freeWidth(w);
       w = Math.max(4 * vmin, Math.min(w, (avail - dTot) / (1 + MIN_STEP * (G - 1))));
-      step = G > 1 ? Math.min(w + 1.2 * vmin, (avail - w - dTot) / (G - 1)) : 0;
+      step = G > 1 ? Math.min(w + 0.8 * vmin, (avail - w - dTot) / (G - 1)) : 0;
     }
     const h = w * 1.4;
     const width = need(w, step), height = h + dTot;
@@ -116,7 +116,7 @@ const Cards = (() => {
       badge.className = "card-count";
       badge.textContent = "+0";
       badge.dataset.n = "0";
-      Object.assign(badge.style, { left: `${k * step - 1.2 * vmin}px`, top: `${-1.8 * vmin}px` });
+      Object.assign(badge.style, { left: `${k * step - 0.9 * vmin}px`, top: `${-1.4 * vmin}px` });
       grp.appendChild(badge);
       el.appendChild(grp);
     });

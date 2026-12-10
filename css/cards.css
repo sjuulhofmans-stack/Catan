@@ -1,6 +1,6 @@
 /* Grondstofkaarten (js/cards.js): vliegen van de tegel naar de speler en liggen boven het spelersvak */
 :root {
-  --card-w: 8.5vmin;
+  --card-w: 5.5vmin; /* zoals in het ontwerp van de spelershoek: 46 ontwerp-px (blijvende kaarten 72) */
 }
 
 #cards { position: absolute; inset: 0; pointer-events: none; z-index: 8; }
@@ -32,9 +32,9 @@
 .card-count {
   position: absolute;
   z-index: 2;
-  min-width: 4.4vmin;
-  padding: 0.3vmin 0.8vmin;
-  font-size: 2.9vmin;
+  min-width: 3.4vmin;
+  padding: 0.2vmin 0.6vmin;
+  font-size: 2.2vmin;
   font-weight: 800;
   line-height: 1.2;
   text-align: center;
