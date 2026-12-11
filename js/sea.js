@@ -192,6 +192,9 @@ const Sea = (() => {
   let perfFrames = 0, perfStart = 0, perfChecked = false;
   const startTime = performance.now();
   let lastFrame = startTime;
+  let simTime = 0;       // zeetijd in s; loopt niet door tijdens een pauze, zodat de golven daarna gewoon verder gaan
+  let paused = false;    // pause(): tijdens een worp tekent de zee niet (zie pause hieronder)
+  let pauseTimer = null;
 
   function compile(type, src) {
     const s = gl.createShader(type);
@@ -222,7 +225,22 @@ const Sea = (() => {
       }
     });
     window.addEventListener("resize", resize);
-    if (!setupGL()) canvas.classList.add("no-webgl");
+    // Geen WebGL (bijv. Chrome heeft de GPU uitgezet na een paar crashes): een canvas waarvan de WebGL-context
+    // mislukt tekent Chrome wit over het hele scherm. Daarom onzichtbaar maken en de stilstaande zee eronder tonen.
+    if (!setupGL()) {
+      canvas.classList.add("no-webgl", "lost");
+      document.body.classList.add("sea-fallback");
+      console.warn("Zee: geen WebGL, stilstaande zee");
+    }
+  }
+
+  // Pauze tijdens een 3D-worp: zee en dobbelstenen tegelijk in WebGL liet het GPU-proces op de Iris Xe soms
+  // crashen; na een paar crashes zet Chrome WebGL helemaal uit. Tijdens de pauze blijft het laatste beeld staan.
+  // Vangnet: na maxMs gaat de zee altijd weer verder.
+  function pause(on, maxMs = 15000) {
+    paused = on;
+    clearTimeout(pauseTimer);
+    if (on) pauseTimer = setTimeout(() => { paused = false; }, maxMs);
   }
 
   function setupGL() {
@@ -298,9 +316,11 @@ const Sea = (() => {
     if (!running || !gl) { running = false; return; }
     const dt = Math.min(0.1, (now - lastFrame) / 1000);
     lastFrame = now;
+    if (paused) { requestAnimationFrame(frame); return; } // laatste beeld blijft staan
+    simTime += dt;
     shore += (shoreTarget - shore) * Math.min(1, dt * 0.9); // zacht in- en uitfaden
 
-    gl.uniform1f(loc.uTime, (now - startTime) / 1000);
+    gl.uniform1f(loc.uTime, simTime);
     gl.uniform2f(loc.uRes, canvas.width, canvas.height);
     gl.uniform2f(loc.uOrigin, origin[0], origin[1]);
     gl.uniform1f(loc.uScale, scale);
@@ -332,5 +352,5 @@ const Sea = (() => {
     }
   }
 
-  return { init, setBoard, setShore, resize: updateBoard };
+  return { init, setBoard, setShore, pause, resize: updateBoard };
 })();
