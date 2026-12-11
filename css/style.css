@@ -1109,6 +1109,9 @@ body.game-started .player-panel.turn-arrive .pc-hex { animation: turn-arrive 0.9
 .mm-label { flex: 0 0 calc(195 * var(--m)); margin: 0; font-size: calc(15 * var(--m)); font-weight: 600; color: var(--mm-muted); white-space: nowrap; }
 .mm-val { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(18 * var(--m)); font-weight: 600; }
 .mm-btn-row { width: calc(160 * var(--m)); flex: none; margin-left: auto; }
+/* Kaartje van de gekozen kaart: in de labelkolom rechts naast "Kaart", zodat de naam de volle ruimte houdt */
+.mm-label-map { display: flex; align-items: center; justify-content: space-between; padding-right: calc(10 * var(--m)); }
+.mm-thumb { flex: none; width: calc(76 * var(--m)); height: calc(54 * var(--m)); filter: drop-shadow(0 calc(2 * var(--m)) calc(3 * var(--m)) rgba(0, 0, 0, 0.6)); }
 .mm-row .seat-x { flex: none; }
 /* Vaste hoogte (2 regels): een langere uitleg mag het paneel niet laten groeien, anders verspringt alles (fit.js) */
 #dice-mode-hint { margin-top: calc(-2 * var(--m)); height: calc(2 * 1.35 * 14 * var(--m)); line-height: 1.35; overflow: hidden; }
