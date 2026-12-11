@@ -4,7 +4,7 @@
 //   bord -> host: welcome, full, board (tegels, hoekpunten, randen, spelers), builds, state
 //   host -> bord: build { kind, id, seat }, remove { id }, undo, rover { id } (na een 7, na bevestigen),
 //                 dev { card } (ontwikkelingskaart voor de speler aan de beurt)
-//   bord -> host: dev { cards: [{ id, name, vp, left, total }], busy }
+//   bord -> host: dev { cards: [{ id, name, vp, left, total }], busy, used (al een kaart gespeeld deze beurt) }
 //   state.rover = { tile, choosing }: waar de struikrover staat en of hij verzet moet worden
 const PREFIX = "hexbord-";
 const NS = "http://www.w3.org/2000/svg";
@@ -146,6 +146,7 @@ function onMessage(msg) {
     case "dev":
       devCards = msg.cards || [];
       devBusy = Boolean(msg.busy);
+      devUsed = Boolean(msg.used);
       if (devPick && !devCards.some((c) => c.id === devPick && c.left > 0)) devPick = null;
       renderTools();
       renderDev();
@@ -157,12 +158,13 @@ function onMessage(msg) {
 // Knop "Kaart": paneel met de kaarten die meedoen; tik = kiezen, "Spelen" = naar het bord (voor de speler aan de beurt)
 let devCards = [];         // [{ id, name, vp, left, total }]
 let devBusy = false;       // bord speelt nog een kaart af
+let devUsed = false;       // deze beurt al een kaart gespeeld (max. 1 per beurt; testbord: altijd false)
 let devOpen = false;
 let devPick = null;
 let devSeat = null;        // paneel sluit bij een nieuwe beurt
 
 function canPlayDev() {
-  return started && (phase === "roll" || phase === "rolled") && devCards.length > 0;
+  return started && (phase === "roll" || phase === "rolled") && devCards.length > 0 && !devUsed;
 }
 
 // Welk paneel staat er onder de spelers: gereedschap, struikrover of kaarten
