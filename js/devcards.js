@@ -62,7 +62,7 @@ const DevCards = (() => {
       const ctl = document.createElement("div");
       ctl.className = "dev-opt-ctl";
       if (d.vp) {
-        ctl.innerHTML = `<button type="button" class="dev-toggle">${n ? "Doet mee" : "Doet niet mee"}</button>`;
+        ctl.innerHTML = `<button type="button" class="dev-toggle">${n ? "Doet mee" : "Uit"}</button>`;
       } else {
         ctl.innerHTML = `<button type="button" class="dev-step" data-d="-1" aria-label="Minder">−</button>
           <span class="dev-count">${n}</span>
@@ -484,6 +484,7 @@ const DevCards = (() => {
 
   return {
     DEFS, renderMenu, resetConfig, summary,
+    count: (id) => config[id] || 0, // hoeveel van deze kaart meedoen (menu)
     SPECIALS, newGame, check, play, award, whenIdle, clear, endTurn, info, vpOf, knightsOf,
     holderOf: (id) => target[id] ?? null, // wie hem heeft of krijgt
     get busy() { return busy; },

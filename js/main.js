@@ -17,9 +17,10 @@ function useStandardBoard() {
 }
 
 function renderMapChoice() {
-  $("map-name").textContent = playMap ? playMap.name || "Eigen kaart" : "Standaardbord (willekeurig)";
+  $("map-name").textContent = playMap ? playMap.name || "Eigen kaart" : "Standaardbord";
+  $("map-name").title = playMap ? "Eigen kaart uit de editor" : "Standaardbord, elke keer willekeurig gelegd";
   $("btn-map-standard").hidden = !playMap;
-  $("btn-map-edit").textContent = playMap ? "Aanpassen in editor" : "Kaart kiezen";
+  $("btn-map-edit").textContent = playMap ? "Editor" : "Kiezen";
 }
 
 // ---------- Bord (wordt meteen getekend, maar blijft verborgen tot de start) ----------
@@ -675,9 +676,12 @@ let withPhones = true;
 
 function openSettings(phones) {
   withPhones = phones;
-  $("btn-settings-next").textContent = phones ? "Verder naar lobby" : "Start testbord";
+  $("btn-settings-next").textContent = phones ? "Verder naar lobby" : "Verder";
+  $("settings-title").textContent = phones ? "Nieuw spel" : "Testbord";
+  $("screen-settings").classList.toggle("mm-test", !phones); // testbord: dobbelen altijd met de knop op het bord
   Settings.render();
   renderMapChoice();
+  renderDevShort();
   showScreen("settings");
 }
 
@@ -685,14 +689,31 @@ $("btn-new").addEventListener("click", () => openSettings(true));
 $("btn-solo").addEventListener("click", () => openSettings(false));
 $("btn-editor").addEventListener("click", () => { location.href = "editor.html"; });
 
-// Ontwikkelingskaarten kiezen (js/devcards.js): welke doen mee en hoeveel
+// Ontwikkelingskaarten kiezen (js/devcards.js): regel in de spelregels, "Aanpassen" opent een venster
+// boven de instellingen (de instellingen blijven eronder staan)
 function renderDevMenu() {
   DevCards.renderMenu($("dev-config"));
   $("dev-summary").textContent = DevCards.summary();
 }
+function renderDevShort() {
+  const n = DevCards.DEFS.reduce((sum, d) => sum + DevCards.count(d.id), 0);
+  $("dev-short").textContent = n ? `${n} kaarten` : "Geen";
+  $("dev-short").title = DevCards.summary();
+}
+const devDialog = $("screen-devcards");
+function closeDevDialog() {
+  devDialog.classList.add("hidden");
+  renderDevShort();
+}
 $("dev-config").addEventListener("click", () => setTimeout(() => { $("dev-summary").textContent = DevCards.summary(); }));
-$("btn-devcards").addEventListener("click", () => { renderDevMenu(); showScreen("devcards"); });
-$("btn-dev-back").addEventListener("click", () => showScreen("menu"));
+$("btn-devcards").addEventListener("click", () => {
+  renderDevMenu();
+  devDialog.classList.remove("no-fade");
+  devDialog.classList.remove("hidden");
+});
+$("btn-dev-back").addEventListener("click", closeDevDialog);
+devDialog.addEventListener("click", (e) => { if (e.target === devDialog) closeDevDialog(); }); // klik naast het venster
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !devDialog.classList.contains("hidden")) closeDevDialog(); });
 $("btn-dev-reset").addEventListener("click", () => { DevCards.resetConfig(); renderDevMenu(); });
 
 // Vanuit de kaarteditor ("Spelen"): meteen naar de instellingen
@@ -730,7 +751,7 @@ if (location.hash === "#testbord") {
 function openLobby() {
   // Testbord: alleen de hosttelefoon, dobbelen met de knop op het bord
   $("screen-lobby").classList.toggle("lobby-test", !withPhones);
-  $("lobby-title").textContent = withPhones ? "Join met je telefoon" : "Testbord: verbind de hosttelefoon";
+  $("lobby-title").textContent = withPhones ? "Nieuw spel" : "Testbord";
   applyDiceMode();
   showScreen("lobby");
   $("room-code").textContent = "····";
@@ -828,6 +849,7 @@ function applyDiceMode() {
   lobby.classList.toggle("dice-none", diceMode === "none");
   $("dice-mode-hint").textContent = DICE_HINTS[diceMode];
   $("slot-links-name").textContent = diceMode === "one" ? "Dobbeltelefoon" : "Links";
+  $("lobby-dice-title").textContent = diceMode === "one" ? "Dobbeltelefoon" : "Dobbeltelefoons";
   Lobby.setSides(DICE_SIDES[playDiceMode()]);
   if (!gameStarted) renderSlots(Lobby.getSlots());
 }
@@ -1424,7 +1446,10 @@ document.querySelectorAll(".btn-fullscreen").forEach((b) => b.addEventListener("
 document.addEventListener("fullscreenchange", () => {
   const on = Boolean(document.fullscreenElement);
   document.body.classList.toggle("is-fullscreen", on);
-  document.querySelectorAll(".btn-fullscreen").forEach((b) => (b.textContent = on ? "Venster" : "Fullscreen"));
+  document.querySelectorAll(".btn-fullscreen").forEach((b) => {
+    if (b.classList.contains("mm-icon")) b.setAttribute("aria-label", b.title = on ? "Venster" : "Fullscreen"); // icoon in de menuschermen
+    else b.textContent = on ? "Venster" : "Fullscreen";
+  });
 });
 
 // ---------- Debuglaag + sneltoetsen ----------
