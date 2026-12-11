@@ -74,6 +74,7 @@ const BUILD_MAX = { dorp: 5, stad: 4, straat: 13 };
 const BUILD_PLURAL = { dorp: "dorpen", stad: "steden", straat: "straten" };
 const builds = new Map();
 let buildHistory = []; // [{ id, prev }] voor "ongedaan maken"
+let devTurn = -1;      // turnSerial van de beurt waarin al een ontwikkelingskaart gespeeld is (max. 1 per beurt, niet op het testbord)
 let turnSerial = 0;    // telt elke beurtwissel; ongedaan maken en weghalen alleen binnen de huidige beurt (staat hier: sendBuilds gebruikt hem al bij het laden)
 
 function resetBuilds() {
@@ -115,14 +116,20 @@ function sendBoardToHost() {
 
 // Ontwikkelingskaarten voor de host: welke doen mee en hoeveel zijn er nog
 function sendDev() {
-  Lobby.send("host", { type: "dev", cards: DevCards.info(), busy: DevCards.busy });
+  Lobby.send("host", { type: "dev", cards: DevCards.info(), busy: DevCards.busy, used: devUsed() });
 }
 
 // De host speelt een ontwikkelingskaart voor de speler aan de beurt (ook vóór het dobbelen).
 // Ridder: als de kaart naast het spelersvak ligt, wordt de struikrover verzet (host kiest de tegel).
+// Max. één kaart per beurt (ook een ridder vóór het dobbelen telt); op het testbord onbeperkt om te testen.
+function devUsed() {
+  return withPhones && devTurn === turnSerial;
+}
+
 function playDevCard(id) {
   const cur = currentPlayer();
   if (phase !== "roll" && phase !== "rolled") { rejectHost("Ontwikkelingskaarten pas na de opbouw"); return; }
+  if (devUsed()) { rejectHost("Er is deze beurt al een ontwikkelingskaart gespeeld"); return; }
   if (Rover.choosing) { rejectHost("Eerst de struikrover verzetten"); return; }
   const err = DevCards.play(cur, id, {
     onLanded: (d) => {
@@ -143,6 +150,7 @@ function playDevCard(id) {
     },
   });
   if (err) { rejectHost(err); return; }
+  devTurn = turnSerial;
   sendDev();
   broadcastState();
 }
@@ -559,6 +567,7 @@ function pingBuild(id, kind, color) {
 function newBoard() {
   Glow.stop();
   RollFx.stop();
+  StartFx.stop();
   for (const k of Object.keys(model)) delete model[k];
   Object.assign(model, Board.createModel({ radius: 2, size: 1, map: playMap }));
   // Gebalanceerd bord (js/mapgen.js); een kaart uit de editor houdt zijn terrein en krijgt alleen eerlijke fiches
@@ -1089,6 +1098,7 @@ function nextTurn(prevSeat) {
   turnSerial++;
   broadcastState();
   sendBuilds(); // "ongedaan maken" geldt alleen binnen de beurt
+  sendDev(); // nieuwe beurt: weer een ontwikkelingskaart mogelijk
   // Lichtkomeet naar de volgende speler; het vak licht op als hij aankomt
   document.querySelectorAll(".player-panel.active-turn").forEach((p) => p.classList.remove("active-turn"));
   announceTurn(prevSeat === curSeat() ? null : prevSeat);
@@ -1243,14 +1253,25 @@ function endSetupTurn() {
   const prevSeat = curSeat();
   setupPos++;
   if (setupPos >= setupQueue.length) {
-    // Iedereen staat: het spel begint bij de startspeler
-    phase = "roll";
-    turnIndex = 0;
-    startRolls = {};
-    renderStartRolls();
-    nextTurn(prevSeat);
-    showToast(`Startgrondstoffen! Het spel begint: ${currentPlayer()?.name} dobbelt`);
-    giveStartResources(); // kaarten van het tweede dorp vliegen naar de spelers
+    // Iedereen staat: eerst de dreun "Start het spel!" (js/start-fx.js), daarna begint de startspeler.
+    // Tijdens de animatie fase "busy": telefoons en host kunnen even niets.
+    phase = "busy";
+    broadcastState();
+    document.querySelectorAll(".player-panel.active-turn").forEach((p) => p.classList.remove("active-turn"));
+    StartFx.play({
+      tiles: () => fxTiles((t) => t.terrain !== "mist"),
+      colors: gameConfig.players.map((p) => p.color),
+      onDone: () => {
+        if (!gameStarted || phase !== "busy") return;
+        phase = "roll";
+        turnIndex = 0;
+        startRolls = {};
+        renderStartRolls();
+        nextTurn(prevSeat); // lichtkomeet van de laatste opbouwer naar de startspeler
+        showToast(`Startgrondstoffen! Het spel begint: ${currentPlayer()?.name} dobbelt`);
+        giveStartResources(); // kaarten van het tweede dorp vliegen naar de spelers
+      },
+    });
     return;
   }
   nextTurn(prevSeat);
