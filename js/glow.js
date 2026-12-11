@@ -1,5 +1,6 @@
 // Lichtlaag na een worp: een korte dans over het hele bord in de kleuren van de gegooide tegel,
 // die eindigt op de tegel(s) met het gegooide getal, gevolgd door een finale op die tegel(s).
+// Welke dans: elke worp willekeurig uit 26 (NORMAL), niet een van de laatste 8; het tegeltype bepaalt de kleuren.
 // Bij een 7: een van tien donkere dansen (willekeurig, niet een van de laatste twee) over een diep
 // gedimd bord, met de finale op de tegel van de rover.
 // Canvas boven de tegels en onder de fiches, met mix-blend-mode: screen (licht telt op bij de tegel).
@@ -24,7 +25,7 @@ const Glow = (() => {
   const angDiff = (a, b) => ((((a - b) % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI)) - Math.PI;
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-  // ---------- thema's per tegeltype ----------
+  // ---------- thema's per tegeltype (kleuren; "dance" was de vaste dans van vroeger, niet meer gebruikt) ----------
   const THEMES = {
     wol:   { dance: "golf",    a: [124, 255, 107], b: [255, 255, 255], core: [246, 255, 240], particle: "puff" },
     hout:  { dance: "spoor",   a: [38, 201, 104],  b: [255, 179, 71],  core: [255, 236, 190], particle: "leaf" },
@@ -61,6 +62,8 @@ const Glow = (() => {
 
   let canvas, ctx, boardSvg, tokenSvg, model;
   let tiles = [];
+  let coast = []; // tegels met minder dan 6 buren
+  let B = { x0: -3, x1: 3, y0: -3.5, y1: 3.5, R: 3.5 }; // afmetingen van het eiland (bordeenheden)
   let seq = null;
   let raf = 0;
   let last = 0;
@@ -85,6 +88,14 @@ const Glow = (() => {
       ring: t.ring, angle: Math.atan2(t.center.y, t.center.x), nb: [],
     }));
     tiles.forEach((a) => tiles.forEach((b) => { if (a !== b && dist(a, b) < 1.8) a.nb.push(b); }));
+    if (!tiles.length) return;
+    coast = tiles.filter((t) => t.nb.length < 6);
+    if (!coast.length) coast = tiles.slice();
+    const xs = tiles.map((t) => t.x), ys = tiles.map((t) => t.y);
+    B = { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys), R: Math.max(1, ...tiles.map((t) => Math.hypot(t.x, t.y))) };
+    // kolom/rij (axiaal) uit de posities, los van hoe de kaart gecentreerd is
+    const f = tiles[0];
+    tiles.forEach((t) => { t.col = Math.round((t.x - f.x) / 1.5); t.row = Math.round((t.y - f.y) / S3 - t.col / 2); });
   }
 
   function resize() {
@@ -490,6 +501,566 @@ const Glow = (() => {
     },
   };
 
+  // ---------- 22 extra dansen ----------
+  // Gekozen uit https://claude.ai/artifact/Axbhi6Qhixu13iUHchLwfR (nummers 1 2 4 6 10 11 12 13 15 19 20 23 25 28 29 31 34
+  // 35 36 41 45 48). Werken op elk bord (ook editorkaarten met losse eilandjes): maten komen uit B en coast.
+  const near = (t, s) => nearest(t, s.targets);
+  const fl = (a, k) => (a < 0 ? 0 : Math.exp(-a / k));
+  const up = (A, i, v) => { if (v > A[i]) A[i] = v; };
+  const tg = (s) => s.targets[0];
+  const others = (s) => { const o = tiles.filter((t) => !s.targets.includes(t)); return o.length ? o : tiles.slice(); };
+  // kusttegels ver van de tegel (anders de verste tegels)
+  const far = (s, m = 3.2) => {
+    const f = coast.filter((t) => !s.targets.includes(t) && near(t, s) > m);
+    if (f.length) return f;
+    const o = others(s), mx = Math.max(...o.map((t) => near(t, s)));
+    return o.filter((t) => near(t, s) >= mx - 0.5);
+  };
+  const once = (s, key) => { s.fired = s.fired || new Set(); if (s.fired.has(key)) return false; s.fired.add(key); return true; };
+  // laatste stuk van de dans: alles trekt samen op de tegel(s)
+  function blend(s, u, I, M, a = 0.8, b = 0.97) {
+    const c = smooth(a, b, u);
+    if (c <= 0) return;
+    for (const t of tiles) {
+      const v = Math.exp(-((near(t, s) / 0.8) ** 2));
+      I[t.i] = I[t.i] * (1 - c) + v * c;
+      M[t.i] = M[t.i] * (1 - c) + v * c * 0.6;
+    }
+  }
+  const pathPt = (path, p) => {
+    if (path.length === 1) return [path[0].x, path[0].y];
+    const j = Math.max(0, Math.min(path.length - 2, Math.floor(p))), f = clamp(p - j);
+    return [lerp(path[j].x, path[j + 1].x, f), lerp(path[j].y, path[j + 1].y, f)];
+  };
+  // afstand in stappen vanaf een tegel; niet bereikbaar (los eilandje) = verst + 1
+  function hops(start) {
+    const D = new Map([[start, 0]]), q = [start];
+    while (q.length) { const c = q.shift(); for (const n of shuffle([...c.nb])) if (!D.has(n)) { D.set(n, D.get(c) + 1); q.push(n); } }
+    const mx = Math.max(0, ...D.values());
+    for (const t of tiles) if (!D.has(t)) D.set(t, mx + 1);
+    return D;
+  }
+  function orb(x, y, r, th, a) {
+    if (a <= 0.01) return;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, rgba(th.core, a));
+    g.addColorStop(0.25, rgba(th.b, 0.8 * a));
+    g.addColorStop(1, rgba(th.b, 0));
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+  }
+  function glowStroke(build, th, a, w = 1) {
+    if (a <= 0.01) return;
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    for (const [lw, al, col] of [[0.2, 0.22, th.a], [0.09, 0.6, th.b], [0.035, 1, th.core]]) {
+      ctx.globalAlpha = al * a; ctx.lineWidth = lw * w; ctx.strokeStyle = rgba(col, 1);
+      ctx.beginPath(); build(); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+  const glowLine = (pts, th, a, w) => glowStroke(() => pts.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))), th, a, w);
+  const burstAt = (th, x, y, n) => { for (let k = 0; k < n; k++) spawn(th, x + rnd(-0.15, 0.15), y + rnd(-0.15, 0.15), true, x, y); };
+
+  const EXTRA = {
+    // 1. Een band licht zakt als zand door het eiland; onderin hoopt de gloed zich op
+    zandloper: {
+      name: "Zandloper",
+      at(s, u, I, M) {
+        const e = clamp(u / 0.72), L = lerp(B.y0 - 1.7, B.y1 + 1.7, easeInOut(e)), F = lerp(B.y1 + 2, B.y1 - 2.2, e);
+        for (const t of tiles) {
+          const d = t.y - L;
+          I[t.i] = Math.max(Math.exp(-((d / 0.9) ** 2)), t.y > F ? 0.35 : 0);
+          M[t.i] = Math.exp(-((d / 0.35) ** 2)) * 0.7;
+        }
+        blend(s, u, I, M, 0.72, 0.95);
+      },
+    },
+
+    // 2. Drie ademteugen, elke kleiner en dichter op de tegel
+    ademhaling: {
+      name: "Ademhaling",
+      prep: (s) => { const Rm = Math.max(...tiles.map((t) => near(t, s))); return { R: [Math.max(2.6, 0.9 * Rm), Math.max(1.9, 0.55 * Rm), 1.2] }; },
+      at(s, u, I, M) {
+        const x = clamp(u / 0.84) * 3, k = Math.min(2, Math.floor(x)), b = Math.sin(Math.PI * Math.min(1, x - k)), R = s.prep.R[k];
+        for (const t of tiles) {
+          const d = near(t, s);
+          I[t.i] = b * (d < R ? 0.7 : 0.7 * Math.exp(-(((d - R) / 0.6) ** 2)));
+          M[t.i] = b * 0.6 * Math.exp(-(((d - R) / 0.3) ** 2));
+        }
+        blend(s, u, I, M, 0.84, 0.98);
+      },
+    },
+
+    // 4. Brede, zachte lichtbaan schuift schuin over het eiland
+    maanlicht: {
+      name: "Maanlicht",
+      prep() {
+        const a = rnd(0, Math.PI * 2), ca = Math.cos(a), sa = Math.sin(a), pr = tiles.map((t) => t.x * ca + t.y * sa);
+        return { ca, sa, p0: Math.min(...pr) - 2.2, p1: Math.max(...pr) + 2.2 };
+      },
+      at(s, u, I, M) {
+        const { ca, sa, p0, p1 } = s.prep, pos = lerp(p0, p1, clamp(u / 0.82));
+        for (const t of tiles) {
+          const d = t.x * ca + t.y * sa - pos;
+          I[t.i] = 0.65 * Math.exp(-((d / 1.7) ** 2));
+          M[t.i] = 0.5 * Math.exp(-((d / 0.45) ** 2));
+        }
+        blend(s, u, I, M, 0.78);
+      },
+    },
+
+    // 6. Druppels licht met kringen; de laatste druppel valt op de tegel
+    druppels: {
+      name: "Kringen in het water",
+      prep(s) {
+        const o = shuffle(others(s));
+        const drops = [0.04, 0.17, 0.3, 0.43, 0.55].map((at, k) => ({ t: o[k % o.length], at }));
+        s.targets.forEach((t) => drops.push({ t, at: 0.68, last: true }));
+        return { drops };
+      },
+      at(s, u, I, M) {
+        for (const t of tiles) {
+          let v = 0, m = 0;
+          for (const d of s.prep.drops) {
+            const a = u - d.at;
+            if (a < 0) continue;
+            const R = a * 7, dd = dist(t, d.t);
+            v = Math.max(v, Math.exp(-(((dd - R) / 0.5) ** 2)) * Math.exp(-a * 2.6));
+            m = Math.max(m, Math.exp(-(((dd - R) / 0.22) ** 2)) * Math.exp(-a * 4));
+          }
+          I[t.i] = v; M[t.i] = m;
+        }
+        blend(s, u, I, M, 0.8, 0.97);
+      },
+      extra(s, u) { s.prep.drops.forEach((d, k) => { if (u >= d.at && once(s, k)) burstAt(s.th, d.t.x, d.t.y, d.last ? 20 : 8); }); },
+    },
+
+    // 10. Zesvoudig draaiend patroon dat dichtklapt op de tegel
+    caleidoscoop: {
+      name: "Caleidoscoop",
+      at(s, u, I, M) {
+        const f = 1 - smooth(0.7, 0.85, u);
+        for (const t of tiles) {
+          const rc = Math.hypot(t.x, t.y), v = 0.5 + 0.5 * Math.sin(rc * 2.2 - u * 14) * Math.cos(6 * t.angle + u * 6 + rc);
+          I[t.i] = v * v * 0.9 * f;
+          M[t.i] = v ** 6 * 0.6 * f;
+        }
+        blend(s, u, I, M, 0.72, 0.95);
+      },
+    },
+
+    // 11. Licht springt razendsnel van tegel naar tegel, steeds trager
+    schudden: {
+      name: "Kaartenschudden",
+      prep(s) {
+        const o = others(s), hopsL = [];
+        let t = 0.02, prev = null;
+        while (t < 0.84) {
+          const opts = o.filter((x) => x !== prev), c = pick(opts.length ? opts : o);
+          hopsL.push({ tile: c, t }); prev = c;
+          t += 0.022 + 0.14 * (t / 0.84) ** 2;
+        }
+        s.targets.forEach((tt, j) => hopsL.push({ tile: tt, t: Math.max(t, 0.86) + j * 0.03, final: true }));
+        return { hops: hopsL };
+      },
+      at(s, u, I, M) {
+        for (const h of s.prep.hops) {
+          const a = u - h.t;
+          if (a < 0) continue;
+          up(I, h.tile.i, h.final ? 1 : Math.exp(-a / 0.045));
+          up(M, h.tile.i, Math.exp(-a / 0.02));
+        }
+        blend(s, u, I, M, 0.92, 1);
+      },
+    },
+
+    // 12. Balletje rolt rondjes langs de kust, vertraagt en valt in de tegel
+    roulette: {
+      name: "Roulette",
+      prep(s) {
+        const ring = coast.slice().sort((a, b) => a.angle - b.angle), k0 = Math.floor(Math.random() * ring.length);
+        const n = 2 * ring.length + Math.floor(Math.random() * ring.length), list = [];
+        for (let k = 0; k < n; k++) list.push(ring[(k0 + k) % ring.length]);
+        return { list: list.concat(pathTo(list[list.length - 1], tg(s)).slice(1)) };
+      },
+      p: (s, u) => (1 - Math.pow(1 - clamp(u / 0.88), 2.2)) * (s.prep.list.length - 1),
+      at(s, u, I, M) {
+        const L = s.prep.list, idx = Math.floor(this.p(s, u));
+        for (let j = 0; j < 6; j++) { const t = L[idx - j]; if (!t) break; up(I, t.i, j === 0 ? 1 : 0.6 * Math.exp(-j * 0.9)); }
+        up(M, L[idx].i, 1);
+        blend(s, u, I, M, 0.9);
+      },
+      extra(s, u) { const q = pathPt(s.prep.list, this.p(s, u)); orb(q[0], q[1], 0.45, s.th, 1 - smooth(0.9, 1, u)); },
+    },
+
+    // 13. Elke kolom draait als een rol; de kolom met de tegel stopt als laatste
+    fruitautomaat: {
+      name: "Fruitautomaat",
+      prep(s) {
+        const qs = [...new Set(tiles.map((t) => t.col))].sort((a, b) => a - b), tq = tg(s).col;
+        const oth = shuffle(qs.filter((q) => q !== tq));
+        return {
+          info: qs.map((q) => {
+            const col = tiles.filter((t) => t.col === q).sort((a, b) => a.y - b.y), win = q === tq;
+            return { col, win, off: Math.random() * 10,
+              stop: win ? 0.78 : 0.3 + (0.4 * oth.indexOf(q)) / Math.max(1, oth.length - 1),
+              fin: win ? col.indexOf(tg(s)) : Math.floor(Math.random() * col.length) };
+          }),
+        };
+      },
+      at(s, u, I, M) {
+        for (const k of s.prep.info) {
+          const n = k.col.length, run = u < k.stop, t = k.col[run ? Math.floor(u * 22 + k.off) % n : k.fin];
+          up(I, t.i, run ? 0.9 : k.win ? 1 : 0.75 * (u < 0.82 ? 1 : Math.exp(-(u - 0.82) / 0.05)));
+          up(M, t.i, run ? 0.4 : Math.exp(-(u - k.stop) / 0.03));
+        }
+        blend(s, u, I, M, 0.88);
+      },
+      extra(s, u) { s.prep.info.forEach((k, j) => { if (u >= k.stop && once(s, j)) { const t = k.col[k.fin]; burstAt(s.th, t.x, t.y, k.win ? 18 : 6); } }); },
+    },
+
+    // 15. Drie pings vanuit het midden; de tegel kaatst ze steeds feller terug
+    echolood: {
+      name: "Echolood",
+      at(s, u, I, M) {
+        const ps = [0.04, 0.3, 0.56];
+        for (const t of tiles) {
+          const rc = Math.hypot(t.x, t.y);
+          let v = 0;
+          for (const p of ps) { const a = u - p; if (a > 0) v = Math.max(v, 0.6 * Math.exp(-(((rc - a * 9) / 0.45) ** 2)) * Math.exp(-a * 2)); }
+          I[t.i] = v;
+        }
+        for (const g of s.targets) ps.forEach((p, k) => {
+          const a = u - p - Math.hypot(g.x, g.y) / 9;
+          up(I, g.i, ((k + 1) / 3) * fl(a, 0.15));
+          up(M, g.i, ((k + 1) / 3) * fl(a, 0.05));
+        });
+        blend(s, u, I, M, 0.82);
+      },
+    },
+
+    // 19. Tegels gaan willekeurig aan tot alles brandt, en weer uit behalve de tegel
+    mozaiek: {
+      name: "Mozaïek",
+      prep: (s) => ({
+        on: new Map(tiles.map((t) => [t, rnd(0.02, 0.45)])),
+        off: new Map(tiles.map((t) => [t, s.targets.includes(t) ? 9 : rnd(0.5, 0.86)])),
+      }),
+      at(s, u, I, M) {
+        for (const t of tiles) {
+          const on = s.prep.on.get(t), off = s.prep.off.get(t);
+          if (u < on) continue;
+          I[t.i] = u < off ? 0.6 : 0.6 * Math.exp(-(u - off) / 0.04);
+          M[t.i] = Math.max(fl(u - on, 0.03), 0.6 * fl(u - off, 0.03));
+        }
+        blend(s, u, I, M, 0.88);
+      },
+    },
+
+    // 20. Flakkerende kaarsjes worden een voor een uitgeblazen; de tegel brandt als laatste
+    kaarsjes: {
+      name: "Kaarsjes uitblazen",
+      prep: (s) => ({ off: new Map(tiles.map((t) => [t, s.targets.includes(t) ? 9 : rnd(0.18, 0.86)])) }),
+      at(s, u, I, M) {
+        const on = smooth(0, 0.1, u);
+        for (const t of tiles) {
+          const off = s.prep.off.get(t), fk = 0.75 + 0.15 * Math.sin(u * 40 + t.i * 2.3) + 0.1 * Math.sin(u * 67 + t.i);
+          I[t.i] = on * fk * (u < off ? 1 : Math.exp(-(u - off) / 0.05));
+          M[t.i] = u >= off ? 0.8 * Math.exp(-(u - off) / 0.03) : 0;
+        }
+        blend(s, u, I, M, 0.9);
+      },
+      extra(s, u) {
+        for (const t of tiles) if (u >= s.prep.off.get(t) && once(s, t.i) && parts.length < 500)
+          for (let k = 0; k < 6; k++) parts.push({ x: t.x, y: t.y, vx: rnd(-0.15, 0.15), vy: rnd(-0.6, -0.3), life: 1, max: 1, size: rnd(0.05, 0.09), rot: 0, vr: 0, col: [200, 200, 210], core: [255, 255, 255], shape: "puff" });
+      },
+    },
+
+    // 23. Lichtbol maakt grote sprongen over het bord en landt op de tegel
+    paardensprong: {
+      name: "Paardensprong",
+      prep(s) {
+        let cur = pick(far(s));
+        const hopsL = [cur];
+        for (let k = 0; k < 5; k++) {
+          const o = tiles.filter((x) => !hopsL.includes(x) && !s.targets.includes(x) && dist(x, cur) > 2.4 && dist(x, cur) < 3.3);
+          if (!o.length) break;
+          cur = pick(o); hopsL.push(cur);
+        }
+        hopsL.push(tg(s));
+        return { hops: hopsL, times: hopsL.map((_, k) => 0.04 + (0.82 * k) / (hopsL.length - 1)) };
+      },
+      at(s, u, I, M) {
+        const { hops: hp, times } = s.prep;
+        hp.forEach((h, k) => {
+          const a = u - times[k];
+          if (a < 0) return;
+          up(I, h.i, k === hp.length - 1 ? 1 : Math.exp(-a / 0.12));
+          up(M, h.i, fl(a, 0.04));
+        });
+        blend(s, u, I, M, 0.9);
+      },
+      extra(s, u) {
+        const { hops: hp, times } = s.prep;
+        hp.forEach((h, j) => { if (u >= times[j] && once(s, j)) burstAt(s.th, h.x, h.y, j === hp.length - 1 ? 20 : 8); });
+        let k = 0;
+        while (k < hp.length - 1 && times[k + 1] <= u) k++;
+        if (k < hp.length - 1 && u >= times[0]) {
+          const f = easeInOut((u - times[k]) / (times[k + 1] - times[k])), a = hp[k], b = hp[k + 1];
+          orb(lerp(a.x, b.x, f), lerp(a.y, b.y, f) - Math.sin(f * Math.PI) * 1.3, 0.5, s.th, 1);
+        }
+      },
+    },
+
+    // 25. Vijf vuurvliegjes dwalen rond en vliegen dan samen naar de tegel
+    vuurvliegjes: {
+      name: "Vuurvliegjes",
+      prep(s) {
+        const k = B.R / 3.5;
+        return { k, flies: Array.from({ length: 5 }, () => ({ cx: rnd(-2, 2) * k, cy: rnd(-2, 2) * k, a1: rnd(4, 8), a2: rnd(4, 8), p1: rnd(0, 7), p2: rnd(0, 7), g: pick(s.targets) })) };
+      },
+      pos(s, f, u) {
+        const m = smooth(0.55, 0.88, u), k = s.prep.k;
+        return [lerp(f.cx + 2.4 * k * Math.sin(u * f.a1 + f.p1), f.g.x, m), lerp(f.cy + 2.0 * k * Math.sin(u * f.a2 + f.p2), f.g.y, m)];
+      },
+      at(s, u, I, M) {
+        const ps = s.prep.flies.map((f) => this.pos(s, f, u));
+        for (const t of tiles) {
+          let v = 0;
+          for (const p of ps) v = Math.max(v, Math.exp(-((Math.hypot(t.x - p[0], t.y - p[1]) / 0.75) ** 2)));
+          I[t.i] = v * 0.85; M[t.i] = v ** 4 * 0.5;
+        }
+        blend(s, u, I, M, 0.88);
+      },
+      extra(s, u) {
+        s.prep.flies.forEach((f, k) => { const p = this.pos(s, f, u); orb(p[0], p[1], 0.35, s.th, (0.7 + 0.3 * Math.sin(u * 40 + k * 2)) * (1 - smooth(0.9, 1, u))); });
+      },
+    },
+
+    // 28. Wervelwind met drie armen trekt over het eiland en gaat op de tegel liggen
+    wervelwind: {
+      name: "Wervelwind",
+      prep(s) { const a = pick(far(s)), m = pick(others(s)); return { a: [a.x * 1.2, a.y * 1.2], m: [m.x, m.y] }; },
+      ctr(s, u) {
+        const f = easeInOut(clamp(u / 0.85)), A = s.prep.a, Bm = s.prep.m, T = [tg(s).x, tg(s).y];
+        return [(1 - f) * (1 - f) * A[0] + 2 * (1 - f) * f * Bm[0] + f * f * T[0], (1 - f) * (1 - f) * A[1] + 2 * (1 - f) * f * Bm[1] + f * f * T[1]];
+      },
+      at(s, u, I, M) {
+        const c0 = this.ctr(s, u), rot = u * 18;
+        for (const t of tiles) {
+          const dx = t.x - c0[0], dy = t.y - c0[1], r = Math.hypot(dx, dy), a = Math.atan2(dy, dx);
+          let arm = 0;
+          for (let k = 0; k < 3; k++) arm = Math.max(arm, Math.exp(-((angDiff(a, rot + r * 1.5 + (k * 2 * Math.PI) / 3) / 0.45) ** 2)));
+          I[t.i] = arm * Math.exp(-r / 2.3) * 0.95 + 0.6 * Math.exp(-((r / 0.6) ** 2));
+          M[t.i] = arm ** 4 * Math.exp(-r / 1.2) * 0.7;
+        }
+        blend(s, u, I, M, 0.86);
+      },
+      extra(s, u) { const c0 = this.ctr(s, u); if (Math.random() < 0.5 && u < 0.85) spawn(s.th, c0[0] + rnd(-0.8, 0.8), c0[1] + rnd(-0.8, 0.8), false); },
+    },
+
+    // 29. Tegels vallen als dominostenen om, van ver weg naar de tegel toe
+    domino: {
+      name: "Dominostenen",
+      prep(s) {
+        const o = others(s).map((t) => ({ t, k: near(t, s) + rnd(-0.4, 0.4) })).sort((a, b) => b.k - a.k);
+        return { order: o.map((x, j) => ({ t: x.t, at: 0.03 + (0.75 * j) / Math.max(1, o.length - 1) })) };
+      },
+      at(s, u, I, M) {
+        for (const o of s.prep.order) {
+          const a = u - o.at;
+          if (a < 0) continue;
+          I[o.t.i] = Math.max(0.22, Math.exp(-a / 0.06));
+          M[o.t.i] = fl(a, 0.025);
+        }
+        blend(s, u, I, M, 0.82);
+      },
+      extra(s, u) { s.prep.order.forEach((o, j) => { if (u >= o.at && once(s, j)) burstAt(s.th, o.t.x, o.t.y, 4); }); },
+    },
+
+    // 31. Lichtdruppels vallen steeds dichter; de laatste dikke druppel valt op de tegel
+    regenbui: {
+      name: "Regenbui",
+      prep(s) {
+        const o = others(s);
+        const drops = Array.from({ length: Math.round(3.7 * tiles.length) }, () => ({ t: pick(o), at: 0.75 * Math.sqrt(Math.random()) }));
+        s.targets.forEach((t) => drops.push({ t, at: 0.8, last: true }));
+        return { drops };
+      },
+      at(s, u, I, M) {
+        for (const d of s.prep.drops) {
+          const a = u - d.at;
+          if (a < 0) continue;
+          up(I, d.t.i, d.last ? 1 : 0.85 * Math.exp(-a / 0.07));
+          up(M, d.t.i, Math.exp(-a / 0.025));
+        }
+        blend(s, u, I, M, 0.86);
+      },
+      extra(s, u) {
+        for (const d of s.prep.drops) {
+          const a = u - d.at;
+          if (a > -0.04 && a < 0) { const f = -a / 0.04; glowLine([[d.t.x + 0.3 * f, d.t.y - 1.3 * f], [d.t.x + 0.2 * f, d.t.y - 0.8 * f]], s.th, 0.6, 0.6); }
+          if (a >= 0 && a < 0.08) glowStroke(() => hexPath(d.t.x, d.t.y, 0.3 + (0.6 * a) / 0.08), s.th, (1 - a / 0.08) * 0.6, 0.5);
+        }
+      },
+    },
+
+    // 34. Overal korte witte inslagen met scherfjes, tot één grote klap op de tegel
+    hagel: {
+      name: "Hagelbui",
+      prep(s) {
+        const o = others(s);
+        return { ev: Array.from({ length: Math.round(1.15 * tiles.length) }, () => { const t = pick(o); return { at: rnd(0, 0.72), ts: [t, ...shuffle(t.nb.filter((n) => !s.targets.includes(n))).slice(0, 2)] }; }) };
+      },
+      at(s, u, I, M) {
+        for (const e of s.prep.ev) {
+          const a = u - e.at;
+          if (a < 0) continue;
+          for (const t of e.ts) { up(I, t.i, 0.7 * Math.exp(-a / 0.05)); up(M, t.i, Math.exp(-a / 0.03)); }
+        }
+        const a = u - 0.76;
+        if (a >= 0) for (const g of s.targets) { up(I, g.i, 1); up(M, g.i, Math.max(0.5, Math.exp(-a / 0.08))); }
+        blend(s, u, I, M, 0.86);
+      },
+      extra(s, u) {
+        s.prep.ev.forEach((e, k) => { if (u >= e.at && once(s, k)) burstAt(s.th, e.ts[0].x, e.ts[0].y, 5); });
+        if (u >= 0.76 && once(s, "big")) for (const g of s.targets) burstAt(s.th, g.x, g.y, 30);
+      },
+    },
+
+    // 35. Vuur slaat vertakkend over het eiland en implodeert dan naar de tegel
+    kettingreactie: {
+      name: "Kettingreactie",
+      prep(s) {
+        const st = pick(far(s)), T = new Map([[st, 0]]), q = [st];
+        while (q.length) {
+          q.sort((a, b) => T.get(a) - T.get(b));
+          const c = q.shift();
+          for (const n of c.nb) { const v = T.get(c) + rnd(0.03, 0.075); if (!T.has(n) || v < T.get(n)) { T.set(n, v); q.push(n); } }
+        }
+        const mx = Math.max(0.01, ...T.values());
+        for (const t of tiles) if (!T.has(t)) T.set(t, mx); // los eilandje: als laatste
+        return { T: new Map([...T].map(([k, v]) => [k, 0.04 + (0.58 * v) / mx])) };
+      },
+      at(s, u, I, M) {
+        const imp = 1 - smooth(0.66, 0.8, u);
+        for (const t of tiles) {
+          const a = u - s.prep.T.get(t);
+          if (a < 0) continue;
+          I[t.i] = Math.max(0.3, Math.exp(-a / 0.07)) * (s.targets.includes(t) ? 1 : imp);
+          M[t.i] = fl(a, 0.03);
+        }
+        blend(s, u, I, M, 0.7, 0.9);
+      },
+      extra(s, u) { for (const t of tiles) if (u >= s.prep.T.get(t) && once(s, t.i)) burstAt(s.th, t.x, t.y, 5); },
+    },
+
+    // 36. Lava stroomt tegel voor tegel over het eiland en koelt af, behalve op de tegel
+    lava: {
+      name: "Lavastroom",
+      prep(s) {
+        const D = hops(pick(far(s))), step = Math.min(0.085, 0.55 / Math.max(1, ...D.values()));
+        const md = Math.max(0.01, ...tiles.map((t) => near(t, s)));
+        return {
+          on: new Map(tiles.map((t) => [t, 0.04 + D.get(t) * step + rnd(0, 0.03)])),
+          off: new Map(tiles.map((t) => [t, s.targets.includes(t) ? 9 : 0.6 + (1 - near(t, s) / md) * 0.22])),
+        };
+      },
+      at(s, u, I, M) {
+        for (const t of tiles) {
+          const a = u - s.prep.on.get(t), off = s.prep.off.get(t);
+          if (a < 0) continue;
+          I[t.i] = (0.55 + 0.2 * Math.sin(u * 25 + t.i * 1.7)) * (u < off ? 1 : Math.exp(-(u - off) / 0.05));
+          M[t.i] = fl(a, 0.05);
+        }
+        blend(s, u, I, M, 0.86);
+      },
+      extra(s, u) {
+        for (const t of tiles) if (u >= s.prep.on.get(t) && u < s.prep.off.get(t) && Math.random() < 0.06) { const [x, y] = edgePoint(t); spawn(s.th, x, y, false); }
+      },
+    },
+
+    // 41. Drie kleurgroepen knipperen als een dambord, steeds sneller; dan alleen de groep van de tegel
+    dambord: {
+      name: "Dambord",
+      at(s, u, I, M) {
+        const cls = (t) => (((t.col - t.row) % 3) + 3) % 3, tc = cls(tg(s));
+        for (const t of tiles) {
+          let v = 0.05;
+          if (u < 0.6) v = Math.floor(Math.pow(u / 0.6, 1.4) * 16) % 3 === cls(t) ? 0.8 : 0.05;
+          else if (cls(t) === tc) v = 0.5 + 0.4 * Math.sin(u * 60);
+          I[t.i] = v; M[t.i] = v > 0.5 ? 0.4 : 0;
+        }
+        blend(s, u, I, M, 0.78);
+      },
+    },
+
+    // 45. Het eiland wordt in groepjes van drie gelegd; het laatste stukje is dat met de tegel
+    puzzel: {
+      name: "Puzzel",
+      prep(s) {
+        const left = new Set(tiles), last = [tg(s), ...tg(s).nb.filter((n) => !s.targets.includes(n)).slice(0, 2)];
+        last.forEach((t) => left.delete(t));
+        const cl = [];
+        while (left.size) {
+          const a = pick([...left]);
+          left.delete(a);
+          const g = [a];
+          for (const n of shuffle([...a.nb])) if (left.has(n) && g.length < 3) { left.delete(n); g.push(n); }
+          cl.push(g);
+        }
+        shuffle(cl);
+        cl.push(last);
+        return { cl: cl.map((g, k) => ({ g, at: 0.04 + (0.72 * k) / Math.max(1, cl.length - 1) })) };
+      },
+      at(s, u, I, M) {
+        for (const c of s.prep.cl) {
+          const a = u - c.at;
+          if (a < 0) continue;
+          for (const t of c.g) { I[t.i] = Math.max(0.3, Math.exp(-a / 0.08)); M[t.i] = fl(a, 0.03); }
+        }
+        blend(s, u, I, M, 0.86);
+      },
+      extra(s, u) { s.prep.cl.forEach((c, k) => { if (u >= c.at && once(s, k)) for (const t of c.g) burstAt(s.th, t.x, t.y, 3); }); },
+    },
+
+    // 48. Drie golven van alle kanten naar het midden, dan sluit een kring zich om de tegel
+    vloed: {
+      name: "Vloed",
+      at(s, u, I, M) {
+        const R0 = B.R + 1.3;
+        for (const t of tiles) {
+          const rc = Math.hypot(t.x, t.y);
+          let v = 0;
+          for (let k = 0; k < 3; k++) {
+            const R = R0 - (u - (0.04 + 0.2 * k)) * 9;
+            if (R < -0.5 || R > R0 + 0.2) continue;
+            v = Math.max(v, (0.5 + 0.25 * k) * Math.exp(-(((rc - R) / 0.6) ** 2)));
+          }
+          if (u > 0.62) v = Math.max(v, Math.exp(-(((near(t, s) - lerp(3.5, 0, clamp((u - 0.62) / 0.25))) / 0.6) ** 2)));
+          I[t.i] = v; M[t.i] = v ** 3 * 0.6;
+        }
+        blend(s, u, I, M, 0.86);
+      },
+    },
+  };
+  Object.assign(DANCES, EXTRA);
+
+  // Gewone worp: elke keer een willekeurige dans (de tegel bepaalt alleen de kleuren).
+  // Een dans komt pas terug als er minstens RECENT_MAX andere zijn geweest.
+  const NORMAL = ["golf", "spoor", "spiraal", "bliksem", ...Object.keys(EXTRA)];
+  const RECENT_MAX = 8;
+  const recentDances = [];
+  const debug = { force: null }; // bijv. Glow.debug.force = "lava"
+  function pickDance() {
+    if (debug.force && DANCES[debug.force]) return debug.force;
+    const free = NORMAL.filter((k) => !recentDances.includes(k));
+    const k = pick(free.length ? free : NORMAL);
+    recentDances.push(k);
+    if (recentDances.length > RECENT_MAX) recentDances.shift();
+    return k;
+  }
+
   // ---------- deeltjes ----------
   function edgePoint(t) {
     const k = Math.floor(Math.random() * 6), f = Math.random();
@@ -630,7 +1201,8 @@ const Glow = (() => {
       s.dur = { dance: 1300, finale: 0, out: 0 };
     } else {
       s.th = themeOf(targets[0].src);
-      s.dance = DANCES[s.th.dance];
+      s.danceName = pickDance();
+      s.dance = DANCES[s.danceName];
       s.dur = { dance: reduce ? 0 : DUR.dance, finale: DUR.finale, out: DUR.out };
       s.prep = s.dance.prep ? s.dance.prep(s) : {};
     }
@@ -759,5 +1331,9 @@ const Glow = (() => {
     ctx.globalCompositeOperation = "source-over";
   }
 
-  return { init, setModel, play, stop, THEMES, SEVENS, get recentSevens() { return [...recentSevens]; } };
+  return {
+    init, setModel, play, stop, THEMES, SEVENS, debug, dances: NORMAL,
+    get recentSevens() { return [...recentSevens]; },
+    get recentDances() { return [...recentDances]; },
+  };
 })();
