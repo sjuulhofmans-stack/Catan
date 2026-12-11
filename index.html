@@ -5,126 +5,158 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>De kolonisten van Gennep</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@800;900&display=swap">
-  <link rel="stylesheet" href="css/style.css?v=95">
-  <link rel="stylesheet" href="css/cards.css?v=95">
-  <link rel="stylesheet" href="css/devcards.css?v=95">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800;900&display=swap">
+  <link rel="stylesheet" href="css/style.css?v=96">
+  <link rel="stylesheet" href="css/cards.css?v=96">
+  <link rel="stylesheet" href="css/devcards.css?v=96">
 </head>
 <body>
   <canvas id="sea" aria-hidden="true"></canvas>
 
-  <!-- Startmenu -->
-  <section id="screen-menu" class="screen">
-    <h1 class="title"><img class="logo" src="assets/logo.svg?v=95" alt="De kolonisten van Gennep"></h1>
-    <div class="menu">
-      <button id="btn-new" type="button">Nieuw spel</button>
-      <button id="btn-solo" type="button" class="secondary">Testbord</button>
-      <button id="btn-editor" type="button" class="secondary">Kaarteditor</button>
-      <button id="btn-devcards" type="button" class="secondary">Ontwikkelingskaarten</button>
-      <button type="button" class="secondary btn-fullscreen">Fullscreen</button>
+  <!-- Startmenu (stijl "mahonie en goud", gekozen uit https://claude.ai/artifact/W4ZKaQkYCoTnUVCwtnu9e7) -->
+  <section id="screen-menu" class="screen mm-screen">
+    <h1 class="title"><img class="logo" src="assets/logo.svg?v=96" alt="De kolonisten van Gennep"></h1>
+    <div class="mm-panel mm-menu">
+      <button id="btn-new" type="button" class="mm-btn pri">Nieuw spel</button>
+      <button id="btn-solo" type="button" class="mm-btn">Testbord</button>
+      <button id="btn-editor" type="button" class="mm-btn">Kaarteditor</button>
     </div>
+    <button type="button" class="mm-icon btn-fullscreen" aria-label="Fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
   </section>
 
-  <!-- Ontwikkelingskaarten: welke doen er mee (js/devcards.js) -->
-  <section id="screen-devcards" class="screen hidden">
-    <h2>Ontwikkelingskaarten</h2>
-    <p class="dev-intro">Klik op een kaart om hem aan of uit te zetten. Van elke overwinningspuntkaart is er één.</p>
-    <div id="dev-config" class="dev-config"></div>
-    <p id="dev-summary" class="dev-summary"></p>
-    <div class="menu row">
-      <button id="btn-dev-reset" type="button" class="secondary">Standaard</button>
-      <button id="btn-dev-back" type="button">Klaar</button>
-    </div>
-  </section>
-
-  <!-- Instellingen -->
-  <section id="screen-settings" class="screen hidden">
-    <h2>Instellingen</h2>
-    <div class="settings">
-      <div class="setting-row">
-        <span class="setting-label">Kaart</span>
-        <span id="map-name" class="map-name"></span>
-        <button id="btn-map-edit" type="button" class="map-btn">Kaart kiezen</button>
-        <button id="btn-map-standard" type="button" class="map-btn" hidden>Standaardbord</button>
-      </div>
-
-      <div class="setting-row">
-        <span class="setting-label">Aantal spelers</span>
-        <div id="player-count" class="segmented">
-          <button type="button" data-count="2">2</button>
-          <button type="button" data-count="3">3</button>
-          <button type="button" data-count="4">4</button>
+  <!-- Stap 1: spelers en spelregels -->
+  <section id="screen-settings" class="screen mm-screen mm-frame hidden">
+    <header class="mm-head">
+      <div class="mm-brand"><img class="mm-logo" src="assets/logo.svg?v=96" alt=""><span id="settings-title" class="mm-title">Nieuw spel</span></div>
+      <ol class="mm-steps" aria-label="Stappen">
+        <li class="on"><span>1</span>Spelers</li>
+        <li class="mm-step-line" aria-hidden="true"></li>
+        <li><span>2</span>Lobby</li>
+      </ol>
+    </header>
+    <div class="mm-panel mm-body">
+      <div class="mm-seats">
+        <div class="mm-col-head">
+          <h2>Spelers</h2>
+          <div id="player-count" class="mm-seg">
+            <button type="button" data-count="2">2</button>
+            <button type="button" data-count="3">3</button>
+            <button type="button" data-count="4">4</button>
+          </div>
         </div>
+        <div id="seat-map" class="seat-map">
+          <div class="seat" data-seat="tl"></div>
+          <div class="seat-board" aria-hidden="true"><svg viewBox="0 0 56 50"><path d="M14 2h28l14 23-14 23H14L0 25z"/></svg></div>
+          <div class="seat" data-seat="tr"></div>
+          <div class="seat" data-seat="bl"></div>
+          <div class="seat" data-seat="br"></div>
+        </div>
+        <p id="seat-hint" class="mm-hint"></p>
       </div>
-
-      <div id="seat-map" class="seat-map">
-        <div class="seat" data-seat="tl"></div>
-        <div class="seat" data-seat="tr"></div>
-        <div class="seat-board">bord</div>
-        <div class="seat" data-seat="bl"></div>
-        <div class="seat" data-seat="br"></div>
-      </div>
-      <p id="seat-hint" class="hint"></p>
-
-      <div class="setting-row">
-        <span class="setting-label">Timer per beurt</span>
-        <label class="toggle"><input id="timer-on" type="checkbox"> Met timer</label>
-        <select id="timer-seconds">
-          <option value="30">0:30</option>
-          <option value="45">0:45</option>
-          <option value="60">1:00</option>
-          <option value="90">1:30</option>
-          <option value="120">2:00</option>
-          <option value="180">3:00</option>
-          <option value="240">4:00</option>
-          <option value="300">5:00</option>
-        </select>
-      </div>
-
-      <div class="setting-row">
-        <span class="setting-label">Punten om te winnen</span>
-        <input id="target-points" type="range" min="10" max="30" step="1">
-        <output id="target-points-value" for="target-points"></output>
-      </div>
-    </div>
-    <div class="menu row">
-      <button id="btn-settings-back" type="button" class="secondary">Terug</button>
-      <button id="btn-settings-next" type="button">Verder naar lobby</button>
-    </div>
-  </section>
-
-  <!-- Lobby -->
-  <section id="screen-lobby" class="screen hidden">
-    <h2 id="lobby-title">Join met je telefoon</h2>
-    <div class="lobby-grid">
-      <div id="qr" class="qr"></div>
-      <div class="lobby-info">
-        <div class="lobby-dice">
-          <span class="setting-label">Dobbelen met</span>
-          <div id="dice-mode" class="segmented">
+      <div class="mm-divider" aria-hidden="true"></div>
+      <div class="mm-rules">
+        <h2>Spelregels</h2>
+        <div class="mm-row">
+          <span class="mm-label">Kaart</span>
+          <span id="map-name" class="mm-val"></span>
+          <button id="btn-map-standard" type="button" class="seat-x" aria-label="Terug naar het standaardbord" title="Terug naar het standaardbord" hidden>×</button>
+          <button id="btn-map-edit" type="button" class="mm-btn mm-btn-row">Kiezen</button>
+        </div>
+        <div class="mm-row">
+          <span class="mm-label">Timer per beurt</span>
+          <div id="timer-mode" class="mm-seg mm-seg-fill">
+            <button type="button" data-sec="0">Uit</button>
+            <button type="button" data-sec="60">1:00</button>
+            <button type="button" data-sec="120">2:00</button>
+            <button type="button" data-sec="180">3:00</button>
+            <button type="button" data-sec="300">5:00</button>
+          </div>
+        </div>
+        <div class="mm-row">
+          <span class="mm-label">Punten om te winnen</span>
+          <div class="mm-stepper">
+            <button id="points-down" type="button" aria-label="Minder punten">−</button>
+            <output id="target-points-value"></output>
+            <button id="points-up" type="button" aria-label="Meer punten">+</button>
+          </div>
+        </div>
+        <div class="mm-row">
+          <span class="mm-label">Ontwikkelingskaarten</span>
+          <span id="dev-short" class="mm-val"></span>
+          <button id="btn-devcards" type="button" class="mm-btn mm-btn-row">Aanpassen</button>
+        </div>
+        <div class="mm-row mm-row-dice">
+          <span class="mm-label">Dobbelen met</span>
+          <div id="dice-mode" class="mm-seg mm-seg-fill">
             <button type="button" data-mode="two">2 telefoons</button>
             <button type="button" data-mode="one">1 telefoon</button>
-            <button type="button" data-mode="none">Knop op het bord</button>
+            <button type="button" data-mode="none">Bord</button>
           </div>
-          <p id="dice-mode-hint" class="muted"></p>
         </div>
-        <p class="muted join-dice">Scan de QR-code of open <span id="join-url"></span> en vul in:</p>
-        <p id="room-code" class="room-code">····</p>
-        <ul class="slots">
-          <li id="slot-links" class="slot"><span id="slot-links-name">Links</span><span class="slot-state">wachten…</span></li>
-          <li id="slot-rechts" class="slot"><span>Rechts</span><span class="slot-state">wachten…</span></li>
-          <li id="slot-host" class="slot"><span id="slot-host-name">Host</span><span class="slot-state">wachten…</span></li>
-        </ul>
-        <div class="host-join">
-          <div id="qr-host" class="qr qr-small"></div>
-          <p class="muted">Hosttelefoon: scan deze code of open <span id="join-url-host"></span> met dezelfde roomcode.</p>
-        </div>
+        <p id="dice-mode-hint" class="mm-hint mm-row-dice"></p>
       </div>
     </div>
-    <p id="lobby-status" class="lobby-status"></p>
-    <div class="menu row">
-      <button id="btn-back" type="button" class="secondary">Terug</button>
-      <button id="btn-start" type="button" disabled>Nu starten</button>
+    <div class="mm-foot">
+      <button id="btn-settings-back" type="button" class="mm-btn">Terug</button>
+      <button id="btn-settings-next" type="button" class="mm-btn pri">Verder naar lobby</button>
+    </div>
+    <button type="button" class="mm-icon btn-fullscreen" aria-label="Fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  </section>
+
+  <!-- Stap 2: lobby (telefoons verbinden) -->
+  <section id="screen-lobby" class="screen mm-screen mm-frame hidden">
+    <header class="mm-head">
+      <div class="mm-brand"><img class="mm-logo" src="assets/logo.svg?v=96" alt=""><span id="lobby-title" class="mm-title">Nieuw spel</span></div>
+      <ol class="mm-steps" aria-label="Stappen">
+        <li class="done"><span>1</span>Spelers</li>
+        <li class="mm-step-line" aria-hidden="true"></li>
+        <li class="on"><span>2</span>Lobby</li>
+      </ol>
+    </header>
+    <div class="mm-panel mm-body mm-lobby">
+      <div class="mm-lobby-cols">
+        <div class="mm-card lobby-dice-col">
+          <h3 id="lobby-dice-title" class="mm-label">Dobbeltelefoons</h3>
+          <div id="qr" class="qr"></div>
+          <ul class="slots">
+            <li id="slot-links" class="slot"><span id="slot-links-name">Links</span><span class="slot-state">wachten…</span></li>
+            <li id="slot-rechts" class="slot"><span>Rechts</span><span class="slot-state">wachten…</span></li>
+          </ul>
+        </div>
+        <div class="mm-card lobby-code-col">
+          <h3 class="mm-label">Roomcode</h3>
+          <p id="room-code" class="room-code">····</p>
+          <p class="mm-small join-dice">Dobbeltelefoon: scan de QR-code of open<br><span id="join-url"></span></p>
+          <p class="mm-small">Hosttelefoon: <span id="join-url-host"></span></p>
+        </div>
+        <div class="mm-card">
+          <h3 class="mm-label">Hosttelefoon</h3>
+          <div id="qr-host" class="qr"></div>
+          <ul class="slots">
+            <li id="slot-host" class="slot"><span id="slot-host-name">Host</span><span class="slot-state">wachten…</span></li>
+          </ul>
+        </div>
+      </div>
+      <p id="lobby-status" class="lobby-status"></p>
+    </div>
+    <div class="mm-foot">
+      <button id="btn-back" type="button" class="mm-btn">Terug</button>
+      <button id="btn-start" type="button" class="mm-btn pri" disabled>Nu starten</button>
+    </div>
+    <button type="button" class="mm-icon btn-fullscreen" aria-label="Fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  </section>
+
+  <!-- Ontwikkelingskaarten (js/devcards.js): venster boven de instellingen -->
+  <section id="screen-devcards" class="screen mm-screen mm-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="dev-title">
+    <div class="mm-panel mm-dialog">
+      <h2 id="dev-title">Ontwikkelingskaarten</h2>
+      <p class="mm-hint">Klik op een kaart om hem aan of uit te zetten. Van elke overwinningspuntkaart is er één.</p>
+      <div id="dev-config" class="dev-config"></div>
+      <p id="dev-summary" class="dev-summary"></p>
+      <div class="mm-foot">
+        <button id="btn-dev-reset" type="button" class="mm-btn">Standaard</button>
+        <button id="btn-dev-back" type="button" class="mm-btn pri">Klaar</button>
+      </div>
     </div>
   </section>
 
@@ -207,26 +239,26 @@
 
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-  <script src="js/hex.js?v=95"></script>
-  <script src="js/board.js?v=95"></script>
-  <script src="js/mapgen.js?v=95"></script>
-  <script src="js/sea.js?v=95"></script>
-  <script src="js/boat-types.js?v=95"></script>
-  <script src="js/boats.js?v=95"></script>
-  <script src="js/glow.js?v=95"></script>
-  <script src="js/turn-fx.js?v=95"></script>
-  <script src="js/rover.js?v=95"></script>
-  <script src="js/weather.js?v=95"></script>
-  <script src="js/tile-life.js?v=95"></script>
-  <script src="js/mist.js?v=95"></script>
-  <script src="js/cards.js?v=95"></script>
-  <script src="js/devcards.js?v=95"></script>
-  <script src="js/lobby.js?v=95"></script>
-  <script src="js/settings.js?v=95"></script>
-  <script src="js/dice-fx.js?v=95"></script>
-  <script src="js/roll-fx.js?v=95"></script>
-<script src="js/main.js?v=95"></script>
-  <script src="js/fit.js?v=95"></script>
-  <script type="module" src="js/dice-roller.js?v=95"></script>
+  <script src="js/hex.js?v=96"></script>
+  <script src="js/board.js?v=96"></script>
+  <script src="js/mapgen.js?v=96"></script>
+  <script src="js/sea.js?v=96"></script>
+  <script src="js/boat-types.js?v=96"></script>
+  <script src="js/boats.js?v=96"></script>
+  <script src="js/glow.js?v=96"></script>
+  <script src="js/turn-fx.js?v=96"></script>
+  <script src="js/rover.js?v=96"></script>
+  <script src="js/weather.js?v=96"></script>
+  <script src="js/tile-life.js?v=96"></script>
+  <script src="js/mist.js?v=96"></script>
+  <script src="js/cards.js?v=96"></script>
+  <script src="js/devcards.js?v=96"></script>
+  <script src="js/lobby.js?v=96"></script>
+  <script src="js/settings.js?v=96"></script>
+  <script src="js/dice-fx.js?v=96"></script>
+  <script src="js/roll-fx.js?v=96"></script>
+<script src="js/main.js?v=96"></script>
+  <script src="js/fit.js?v=96"></script>
+  <script type="module" src="js/dice-roller.js?v=96"></script>
 </body>
 </html>

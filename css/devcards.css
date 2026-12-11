@@ -1,51 +1,60 @@
 /* Ontwikkelingskaarten (js/devcards.js) */
 
-/* ---------- Keuzescherm in het menu ---------- */
-#screen-devcards { background: rgba(0, 0, 0, 0.55); gap: 3vmin; }
-.dev-intro { margin: 0; font-size: 2.4vmin; color: var(--muted); text-align: center; }
+/* ---------- Keuzevenster in de instellingen (mahonie, maten in --m uit style.css) ---------- */
 .dev-config {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 2.4vmin 2vmin;
-  max-width: 120vmin;
+  gap: calc(16 * var(--m)) calc(18 * var(--m));
+  max-width: calc(1000 * var(--m));
 }
 .dev-break { flex-basis: 100%; height: 0; }
-.dev-opt { display: flex; flex-direction: column; align-items: center; gap: 1vmin; width: 17vmin; }
+.dev-opt { display: flex; flex-direction: column; align-items: center; gap: calc(8 * var(--m)); width: calc(130 * var(--m)); }
 .dev-opt-card {
   padding: 0;
   border: none;
   background: none;
-  border-radius: 1.4vmin;
+  border-radius: calc(10 * var(--m));
   line-height: 0;
+  cursor: pointer;
 }
 .dev-opt-card img {
-  width: 17vmin;
+  width: calc(110 * var(--m));
   height: auto;
   display: block;
-  filter: drop-shadow(0 0.8vmin 1.2vmin rgba(0, 0, 0, 0.6));
+  filter: drop-shadow(0 calc(6 * var(--m)) calc(9 * var(--m)) rgba(0, 0, 0, 0.6));
   transition: filter 0.25s ease, transform 0.25s ease;
 }
-.dev-opt-card:hover img { transform: translateY(-0.6vmin); }
+.dev-opt-card:hover img { transform: translateY(calc(-4 * var(--m))); }
 /* Doet niet mee: grijs en donker (niet doorzichtig) */
-.dev-opt.off .dev-opt-card img { filter: grayscale(1) brightness(0.4) drop-shadow(0 0.8vmin 1.2vmin rgba(0, 0, 0, 0.6)); }
-.dev-opt-ctl { display: flex; align-items: center; gap: 1vmin; font-size: 2.4vmin; }
-.dev-step, .dev-toggle {
-  min-width: 4.6vmin;
-  padding: 0.6vmin 1.2vmin;
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  border-radius: 1vmin;
-  background: var(--btn-bg);
-  font-size: 2.4vmin;
-  font-weight: 700;
+.dev-opt.off .dev-opt-card img { filter: grayscale(1) brightness(0.4) drop-shadow(0 calc(6 * var(--m)) calc(9 * var(--m)) rgba(0, 0, 0, 0.6)); }
+/* Teller en aan/uit in dezelfde stijl als de knoppen in het menu (56 hoog, gouden rand) */
+.dev-opt-ctl {
+  display: flex; align-items: stretch;
+  width: 100%;
+  height: var(--mm-h);
+  border: calc(2 * var(--m)) solid var(--mm-line);
+  border-radius: calc(6 * var(--m));
+  overflow: hidden;
+  background: var(--mm-card);
 }
-.dev-step:hover:not(:disabled), .dev-toggle:hover { background: var(--btn-hover); }
-.dev-step:disabled { background: var(--btn-disabled-bg); color: var(--btn-disabled-text); border-color: var(--btn-disabled-bg); cursor: default; }
-.dev-toggle { font-size: 2vmin; font-weight: 600; }
-.dev-opt:not(.off) .dev-toggle { background: var(--accent); color: #1a1a1a; border-color: var(--accent); }
-.dev-count { min-width: 4vmin; text-align: center; font-size: 3vmin; font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; }
-.dev-opt.off .dev-count { color: var(--muted); }
-.dev-summary { margin: 0; font-size: 2.4vmin; color: var(--accent); }
+.dev-step, .dev-toggle {
+  border: none;
+  font-family: Cinzel, Georgia, serif;
+  color: var(--mm-text);
+  background: var(--mm-card);
+  cursor: pointer;
+}
+.dev-step { width: calc(40 * var(--m)); font-size: calc(24 * var(--m)); font-weight: 600; }
+.dev-step:first-child { border-right: 1px solid var(--mm-line); }
+.dev-step:last-child { border-left: 1px solid var(--mm-line); }
+.dev-step:hover:not(:disabled), .dev-toggle:hover { background: #4a1f13; }
+.dev-step:disabled { background: #3d3733; color: #8d837a; cursor: default; }
+.dev-toggle { flex: 1; font-size: calc(14 * var(--m)); font-weight: 700; }
+.dev-opt:not(.off) .dev-toggle { background: #d9b25a; color: #2a140a; }
+.dev-count { flex: 1; display: flex; align-items: center; justify-content: center; font-size: calc(22 * var(--m)); font-weight: 700; color: var(--mm-gold); font-variant-numeric: tabular-nums; }
+.dev-opt.off .dev-count { color: #8d837a; }
+.dev-summary { margin: 0; font-size: calc(16 * var(--m)); color: var(--mm-gold); }
 
 /* ---------- In het spel: vliegende kaart ---------- */
 #dev-stage { position: absolute; inset: 0; z-index: 9; pointer-events: none; overflow: hidden; }

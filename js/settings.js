@@ -1,4 +1,4 @@
-// Instellingenpagina: aantal spelers, plaatsen, namen, kleuren, timer en puntendoel.
+// Instellingenpagina: aantal spelers, plaatsen, namen, kleuren, timer (keuzeknoppen) en puntendoel (teller).
 // Regels worden afgedwongen door de bediening zelf, zodat de instellingen altijd geldig zijn:
 // - kleuren zijn uniek (een gekozen kleur wisselt met wie hem had)
 // - bij 2 spelers zitten ze altijd schuin tegenover elkaar
@@ -100,6 +100,7 @@ const Settings = (() => {
     return text.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
   }
 
+  // Vier vaste vakken in een vierkant (CSS-grid in .seat-map), elk even groot: niets schuift over elkaar
   function renderSeats() {
     for (const seat of SEATS) {
       const el = document.querySelector(`.seat[data-seat="${seat.id}"]`);
@@ -108,39 +109,49 @@ const Settings = (() => {
       el.classList.toggle("active", s.active);
       el.style.setProperty("--seat-color", color.hex);
 
-      let action = "";
-      if (state.playerCount === 2 && !s.active) action = `<button type="button" class="seat-action" data-action="sit">Hier zitten</button>`;
-      if (state.playerCount === 3 && s.active) action = `<button type="button" class="seat-action" data-action="empty">Leeg maken</button>`;
+      // 3 spelers: kruisje = deze hoek leeg maken
+      const empty = state.playerCount === 3 && s.active
+        ? `<button type="button" class="seat-x" data-action="empty" aria-label="Leeg maken" title="Leeg maken">×</button>` : "";
 
       el.innerHTML = `
-        <div class="seat-head"><span class="seat-pos">${seat.label}</span>${action}</div>
+        <div class="seat-head"><span class="seat-pos">${seat.label}</span>${empty}</div>
         ${s.active ? `
-          <input class="seat-name" type="text" maxlength="16" placeholder="Naam (${color.label})" value="${escapeHtml(s.name)}">
-          <div class="swatches">
-            ${COLORS.map((c) => `<button type="button" class="swatch${c.id === s.color ? " selected" : ""}"
-              data-color="${c.id}" style="--c:${c.hex}" title="${c.label}" aria-label="${c.label}"></button>`).join("")}
-          </div>
-          <label class="seat-host"><input type="radio" name="host" value="${seat.id}"${state.host === seat.id ? " checked" : ""}> Host <span>(bouwtelefoon)</span></label>` : `<p class="seat-empty">Leeg</p>`}
+          <input class="seat-name" type="text" maxlength="16" placeholder="Naam (${color.label})" value="${escapeHtml(s.name)}" aria-label="Naam ${seat.label.toLowerCase()}">
+          <div class="seat-foot">
+            <div class="swatches">
+              ${COLORS.map((c) => `<button type="button" class="swatch${c.id === s.color ? " selected" : ""}"
+                data-color="${c.id}" style="--c:${c.hex}" title="${c.label}" aria-label="${c.label}"></button>`).join("")}
+            </div>
+            <label class="seat-host" title="Deze speler bedient de hosttelefoon (bouwen)"><input type="radio" name="host" value="${seat.id}"${state.host === seat.id ? " checked" : ""}><span>Host</span></label>
+          </div>` : state.playerCount === 2
+          ? `<button type="button" class="mm-btn seat-sit" data-action="sit">Hier zitten</button>`
+          : `<p class="seat-empty">Vrije plek</p>`}
       `;
     }
 
     $("seat-hint").textContent = {
-      2: "Bij 2 spelers zitten jullie altijd schuin tegenover elkaar. Kies 'Hier zitten' om het paar te wisselen.",
-      3: "Kies met 'Leeg maken' welke hoek vrij blijft.",
+      2: "Bij 2 spelers zitten jullie schuin tegenover elkaar.",
+      3: "Met × kies je welke hoek vrij blijft.",
       4: "",
     }[state.playerCount];
   }
+
+  const TIMER_OPTIONS = [60, 120, 180, 300];
 
   function render() {
     fixHost(state); // na het wisselen van spelers/plaatsen blijft er altijd één host aangevinkt
     document.querySelectorAll("#player-count button").forEach((b) =>
       b.classList.toggle("selected", Number(b.dataset.count) === state.playerCount));
     renderSeats();
-    $("timer-on").checked = state.timer.enabled;
-    $("timer-seconds").value = String(state.timer.seconds);
-    $("timer-seconds").disabled = !state.timer.enabled;
-    $("target-points").value = String(state.targetPoints);
+    // Timer: oude waarden (bijv. 0:45) naar de dichtstbijzijnde keuze
+    if (!TIMER_OPTIONS.includes(state.timer.seconds)) {
+      state.timer.seconds = TIMER_OPTIONS.reduce((a, b) => (Math.abs(b - state.timer.seconds) < Math.abs(a - state.timer.seconds) ? b : a));
+    }
+    const sec = state.timer.enabled ? state.timer.seconds : 0;
+    document.querySelectorAll("#timer-mode button").forEach((b) => b.classList.toggle("selected", Number(b.dataset.sec) === sec));
     $("target-points-value").textContent = state.targetPoints;
+    $("points-down").disabled = state.targetPoints <= POINTS_MIN;
+    $("points-up").disabled = state.targetPoints >= POINTS_MAX;
   }
 
   // ---------- Koppelen ----------
@@ -167,12 +178,17 @@ const Settings = (() => {
       state.seats[e.target.closest(".seat").dataset.seat].name = e.target.value; // geen render: focus blijft
     });
 
-    $("timer-on").addEventListener("change", (e) => { state.timer.enabled = e.target.checked; render(); });
-    $("timer-seconds").addEventListener("change", (e) => { state.timer.seconds = Number(e.target.value); });
-    $("target-points").addEventListener("input", (e) => {
-      state.targetPoints = clamp(Number(e.target.value), POINTS_MIN, POINTS_MAX);
-      $("target-points-value").textContent = state.targetPoints;
+    $("timer-mode").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-sec]");
+      if (!b) return;
+      const sec = Number(b.dataset.sec);
+      state.timer.enabled = sec > 0;
+      if (sec > 0) state.timer.seconds = sec;
+      render();
     });
+    const step = (d) => { state.targetPoints = clamp(state.targetPoints + d, POINTS_MIN, POINTS_MAX); render(); };
+    $("points-down").addEventListener("click", () => step(-1));
+    $("points-up").addEventListener("click", () => step(1));
 
     render();
   }
