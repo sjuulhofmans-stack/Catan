@@ -871,3 +871,49 @@ body.editor .ed-modal .modal-actions button {
 body.editor .ed-modal .modal-actions button:hover { background: #5e2a1a; }
 body.editor .ed-modal .modal-actions button.primary { color: #2a140a; background: #d9b25a; border-color: #f0d48a; box-shadow: inset 0 -3px 0 #a5812f; }
 body.editor .ed-modal .modal-actions button.primary:hover { background: #e6c26d; }
+
+/* ---------- Groter: kolom breder, alles schaalt mee met de kolombreedte ----------
+   --u = 1 px van een 420 px brede kolom; de kolom groeit met het scherm (breedte én hoogte),
+   De breedte hangt ook aan de hoogte (vh), zodat alles vanzelf past; js/fit.js is alleen nog vangnet. */
+body.editor {
+  --panel-w: clamp(300px, min(33vw, 53vh), 620px); /* 53vh: de kolom past dan precies in de hoogte */
+  --u: calc(var(--panel-w) / 420);
+  --ed-btn-h: calc(40 * var(--u));
+}
+body.editor .ed-panel { padding: calc(20 * var(--u)) calc(18 * var(--u)) calc(14 * var(--u)); }
+body.editor .ed-title { font-size: calc(36 * var(--u)); }
+body.editor .ed-mapname { font-size: calc(15 * var(--u)); }
+body.editor .ed-label { font-size: calc(14 * var(--u)); }
+body.editor .ed-label-hint { font-size: calc(12 * var(--u)); }
+body.editor .ed-sublabel { font-size: calc(12 * var(--u)); }
+body.editor .ed-palette { gap: calc(7 * var(--u)); }
+body.editor .ed-palette .ed-swatch-img { width: 80%; }
+body.editor .ed-palette .ed-swatch { padding: calc(14 * var(--u)) calc(2 * var(--u)) calc(6 * var(--u)); border-radius: calc(10 * var(--u)); gap: calc(3 * var(--u)); }
+body.editor .ed-palette .ed-swatch-name { font-size: calc(13 * var(--u)); }
+body.editor .ed-palette-haven .ed-swatch-name { font-size: calc(12 * var(--u)); }
+body.editor .ed-palette .ed-swatch-key { top: calc(4 * var(--u)); left: calc(6 * var(--u)); font-size: calc(11 * var(--u)); }
+body.editor .ed-palette .ed-swatch-count {
+  top: calc(4 * var(--u)); right: calc(4 * var(--u));
+  min-width: calc(19 * var(--u)); height: calc(19 * var(--u)); padding: 0 calc(5 * var(--u));
+  font-size: calc(12 * var(--u)); border-radius: calc(10 * var(--u));
+}
+body.editor .ed-actions { gap: calc(8 * var(--u)); }
+body.editor .ed-actions button,
+body.editor .ed-scenarios-btn,
+body.editor .ed-footer-btn,
+body.editor .ed-back-btn,
+body.editor .ed-preview-edit,
+body.editor .ed-preview .ed-play,
+body.editor .ed-preview-test { font-size: calc(15 * var(--u)); border-radius: calc(6 * var(--u)); }
+body.editor .ed-view-main .ed-actions .ed-play,
+body.editor .ed-preview .ed-play { font-size: calc(17 * var(--u)); }
+body.editor .ed-footer { gap: calc(8 * var(--u)); }
+body.editor .ed-warn { font-size: calc(14 * var(--u)); }
+/* Scenariolijst */
+body.editor .ed-card-main { gap: calc(12 * var(--u)); padding: calc(10 * var(--u)) calc(11 * var(--u)); }
+body.editor .ed-card-thumb { flex-basis: calc(86 * var(--u)); height: calc(64 * var(--u)); }
+body.editor .ed-card-name { font-size: calc(17 * var(--u)); }
+body.editor .ed-card-meta { font-size: calc(13 * var(--u)); }
+body.editor .ed-card-tag { font-size: calc(11 * var(--u)); }
+body.editor .ed-card-del { min-width: calc(28 * var(--u)); height: calc(28 * var(--u)); font-size: calc(17 * var(--u)); }
+body.editor .ed-empty { font-size: calc(14 * var(--u)); }
