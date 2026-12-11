@@ -567,7 +567,6 @@ function pingBuild(id, kind, color) {
 function newBoard() {
   Glow.stop();
   RollFx.stop();
-  StartFx.stop();
   for (const k of Object.keys(model)) delete model[k];
   Object.assign(model, Board.createModel({ radius: 2, size: 1, map: playMap }));
   // Gebalanceerd bord (js/mapgen.js); een kaart uit de editor houdt zijn terrein en krijgt alleen eerlijke fiches
@@ -1253,25 +1252,14 @@ function endSetupTurn() {
   const prevSeat = curSeat();
   setupPos++;
   if (setupPos >= setupQueue.length) {
-    // Iedereen staat: eerst de dreun "Start het spel!" (js/start-fx.js), daarna begint de startspeler.
-    // Tijdens de animatie fase "busy": telefoons en host kunnen even niets.
-    phase = "busy";
-    broadcastState();
-    document.querySelectorAll(".player-panel.active-turn").forEach((p) => p.classList.remove("active-turn"));
-    StartFx.play({
-      tiles: () => fxTiles((t) => t.terrain !== "mist"),
-      colors: gameConfig.players.map((p) => p.color),
-      onDone: () => {
-        if (!gameStarted || phase !== "busy") return;
-        phase = "roll";
-        turnIndex = 0;
-        startRolls = {};
-        renderStartRolls();
-        nextTurn(prevSeat); // lichtkomeet van de laatste opbouwer naar de startspeler
-        showToast(`Startgrondstoffen! Het spel begint: ${currentPlayer()?.name} dobbelt`);
-        giveStartResources(); // kaarten van het tweede dorp vliegen naar de spelers
-      },
-    });
+    // Iedereen staat: het spel begint bij de startspeler
+    phase = "roll";
+    turnIndex = 0;
+    startRolls = {};
+    renderStartRolls();
+    nextTurn(prevSeat);
+    showToast(`Startgrondstoffen! Het spel begint: ${currentPlayer()?.name} dobbelt`);
+    giveStartResources(); // kaarten van het tweede dorp vliegen naar de spelers
     return;
   }
   nextTurn(prevSeat);
