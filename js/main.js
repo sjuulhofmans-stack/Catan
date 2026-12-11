@@ -831,9 +831,9 @@ $("btn-start").addEventListener("click", startGame);
 const DICE_MODE_KEY = "hexbord-dice-mode";
 const DICE_SIDES = { two: ["links", "rechts"], one: ["links"], none: [] };
 const DICE_HINTS = {
-  two: "Eén telefoon links (spelers links) en één rechts (spelers rechts).",
+  two: "Eén telefoon links en één rechts van de tafel.",
   one: "Eén telefoon voor iedereen: geef hem door aan wie aan de beurt is.",
-  none: "Geen dobbeltelefoons: onderin het bord staat een dobbelknop (spatie werkt ook).",
+  none: "Geen dobbeltelefoons: dobbelknop onderin het bord (of spatie).",
 };
 let diceMode = "two";
 try {
