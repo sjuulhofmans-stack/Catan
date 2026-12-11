@@ -20,7 +20,43 @@ function renderMapChoice() {
   $("map-name").textContent = playMap ? playMap.name || "Eigen kaart" : "Standaardbord";
   $("map-name").title = playMap ? "Eigen kaart uit de editor" : "Standaardbord, elke keer willekeurig gelegd";
   $("btn-map-standard").hidden = !playMap;
+  renderMapThumb();
   $("btn-map-edit").textContent = playMap ? "Editor" : "Kiezen";
+}
+
+// Klein kaartje naast de kaartnaam in de instellingen: eigen kaart = echte tegels + havens,
+// standaardbord = alleen de vorm (3-4-5-4-3), want dat wordt elke keer willekeurig gelegd
+const THUMB_COLORS = {
+  hout: "#2f6b3a", wol: "#8fc25a", graan: "#e2b93b", steen: "#c4622d", erts: "#7d7f8c",
+  goud: "#f2c94c", woestijn: "#d9c08c", meer: "#4aa3c9", vulkaan: "#6b2a22", mist: "#dfe6ea",
+};
+function renderMapThumb() {
+  const svg = $("map-thumb");
+  const NS = "http://www.w3.org/2000/svg";
+  const add = (name, attrs) => {
+    const n = document.createElementNS(NS, name);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    svg.append(n);
+  };
+  svg.replaceChildren();
+  const tiles = playMap
+    ? playMap.tiles.filter((t) => t.terrain !== "zee" && t.terrain !== "kust")
+    : Hex.generateHexagon(2).map((h) => ({ ...h, terrain: null }));
+  if (!tiles.length) return;
+  const pts = tiles.map((t) => Hex.toPixel(t, 1));
+  tiles.forEach((t, i) => add("polygon", {
+    points: Hex.corners(pts[i], 0.94).map((c) => `${c.x},${c.y}`).join(" "),
+    fill: t.terrain ? THUMB_COLORS[t.terrain] ?? "#c9a36a" : (i % 2 ? "#b88a4a" : "#c9a36a"),
+  }));
+  for (const h of playMap?.harbors ?? []) {
+    const d = Board.DIRS[h.dir];
+    if (!d) continue;
+    const a = Hex.toPixel(h, 1), b = Hex.toPixel({ q: h.q + d[0], r: h.r + d[1] }, 1);
+    add("circle", { cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, r: 0.28, fill: "#f3e6c4", stroke: "#5a3d1f", "stroke-width": 0.1 });
+  }
+  const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+  const x0 = Math.min(...xs) - 1.2, y0 = Math.min(...ys) - 1.1;
+  svg.setAttribute("viewBox", `${x0} ${y0} ${Math.max(...xs) - x0 + 1.2} ${Math.max(...ys) - y0 + 1.1}`);
 }
 
 // ---------- Bord (wordt meteen getekend, maar blijft verborgen tot de start) ----------
