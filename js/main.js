@@ -1360,6 +1360,9 @@ function initDice() {
   if (diceRoller || !window.DiceRoller) return;
   try {
     diceRoller = new window.DiceRoller($("dice-layer"));
+    // De zee pauzeert zolang de stenen in beeld zijn (minder GPU-werk tegelijk, zie Sea.pause); hide() = stenen weg
+    const hide = diceRoller.hide.bind(diceRoller);
+    diceRoller.hide = (...a) => { Sea.pause(false); return hide(...a); };
     DiceFx.attach(diceRoller); // effecten rond de worp (js/dice-fx.js)
     updateDiceView();
     setTimeout(() => diceRoller?.warmup?.(), 300);
@@ -1405,6 +1408,7 @@ function throwDice(player, values, onLanded, { exit = true } = {}) {
   const safety = setTimeout(() => { console.warn("Dobbelstenen gaven geen uitslag; spel gaat door"); diceRoller.hide(); finish(); }, 12000);
   diceRoller.onResult = finish;
   DiceFx.begin(fx, { color: player?.color, seat: player?.seat });
+  Sea.pause(true); // weer aan in diceRoller.hide()
   diceRoller.roll(values, { from, landR: g.landR, style: fx.style, slow: fx.slow });
   return true;
 }
