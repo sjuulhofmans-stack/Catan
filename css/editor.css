@@ -724,3 +724,150 @@ body.editor { --panel-w: clamp(310px, min(28vw, 55vh), 540px); }
   cursor: default;
 }
 .ed-preview button:disabled span { color: #7d8681; }
+
+/* ---------- Stijl: mahonie en goud (zoals de menuschermen in index.html) ----------
+   Alleen kleuren, letter en knoppen; indeling en werking blijven gelijk.
+   Alle knoppen in het paneel: even hoog, Cinzel, hout met gouden rand (hoofdknop = goud). */
+body.editor {
+  --ed-gold: #e2c06c;
+  --ed-panel: #3a170e;
+  --ed-card: #2c110a;
+  --ed-card-hover: #4a1f13;
+  --ed-line: #7a5a26;
+  --ed-btn-h: clamp(36px, 4.8vh, 44px);
+  --text: #f3e3c0;
+  --muted: #d6bf94;
+  font-family: Cinzel, Georgia, serif;
+}
+body.editor button, body.editor input { font-family: inherit; }
+
+/* Paneel: gelakt mahonie met gouden inlegrand langs de rechterkant */
+body.editor .ed-panel {
+  background: linear-gradient(170deg, #57261a 0%, #3a170e 100%);
+  border-right: 3px solid #c9a24a;
+  box-shadow: inset -5px 0 0 #3a170e, inset -6px 0 0 #8f6c2c, 8px 0 40px rgba(0, 0, 0, 0.55);
+  scrollbar-color: #8f6c2c transparent;
+}
+body.editor .ed-title { color: var(--ed-gold); }
+body.editor .ed-label { color: var(--muted); letter-spacing: 0.14em; }
+body.editor .ed-sublabel { color: #b49a70; }
+
+/* Tegelpalet */
+body.editor .ed-swatch { background: var(--ed-card); border-color: var(--ed-line); color: var(--text); }
+body.editor .ed-swatch:hover { background: var(--ed-card-hover); }
+body.editor .ed-swatch.selected {
+  background: #5a3415;
+  border-color: var(--ed-gold);
+  box-shadow: 0 0 0 1px var(--ed-gold), 0 0 22px rgba(226, 192, 108, 0.35);
+}
+body.editor .ed-swatch-key { font-family: Cinzel, Georgia, serif; color: #b49a70; }
+body.editor .ed-swatch-count { color: #2a140a; background: #d9b25a; }
+body.editor .ed-sublabel, body.editor .ed-label-hint { font-family: inherit; }
+
+/* Knoppen: één hoogte, hout met gouden rand */
+body.editor .ed-actions button,
+body.editor .ed-scenarios-btn,
+body.editor .ed-footer-btn,
+body.editor .ed-back-btn,
+body.editor .ed-preview-edit,
+body.editor .ed-preview .ed-play {
+  height: var(--ed-btn-h);
+  padding: 0 10px;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--text);
+  background: #4a1f13;
+  border: 2px solid #c9a24a;
+  border-radius: 6px;
+  box-shadow: inset 0 -3px 0 #2c110a;
+}
+body.editor .ed-actions button:hover:not(:disabled),
+body.editor .ed-scenarios-btn:hover,
+body.editor .ed-footer-btn:hover,
+body.editor .ed-back-btn:hover,
+body.editor .ed-preview-edit:hover:not(:disabled) { background: #5e2a1a; border-color: #c9a24a; }
+/* Hoofdknop Spelen: goud */
+body.editor .ed-actions .ed-play:not(:disabled),
+body.editor .ed-preview .ed-play:not(:disabled) {
+  color: #2a140a;
+  background: #d9b25a;
+  border-color: #f0d48a;
+  box-shadow: inset 0 -3px 0 #a5812f, 0 0 24px rgba(226, 192, 108, 0.35);
+}
+body.editor .ed-actions .ed-play:not(:disabled):hover,
+body.editor .ed-preview .ed-play:not(:disabled):hover { background: #e6c26d; }
+body.editor .ed-view-main .ed-actions .ed-play { font-size: 15px; }
+/* Bevestigen (leegmaken): rood */
+body.editor .ed-actions button.armed { background: #a8231f; border-color: #e0605a; color: #fff; box-shadow: inset 0 -3px 0 #6e1512; }
+/* Uitgeschakeld: massief grijs, nooit doorzichtig */
+body.editor .ed-actions button:disabled,
+body.editor .ed-preview button:disabled,
+body.editor .ed-preview button:disabled:hover {
+  color: #8d837a;
+  background: #3d3733;
+  border: 2px solid #5a524c;
+  box-shadow: none;
+}
+/* Tijdelijke testknop blijft herkenbaar anders (gestreept), maar wel even hoog */
+body.editor .ed-preview-test { height: var(--ed-btn-h); padding: 0 10px; border-radius: 6px; }
+
+/* Foutmelding */
+body.editor .ed-warn { background: #4a1414; border-color: #e0605a; color: #ffdcd5; font-family: Georgia, serif; }
+
+/* Scenariolijst */
+body.editor .ed-card-main { background: var(--ed-card); border-color: var(--ed-line); border-left-color: var(--ed-gold); color: var(--text); }
+body.editor .ed-card-main:hover { background: var(--ed-card-hover); }
+body.editor .ed-card.own .ed-card-main { border-left-color: #5aa9e6; }
+body.editor .ed-card.selected .ed-card-main {
+  background: #5a3415;
+  border-color: var(--ed-gold);
+  box-shadow: 0 0 0 1px var(--ed-gold), 0 0 18px rgba(226, 192, 108, 0.3);
+}
+body.editor .ed-card-tag { color: #2a140a; background: #d9b25a; }
+body.editor .ed-card.own .ed-card-tag { background: #5aa9e6; color: #10212e; }
+body.editor .ed-card-meta, body.editor .ed-empty { font-family: Georgia, serif; }
+body.editor .ed-card-del { color: var(--text); background: #4a1f13; border-color: #c9a24a; }
+body.editor .ed-card-del:hover { background: #5e2a1a; }
+body.editor .ed-card-del.armed { background: #a8231f; border-color: #e0605a; }
+body.editor .ed-scen-bottom { background: #3a170e; border-top-color: var(--ed-line); }
+body.editor .ed-scen-scroll { scrollbar-color: #8f6c2c transparent; }
+
+/* + / − rond het bord: hout met gouden rand */
+body.editor .ed-ctl-bg { fill: #4a1f13; stroke: #c9a24a; }
+body.editor .ed-ctl-icon { stroke: #e2c06c; }
+body.editor .ed-ctl.remove .ed-ctl-bg { stroke: #b49a70; }
+body.editor .ed-ctl.remove .ed-ctl-icon { stroke: #f3e3c0; }
+body.editor .ed-ctl.add:not(.disabled):hover .ed-ctl-bg { fill: #d9b25a; }
+body.editor .ed-ctl.add:not(.disabled):hover .ed-ctl-icon { stroke: #2a140a; }
+body.editor .ed-ctl.remove:not(.disabled):hover .ed-ctl-bg { fill: #5e2a1a; stroke: #f3e3c0; }
+body.editor .ed-ctl.disabled .ed-ctl-bg { fill: #3d3733; stroke: #5a524c; }
+body.editor .ed-ctl.disabled .ed-ctl-icon { stroke: #8d837a; }
+
+/* Melding en naam-venster */
+body.editor .toast { background: #3a170e; border: 2px solid #c9a24a; color: var(--text); }
+body.editor .ed-modal {
+  background: linear-gradient(160deg, #57261a 0%, #3a170e 100%);
+  border: 3px solid #c9a24a;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 5px #3a170e, inset 0 0 0 6px #8f6c2c, 0 18px 40px rgba(0, 0, 0, 0.7);
+  color: var(--text);
+}
+body.editor .ed-modal h3 { color: var(--ed-gold); }
+body.editor .ed-modal p { font-family: Georgia, serif; }
+body.editor .ed-field input { background: #1e0c07; border-color: #8f6c2c; color: var(--text); font-family: Cinzel, Georgia, serif; }
+body.editor .ed-field input:focus { border-color: var(--ed-gold); }
+body.editor .ed-modal .modal-actions button {
+  height: var(--ed-btn-h);
+  padding: 0 16px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+  background: #4a1f13;
+  border: 2px solid #c9a24a;
+  border-radius: 6px;
+  box-shadow: inset 0 -3px 0 #2c110a;
+}
+body.editor .ed-modal .modal-actions button:hover { background: #5e2a1a; }
+body.editor .ed-modal .modal-actions button.primary { color: #2a140a; background: #d9b25a; border-color: #f0d48a; box-shadow: inset 0 -3px 0 #a5812f; }
+body.editor .ed-modal .modal-actions button.primary:hover { background: #e6c26d; }
