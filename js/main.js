@@ -848,9 +848,13 @@ function renderSlots(slots) {
 
   if (gameStarted) { broadcastState(); return; } // telefoon die tijdens het spel (opnieuw) joint
   clearTimeout(autoStartTimer);
-  // Vanzelf starten zodra de dobbeltelefoon(s) van deze keuze én de host er zijn
-  const needed = [...DICE_SIDES[playDiceMode()], "host"];
-  if (needed.every((r) => slots[r])) {
+  // Vanzelf starten zodra de dobbeltelefoon(s) van deze keuze én de host er zijn.
+  // Zonder dobbeltelefoons (alleen de host) niet vanzelf: dan klik je zelf op "Nu starten".
+  const sides = DICE_SIDES[playDiceMode()];
+  const needed = [...sides, "host"];
+  if (!sides.length) {
+    $("lobby-status").textContent = slots.host ? "Hosttelefoon verbonden. Klik op Nu starten." : "";
+  } else if (needed.every((r) => slots[r])) {
     $("lobby-status").textContent = "Iedereen is er! Het spel start…";
     autoStartTimer = setTimeout(startGame, 2000);
   } else if (joined > 0) {
