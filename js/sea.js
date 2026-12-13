@@ -314,6 +314,13 @@ const Sea = (() => {
 
   function frame(now) {
     if (!running || !gl) { running = false; return; }
+    // Vangnet: niet altijd komt er een webglcontextlost-melding; een dood canvas tekent Chrome wit
+    if (gl.isContextLost()) {
+      running = false;
+      canvas.classList.add("lost");
+      document.body.classList.add("sea-fallback");
+      return;
+    }
     const dt = Math.min(0.1, (now - lastFrame) / 1000);
     lastFrame = now;
     if (paused) { requestAnimationFrame(frame); return; } // laatste beeld blijft staan
