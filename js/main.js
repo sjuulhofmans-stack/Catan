@@ -67,11 +67,13 @@ const model = {};
 // Spelers zetten fysiek een dorp, stad of straat neer; de host tikt op zijn telefoon aan waar.
 // Het bord houdt bij wat waar staat (hoekpunt-id of rand-id -> { kind, seat }), telt de punten
 // (dorp 1, stad 2) en laat op de projectie kort een lichtpuls zien. Het bord dwingt geen regels af.
-const BUILD_POINTS = { dorp: 1, stad: 2, straat: 0 };
-const BUILD_NAMES = { dorp: "een dorp", stad: "een stad", straat: "een straat" };
+const BUILD_POINTS = { dorp: 1, stad: 2, straat: 0, boot: 0 };
+const BUILD_NAMES = { dorp: "een dorp", stad: "een stad", straat: "een straat", boot: "een boot" };
 // Voorraad per speler: zoveel stukken mogen tegelijk op het bord staan (een stad maakt zijn dorp weer vrij)
-const BUILD_MAX = { dorp: 5, stad: 4, straat: 13 };
-const BUILD_PLURAL = { dorp: "dorpen", stad: "steden", straat: "straten" };
+const BUILD_MAX = { dorp: 5, stad: 4, straat: 13, boot: 15 };
+const BUILD_PLURAL = { dorp: "dorpen", stad: "steden", straat: "straten", boot: "boten" };
+const EDGE_KINDS = new Set(["straat", "boot"]);
+let shipMoveTurn = -1; // turnSerial van de beurt waarin al een boot verzet is (max. 1 per beurt)
 const builds = new Map();
 let buildHistory = []; // [{ id, prev }] voor "ongedaan maken"
 let withPhones = true; // false = testbord (staat hier: devUsed/sendDev gebruiken hem al bij het laden)
@@ -98,6 +100,16 @@ function buildList() {
   return [...builds].map(([id, b]) => ({ id, ...b }));
 }
 
+// Zichtbaar stuk voor de host: het bord plus de zee waar boten kunnen liggen
+function hostViewBox() {
+  const pts = [...model.vertices, ...(model.seaVertices ?? [])];
+  if (!pts.length) return $("board").getAttribute("viewBox");
+  const p = 0.35 * model.size;
+  const xs = pts.map((v) => v.x), ys = pts.map((v) => v.y);
+  const x0 = Math.min(...xs) - p, y0 = Math.min(...ys) - p;
+  return `${x0} ${y0} ${Math.max(...xs) + p - x0} ${Math.max(...ys) + p - y0}`;
+}
+
 // Bord voor de hosttelefoon: alleen wat nodig is om het plat te tekenen en aan te tikken
 function sendBoardToHost() {
   const cfg = window.gameConfig;
@@ -106,8 +118,13 @@ function sendBoardToHost() {
     size: model.size,
     viewBox: $("board").getAttribute("viewBox"),
     tiles: model.tiles.map((t) => ({ id: t.id, x: t.center.x, y: t.center.y, terrain: t.terrain, variant: t.variant, number: t.number ?? null, land: Board.LAND.has(t.terrain) })),
-    vertices: model.vertices.map((v) => ({ id: v.id, x: v.x, y: v.y })),
-    edges: model.edges.map((e) => ({ id: e.id, a: e.a, b: e.b })),
+    // Host ziet ook de zee eromheen (boten): viewBox om alle hoekpunten, ook die in zee
+    hostViewBox: hostViewBox(),
+    vertices: [...model.vertices.map((v) => ({ id: v.id, x: v.x, y: v.y })), ...(model.seaVertices ?? []).map((v) => ({ id: v.id, x: v.x, y: v.y, sea: true }))],
+    edges: [
+      ...model.edges.map((e) => ({ id: e.id, a: e.a, b: e.b, ...(e.tileIds.length === 1 ? { coast: true } : {}) })),
+      ...(model.seaEdges ?? []).map((e) => ({ id: e.id, a: e.a, b: e.b, sea: true })),
+    ],
     players: cfg ? cfg.players.map((p) => ({ seat: p.seat, name: p.name, color: p.color })) : [],
     host: cfg?.host ?? null,
   });
@@ -162,7 +179,7 @@ function canUndo() {
 
 function sendBuilds() {
   const points = Object.fromEntries((window.gameConfig?.players ?? []).map((p) => [p.seat, pointsOf(p.seat)]));
-  Lobby.send("host", { type: "builds", builds: buildList(), points, canUndo: canUndo(), turn: turnSerial, max: BUILD_MAX });
+  Lobby.send("host", { type: "builds", builds: buildList(), points, canUndo: canUndo(), turn: turnSerial, max: BUILD_MAX, shipMoved: shipMoveTurn === turnSerial });
 }
 
 function setBuild(id, value) {
@@ -181,9 +198,41 @@ function setupPieces(kind) {
   return [...builds].filter(([, b]) => b.setupTurn === setupPos && b.kind === kind).map(([id]) => id);
 }
 // Eigen straten aan hoekpunt vid (zonder de rand `except`)
-function ownRoadsAt(vid, seat, except = null) {
-  return model.edges.filter((e) => e.id !== except && (e.a === vid || e.b === vid))
-    .filter((e) => { const b = builds.get(e.id); return b && b.kind === "straat" && b.seat === seat; });
+// Alle randen (land + open zee) en hoekpunten (land + zee), voor boten
+const allEdges = () => [...model.edges, ...(model.seaEdges ?? [])];
+const edgeById = (id) => model.edges.find((e) => e.id === id) ?? model.seaEdges?.find((e) => e.id === id);
+const vertexById = (id) => model.vertices.find((v) => v.id === id) ?? model.seaVertices?.find((v) => v.id === id);
+// Waar mag wat: straat op een rand met land (ook de kust), boot op de kust of in open zee
+const isSeaEdge = (e) => Boolean(e.sea) || e.tileIds.length === 1;
+const isLandEdge = (e) => !e.sea;
+
+// Eigen stukken van soort `kind` aan hoekpunt vid (zonder de rand `except`)
+function ownEdgesAt(vid, seat, kind, except = null) {
+  return allEdges().filter((e) => e.id !== except && (e.a === vid || e.b === vid))
+    .filter((e) => { const b = builds.get(e.id); return b && b.kind === kind && b.seat === seat; });
+}
+const ownRoadsAt = (vid, seat, except = null) => ownEdgesAt(vid, seat, "straat", except);
+const ownShipsAt = (vid, seat, except = null) => ownEdgesAt(vid, seat, "boot", except);
+
+// Sluit boot op rand `edge` aan? Via een eigen dorp/stad of een eigen boot (nooit direct op een straat:
+// straat en boot sluiten alleen via een dorp of stad op elkaar aan). Andermans dorp/stad onderbreekt.
+function shipConnects(edge, seat, except = null) {
+  return [edge.a, edge.b].some((vid) => {
+    const b = builds.get(vid);
+    if (b && b.seat === seat) return true;
+    if (b && b.seat !== seat) return false;
+    return ownShipsAt(vid, seat, except ?? edge.id).filter((e) => e.id !== edge.id).length > 0;
+  });
+}
+
+// Boot aan het open einde van een vaarroute: aan een van zijn hoekpunten staat geen eigen dorp/stad
+// en ligt geen andere eigen boot (alleen die mag verzet worden)
+function shipIsOpenEnd(edge, seat) {
+  return [edge.a, edge.b].some((vid) => {
+    const b = builds.get(vid);
+    if (b && b.seat === seat) return false;
+    return ownShipsAt(vid, seat, edge.id).length === 0;
+  });
 }
 
 // Sluit rand `edge` aan op het eigen wegennet van `seat`?
@@ -226,7 +275,28 @@ function handleHostMessage(msg) {
     const last = buildHistory.pop();
     if (last.prev) builds.set(last.id, last.prev); else builds.delete(last.id);
     showToast("Bouwen: laatste actie ongedaan gemaakt");
+    if (last.also) { builds.set(last.also.id, last.also.prev); shipMoveTurn = -1; } // boot verzetten: terug op de oude plek
   } else if (msg.type === "remove") {
+  } else if (msg.type === "move") {
+    // Boot verzetten: max. één per beurt, een boot aan het open einde van een vaarroute,
+    // niet een die deze beurt gebouwd is; de nieuwe plek volgt de gewone regels voor een boot.
+    if (inSetup || (phase !== "roll" && phase !== "rolled")) { rejectHost("Boten verzetten kan pas na de opbouw"); return; }
+    const b = builds.get(msg.from), from = edgeById(msg.from), to = edgeById(msg.to);
+    if (!b || b.kind !== "boot" || !from) { rejectHost("Kies eerst een eigen boot"); return; }
+    if (b.seat !== cur?.seat) { rejectHost(`Alleen boten van ${cur?.name} (aan de beurt)`); return; }
+    if (shipMoveTurn === turnSerial) { rejectHost("Er is deze beurt al een boot verzet"); return; }
+    if (b.turn === turnSerial) { rejectHost("Een boot van deze beurt mag nog niet verzet worden"); return; }
+    if (!shipIsOpenEnd(from, cur.seat)) { rejectHost("Alleen een boot aan het open einde van een vaarroute"); return; }
+    if (!to || to.id === from.id) { rejectHost("Kies een nieuwe plek voor de boot"); return; }
+    if (builds.get(to.id)) { rejectHost(`Daar ligt al ${BUILD_NAMES[builds.get(to.id).kind]}`); return; }
+    if (!isSeaEdge(to)) { rejectHost("Een boot komt op een rand aan of in zee"); return; }
+    if (!shipConnects(to, cur.seat, from.id)) { rejectHost("De boot moet aan een eigen boot of een eigen dorp/stad aan zee komen"); return; }
+    builds.delete(from.id);
+    builds.set(to.id, { ...b, moved: turnSerial });
+    buildHistory.push({ id: to.id, prev: null, turn: turnSerial, also: { id: from.id, prev: b } });
+    shipMoveTurn = turnSerial;
+    pingBuild(to.id, "boot", cur.color);
+    showToast(`${cur.name} verzet een boot`);
     const b = builds.get(msg.id);
     if (!b) return;
     if (b.seat !== cur?.seat) { rejectHost(`Alleen stukken van ${cur?.name} (aan de beurt)`); return; }
@@ -245,8 +315,8 @@ function handleHostMessage(msg) {
     showToast(`${cur.name}: ${BUILD_NAMES[b.kind]} weggehaald`);
   } else if (msg.type === "build") {
     if (!cur || msg.seat !== cur.seat) { rejectHost(`Alleen ${cur?.name} (aan de beurt) kan bouwen`); return; }
-    const isEdge = msg.kind === "straat";
-    const spot = isEdge ? model.edges.find((e) => e.id === msg.id) : model.vertices.find((v) => v.id === msg.id);
+    const isEdge = EDGE_KINDS.has(msg.kind);
+    const spot = isEdge ? edgeById(msg.id) : model.vertices.find((v) => v.id === msg.id);
     if (!spot || !(msg.kind in BUILD_POINTS)) return;
     const have = builds.get(msg.id);
     if (have && have.seat !== cur.seat) {
@@ -254,6 +324,10 @@ function handleHostMessage(msg) {
       return;
     }
     if (msg.kind === "stad" && have?.kind !== "dorp") { rejectHost("Een stad komt op een eigen dorp"); return; }
+    // Een rand heeft een straat óf een boot
+    if (isEdge && have) { rejectHost(`Daar ligt al ${BUILD_NAMES[have.kind]}`); return; }
+    if (msg.kind === "boot" && !isSeaEdge(spot)) { rejectHost("Een boot komt op een rand aan of in zee"); return; }
+    if (msg.kind === "straat" && !isLandEdge(spot)) { rejectHost("Een straat komt op het land (of langs de kust)"); return; }
     if (msg.kind === "dorp" && have?.kind === "stad") { rejectHost("Een stad kan geen dorp meer worden"); return; }
     if (have && have.kind === msg.kind) { rejectHost(`Daar staat al ${BUILD_NAMES[msg.kind]}`); return; }
     // Voorraad: max. 5 dorpen, 4 steden, 13 straten tegelijk op het bord
@@ -286,13 +360,18 @@ function handleHostMessage(msg) {
         rejectHost("Een straat moet aansluiten op een eigen straat, dorp of stad");
         return;
       }
-      if (msg.kind === "dorp" && !ownRoadsAt(msg.id, cur.seat).length) {
-        rejectHost("Een dorp moet aan een eigen straat liggen");
+      //   boot:   vanaf een eigen dorp/stad aan zee of aan een eigen boot (niet vanaf een straat)
+      if (msg.kind === "boot" && !shipConnects(spot, cur.seat)) {
+        rejectHost("Een boot moet aan een eigen dorp of stad aan zee liggen, of aan een eigen boot (niet aan een straat)");
+        return;
+      }
+      if (msg.kind === "dorp" && !ownRoadsAt(msg.id, cur.seat).length && !ownShipsAt(msg.id, cur.seat).length) {
+        rejectHost("Een dorp moet aan een eigen straat of boot liggen");
         return;
       }
     }
     if (inSetup) {
-      if (msg.kind === "stad") { rejectHost("In de opbouw alleen dorpen en straten"); return; }
+      if (msg.kind === "stad" || msg.kind === "boot") { rejectHost("In de opbouw alleen dorpen en straten"); return; }
       if (have) { rejectHost("Daar staat al iets"); return; }
       const dorpen = setupPieces("dorp"), straten = setupPieces("straat");
       if (msg.kind === "dorp" && dorpen.length >= q.n) { rejectHost(q.n === 1 ? "Het dorp staat er al" : "Beide dorpen staan er al"); return; }
@@ -327,7 +406,7 @@ function handleHostMessage(msg) {
 // beste speler (als die het minimum haalt), anders naar niemand.
 const SPECIAL_RULES = [
   { id: "riddermacht", min: 3, score: (s) => DevCards.knightsOf(s), unit: "ridders" },
-  { id: "handelsroute", min: 5, score: (s) => longestRoad(s), unit: "straten op een rij" },
+  { id: "handelsroute", min: 5, score: (s) => longestRoad(s), unit: "straten en boten op een rij" },
   { id: "havenmeester", min: 3, score: (s) => harborPoints(s), unit: "dorpen/steden op een haven" },
 ];
 
@@ -355,27 +434,31 @@ function checkSpecials() {
   }
 }
 
-// Langste aaneengesloten weg van `seat` (aantal straten). Een dorp/stad van een ander onderbreekt de weg.
+// Langste aaneengesloten handelsroute van `seat`: straten en boten samen. Een dorp/stad van een ander
+// onderbreekt de route; van straat naar boot (of andersom) alleen via een eigen dorp of stad.
 function longestRoad(seat) {
-  const own = model.edges.filter((e) => { const b = builds.get(e.id); return b && b.kind === "straat" && b.seat === seat; });
+  const own = allEdges().filter((e) => { const b = builds.get(e.id); return b && EDGE_KINDS.has(b.kind) && b.seat === seat; });
   if (own.length < 2) return own.length;
   const adj = new Map();
+  const kindOf = (e) => builds.get(e.id).kind;
   for (const e of own) for (const v of [e.a, e.b]) (adj.get(v) || adj.set(v, []).get(v)).push(e);
   const blocked = (v) => { const b = builds.get(v); return b && b.seat !== seat; };
   const used = new Set();
-  const walk = (v) => {
-    if (used.size && blocked(v)) return 0; // de weg mag hier eindigen, maar niet doorlopen
+  const ownTown = (v) => { const b = builds.get(v); return b && b.seat === seat; };
+  const walk = (v, prevKind) => {
+    if (used.size && blocked(v)) return 0; // de route mag hier eindigen, maar niet doorlopen
     let best = 0;
     for (const e of adj.get(v) || []) {
       if (used.has(e.id)) continue;
       used.add(e.id);
-      best = Math.max(best, 1 + walk(e.a === v ? e.b : e.a));
+      if (prevKind && kindOf(e) !== prevKind && !ownTown(v)) continue; // straat ↔ boot alleen via eigen dorp/stad
+      best = Math.max(best, 1 + walk(e.a === v ? e.b : e.a, kindOf(e)));
       used.delete(e.id);
     }
     return best;
   };
   let max = 0;
-  for (const v of adj.keys()) max = Math.max(max, walk(v));
+  for (const v of adj.keys()) max = Math.max(max, walk(v, null));
   return max;
 }
 
@@ -456,6 +539,16 @@ const PIECE_DEFS = `
   <line x1="-0.28" y1="0.02" x2="0.28" y2="0.02" stroke="#000" stroke-opacity="0.35" stroke-width="0.04" stroke-dasharray="0.005 0.035" stroke-dashoffset="0.02"/>
   <rect x="-0.28" y="-0.04" width="0.56" height="0.08" rx="0.015" fill="none" stroke="#2b1d12" stroke-width="0.006"/>
 </g>`;
+</g>
+<g id="pc-boot">
+  <path d="M0.34 0.03 C0.24 -0.06 -0.1 -0.07 -0.27 -0.045 L-0.29 0.1 C-0.1 0.125 0.24 0.115 0.34 0.03 Z" fill="#000" opacity="0.45" filter="url(#pc-sh)"/>
+  <path d="M0.32 0 C0.22 -0.09 -0.12 -0.1 -0.28 -0.075 L-0.3 0.075 C-0.12 0.1 0.22 0.09 0.32 0 Z" fill="currentColor" stroke="#fff8e6" stroke-width="0.016"/>
+  <path d="M0.32 0 C0.22 -0.09 -0.12 -0.1 -0.28 -0.075 L-0.3 0.075 C-0.12 0.1 0.22 0.09 0.32 0 Z" fill="url(#pc-cone)" opacity="0.55"/>
+  <path d="M0.23 0 C0.15 -0.055 -0.1 -0.06 -0.22 -0.045 L-0.235 0.045 C-0.1 0.06 0.15 0.055 0.23 0 Z" fill="#9a6a3c"/>
+  <path d="M-0.2 -0.03 H0.18 M-0.2 0.015 H0.2" stroke="#6b4a2b" stroke-width="0.006" opacity="0.7"/>
+  <path d="M0.02 -0.17 Q0.12 0 0.02 0.17 L-0.025 0.17 Q0.06 0 -0.025 -0.17 Z" fill="#fff6e0" stroke="#2b1d12" stroke-width="0.006"/>
+  <circle cx="0" cy="0" r="0.02" fill="#4a3220"/>
+  <path d="M0.32 0 C0.22 -0.09 -0.12 -0.1 -0.28 -0.075 L-0.3 0.075 C-0.12 0.1 0.22 0.09 0.32 0 Z" fill="none" stroke="#2b1d12" stroke-width="0.006"/>
 
 function svgEl(name, attrs) {
   const n = document.createElementNS(SVG_NS, name);
@@ -494,14 +587,18 @@ function renderPieces() {
   for (const [key, b] of want) {
     const color = players.find((p) => p.seat === b.seat)?.color ?? "#888";
     const g = svgEl("g", { class: `piece piece-${b.kind}`, "data-key": key });
-    if (b.kind === "straat") {
-      const e = model.edges.find((x) => x.id === b.id);
+    if (EDGE_KINDS.has(b.kind)) {
+      const e = edgeById(b.id);
       if (!e) continue;
-      const a = model.vertices.find((v) => v.id === e.a), z = model.vertices.find((v) => v.id === e.b);
+      const a = vertexById(e.a), z = vertexById(e.b);
       // Symbool ligt langs de x-as (−0,28..0,28 = 22–78 % van een rand met lengte 1)
       const ang = (Math.atan2(z.y - a.y, z.x - a.x) * 180) / Math.PI;
       g.setAttribute("transform", `translate(${(a.x + z.x) / 2} ${(a.y + z.y) / 2}) rotate(${ang})`);
-      g.append(svgEl("use", { href: "#pc-straat", color }));
+      if (b.kind === "boot") {
+        const pop = svgEl("g", { class: "piece-pop" });
+        pop.append(svgEl("use", { href: "#pc-boot", color, transform: "scale(1.25)" }));
+        g.append(pop);
+      } else g.append(svgEl("use", { href: "#pc-straat", color }));
       roads.append(g);
     } else {
       const v = model.vertices.find((x) => x.id === b.id);
@@ -541,9 +638,9 @@ function pingBuild(id, kind, color) {
   const g = document.createElementNS(NS, "g");
   g.setAttribute("class", `build-ping build-${kind}`);
   g.style.setProperty("--c", color);
-  if (kind === "straat") {
-    const e = model.edges.find((x) => x.id === id);
-    const a = model.vertices.find((v) => v.id === e.a), b = model.vertices.find((v) => v.id === e.b);
+  if (EDGE_KINDS.has(kind)) {
+    const e = edgeById(id);
+    const a = vertexById(e.a), b = vertexById(e.b);
     for (const cls of ["ping-glow", "ping-line"]) {
       const l = document.createElementNS(NS, "line");
       l.setAttribute("class", cls);

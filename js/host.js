@@ -3,7 +3,9 @@
 // Het bord (index.html) is de baas: het krijgt "build"/"remove"/"undo" en stuurt "builds" terug.
 //   bord -> host: welcome, full, board (tegels, hoekpunten, randen, spelers), builds, state
 //   host -> bord: build { kind, id, seat }, remove { id }, undo, rover { id } (na een 7, na bevestigen),
-//                 dev { card } (ontwikkelingskaart voor de speler aan de beurt)
+//                 dev { card } (ontwikkelingskaart voor de speler aan de beurt),
+//                 move { from, to } (boot verzetten: rand-ids; max. 1 per beurt, alleen een boot aan het open einde)
+//   board.edges: coast = kustrand (straat of boot), sea = rand in open zee (alleen boot); board.vertices: sea = in zee
 //   bord -> host: dev { cards: [{ id, name, vp, left, total }], busy, used (al een kaart gespeeld deze beurt) }
 //   state.rover = { tile, choosing }: waar de struikrover staat en of hij verzet moet worden
 const PREFIX = "hexbord-";
@@ -24,6 +26,10 @@ let started = false;
 let buildSeat = null;      // wie er bouwt (standaard de speler aan de beurt)
 let tool = "dorp";
 let rotated = null;        // 180° gedraaid (bovenste spelers kijken van de andere kant)
+let shipMoved = false;     // deze beurt al een boot verzet (max. 1 per beurt)
+let movePick = null;       // Verzetten: gekozen boot (rand-id), wacht op de nieuwe plek
+const EDGE_KINDS = new Set(["straat", "boot"]);
+let eById = new Map();
 
 // ---------- Verbinden ----------
 function setStatus(text) { $("status").textContent = text; }
@@ -93,7 +99,9 @@ function onMessage(msg) {
       break;
     case "board":
       board = msg;
+      if (board.hostViewBox) board.viewBox = board.hostViewBox; // ook de zee eromheen (boten)
       vById = new Map(board.vertices.map((v) => [v.id, v]));
+      eById = new Map(board.edges.map((e) => [e.id, e]));
       if (rotated === null) {
         const saved = localStorage.getItem(ROT_KEY);
         rotated = saved !== null ? saved === "1" : msg.host === "tl" || msg.host === "tr";
@@ -107,7 +115,10 @@ function onMessage(msg) {
       points = msg.points || {};
       turnNo = msg.turn ?? null;
       if (msg.max) buildMax = msg.max;
+      shipMoved = Boolean(msg.shipMoved);
+      if (movePick && !builds.some((b) => b.id === movePick && b.kind === "boot")) movePick = null;
       $("btn-undo").disabled = !msg.canUndo;
+      renderTools();
       renderBuilds();
       renderPlayers();
       renderStock();
@@ -219,16 +230,21 @@ let turnNo = null;         // beurtnummer van het bord: weghalen kan alleen wat 
 
 function selectTool(name) {
   tool = name;
+  movePick = null;
   document.querySelectorAll("#tools [data-tool]").forEach((x) => x.classList.toggle("selected", x.dataset.tool === name));
-  renderBuilds(); // bij Stad: eigen dorpen oplichten
+  document.body.classList.toggle("tool-boot", name === "boot");
+  document.body.classList.toggle("tool-verzet", name === "verzet");
+  renderBuilds(); // bij Stad: eigen dorpen oplichten; bij Verzetten: verzetbare boten
 }
 
-// Wie begint: nog niet bouwen. Opbouw: geen stad.
+// Wie begint: nog niet bouwen. Opbouw: geen stad en geen boten. Verzetten: één keer per beurt.
 function renderTools() {
   const noBuild = !started || phase === "startroll" || phase === "busy";
   document.querySelectorAll("#tools [data-tool]").forEach((b) => {
-    b.disabled = noBuild || (phase === "setup" && b.dataset.tool === "stad");
+    const t = b.dataset.tool;
+    b.disabled = noBuild || (phase === "setup" && ["stad", "boot", "verzet"].includes(t)) || (t === "verzet" && shipMoved);
   });
+  if (document.querySelector(`#tools [data-tool="${tool}"]`)?.disabled && !noBuild) selectTool("dorp");
   if (noBuild) $("btn-undo").disabled = true;
   $("btn-dev").disabled = !canPlayDev();
   renderStock();
@@ -396,15 +412,46 @@ function outlineOf(hex) {
   return lum > 0.6 ? "#1a1a1a" : "#ffffff";
 }
 
+// Boot aan het open einde van een vaarroute (zelfde regel als het bord): aan een van zijn hoekpunten
+// staat geen eigen dorp/stad en ligt geen andere eigen boot
+function shipIsOpenEnd(b) {
+  const e = eById.get(b.id);
+  if (!e) return false;
+  return [e.a, e.b].some((vid) => {
+    const town = builds.find((x) => x.id === vid);
+    if (town && town.seat === b.seat) return false;
+    return !builds.some((x) => x.kind === "boot" && x.seat === b.seat && x.id !== b.id && (eById.get(x.id)?.a === vid || eById.get(x.id)?.b === vid));
+  });
+}
+const canMoveShip = (b) => b.kind === "boot" && b.seat === buildSeat && b.turn !== turnNo && shipIsOpenEnd(b);
+
 function renderBuilds() {
   if (!board) return;
-  const roads = $("h-roads"), towns = $("h-towns");
+  const roads = $("h-roads"), towns = $("h-towns"), seaLayer = $("h-sea");
   roads.replaceChildren();
   towns.replaceChildren();
-  const eById = new Map(board.edges.map((e) => [e.id, e]));
+  // Randen waar een boot kan komen (alleen zichtbaar met Boot of Verzetten gekozen, zie host.css)
+  seaLayer.replaceChildren();
+  for (const e of board.edges) {
+    if (!e.sea && !e.coast) continue;
+    const a = vById.get(e.a), z = vById.get(e.b);
+    seaLayer.append(el("line", { class: "h-sea-edge", x1: a.x, y1: a.y, x2: z.x, y2: z.y }));
+  }
   for (const b of builds) {
     const c = colorOf(b.seat), o = outlineOf(c);
-    if (b.kind === "straat") {
+    if (b.kind === "boot") {
+      const e = eById.get(b.id);
+      if (!e) continue;
+      const a = vById.get(e.a), z = vById.get(e.b);
+      const ang = (Math.atan2(z.y - a.y, z.x - a.x) * 180) / Math.PI;
+      const g = el("g", { transform: `translate(${(a.x + z.x) / 2} ${(a.y + z.y) / 2}) rotate(${ang})` });
+      if (tool === "verzet" && canMoveShip(b) && !shipMoved) {
+        g.append(el("ellipse", { class: `h-movable${b.id === movePick ? " picked" : ""}`, rx: 0.38, ry: 0.18 }));
+      }
+      g.append(el("path", { class: "h-boat", d: "M0.32 0 C0.22 -0.11 -0.12 -0.12 -0.3 -0.09 L-0.32 0.09 C-0.12 0.12 0.22 0.11 0.32 0 Z", fill: c, stroke: o }));
+      g.append(el("path", { class: "h-boat-sail", d: "M0.03 -0.19 Q0.14 0 0.03 0.19 L-0.03 0.19 Q0.07 0 -0.03 -0.19 Z" }));
+      roads.append(g);
+    } else if (b.kind === "straat") {
       const e = eById.get(b.id);
       if (!e) continue;
       const a = vById.get(e.a), z = vById.get(e.b);
@@ -481,15 +528,18 @@ function toLocal(e) {
 function nearestVertex(p) {
   let best = null, bd = SNAP * board.size;
   for (const v of board.vertices) {
+    if (v.sea) continue; // dorpen en steden alleen op het land
     const d = Math.hypot(v.x - p.x, v.y - p.y);
     if (d < bd) { bd = d; best = v; }
   }
   return best;
 }
 
-function nearestEdge(p) {
+// kind "straat": randen met land (ook de kust); "boot": randen aan of in zee
+function nearestEdge(p, kind = "straat") {
   let best = null, bd = SNAP * board.size;
   for (const e of board.edges) {
+    if (kind === "boot" ? !(e.sea || e.coast) : e.sea) continue;
     const a = vById.get(e.a), b = vById.get(e.b);
     const d = Math.hypot((a.x + b.x) / 2 - p.x, (a.y + b.y) / 2 - p.y);
     if (d < bd) { bd = d; best = e; }
@@ -517,8 +567,8 @@ function onTap(e) {
     const fresh = builds.filter((x) => x.seat === buildSeat && x.turn === turnNo);
     for (const b of fresh) {
       let x, y;
-      if (b.kind === "straat") {
-        const ed = board.edges.find((q) => q.id === b.id);
+      if (EDGE_KINDS.has(b.kind)) {
+        const ed = eById.get(b.id);
         const a = vById.get(ed.a), z = vById.get(ed.b);
         x = (a.x + z.x) / 2; y = (a.y + z.y) / 2;
       } else ({ x, y } = vById.get(b.id));
@@ -531,6 +581,34 @@ function onTap(e) {
   }
 
   if (!buildSeat) { flash("Nog niemand aan de beurt"); return; }
+  // Verzetten: eerst een boot aan het open einde kiezen (die pulseren), dan de nieuwe plek
+  if (tool === "verzet") {
+    if (shipMoved) { flash("Er is deze beurt al een boot verzet"); return; }
+    const mid = (id) => { const e = eById.get(id), a = vById.get(e.a), z = vById.get(e.b); return { x: (a.x + z.x) / 2, y: (a.y + z.y) / 2 }; };
+    if (movePick) {
+      const m = mid(movePick);
+      if (Math.hypot(m.x - p.x, m.y - p.y) < 0.25 * board.size) { movePick = null; renderBuilds(); return; } // nog eens = loslaten
+      const to = nearestEdge(p, "boot");
+      if (!to) { flash("Tik op een rand aan of in zee"); return; }
+      send({ type: "move", from: movePick, to: to.id });
+      hint(to.id, "boot");
+      movePick = null;
+      renderBuilds();
+      return;
+    }
+    let best = null, bd = SNAP * board.size;
+    const movable = builds.filter(canMoveShip);
+    for (const b of movable) {
+      const m = mid(b.id);
+      const d = Math.hypot(m.x - p.x, m.y - p.y);
+      if (d < bd) { bd = d; best = b; }
+    }
+    if (!best) { flash(movable.length ? "Tik op een boot die oplicht (open einde)" : "Geen boot die verzet kan worden"); return; }
+    movePick = best.id;
+    navigator.vibrate?.(20);
+    renderBuilds();
+    return;
+  }
   // Stad: alleen op een eigen dorp (de tik springt naar het dichtstbijzijnde eigen dorp)
   if (tool === "stad") {
     let best = null, bd = SNAP * 1.3 * board.size;
@@ -545,8 +623,11 @@ function onTap(e) {
     hint(best.id, "stad");
     return;
   }
-  const spot = tool === "straat" ? nearestEdge(p) : nearestVertex(p);
-  if (!spot) { flash(tool === "straat" ? "Tik op een rand tussen twee tegels" : "Tik op een hoekpunt"); return; }
+  const spot = EDGE_KINDS.has(tool) ? nearestEdge(p, tool) : nearestVertex(p);
+  if (!spot) {
+    flash(tool === "straat" ? "Tik op een rand tussen twee tegels" : tool === "boot" ? "Tik op een rand aan of in zee" : "Tik op een hoekpunt");
+    return;
+  }
   const have = built(spot.id);
   // Nog eens hetzelfde stuk van dezelfde speler = weghalen (per ongeluk getikt)
   if (have && have.kind === tool && have.seat === buildSeat) {
@@ -562,8 +643,8 @@ function hint(id, kind) {
   const layer = $("h-hint");
   layer.replaceChildren();
   let node;
-  if (kind === "straat") {
-    const e = board.edges.find((q) => q.id === id);
+  if (EDGE_KINDS.has(kind)) {
+    const e = eById.get(id);
     const a = vById.get(e.a), b = vById.get(e.b);
     node = el("line", { class: "h-hint", x1: a.x, y1: a.y, x2: b.x, y2: b.y });
   } else {
