@@ -567,7 +567,6 @@ function pingBuild(id, kind, color) {
 // Nieuw bord: kaart uit de editor (vast terrein) of het standaardbord met willekeurig terrein
 function newBoard() {
   Glow.stop();
-  RollFx.stop();
   StartFx.stop();
   for (const k of Object.keys(model)) delete model[k];
   Object.assign(model, Board.createModel({ radius: 2, size: 1, map: playMap }));
@@ -1338,7 +1337,6 @@ function clearAfterRoll() {
   afterRollTimers.forEach(clearTimeout);
   afterRollTimers = [];
   $("dice-layer").classList.remove("vanish");
-  RollFx.stop();
   Glow.stop();
 }
 
@@ -1352,10 +1350,9 @@ function afterRoll(sum) {
     Cards.give(model, builds, sum, Rover.tile); // grondstofkaarten vliegen naar de spelers (js/cards.js)
   };
   const opts = sum === 7 ? { onDone: () => { if (gameStarted && phase === "rolled") moveRover(); } } : { onDone: markRolled };
-  // Volgorde: stenen verdwijnen en tegelijk valt het getal op het bord (js/roll-fx.js, "Inslag");
-  // als het getal wegvaagt begint de lichtdans op de tegels (Glow).
-  const flip = /^t/.test(currentPlayer()?.seat ?? "");
-  const showNumber = () => RollFx.play(sum, { flip, onDone: () => { if (gameStarted) Glow.play(sum, opts); } });
+  // Volgorde: stenen verdwijnen en tegelijk begint de lichtdans op de tegels (Glow).
+  // (Het grote getal na de worp, "Inslag", is op verzoek weggehaald.)
+  const showNumber = () => { if (gameStarted) Glow.play(sum, opts); };
   if (!diceRoller) { showNumber(); return; } // zonder 3D-stenen meteen het getal
   // Eigen verdwijn-effect (wegzinken of rookwolk)
   if (DiceFx.exit && !diceRoller.lost) {
