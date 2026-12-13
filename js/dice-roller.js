@@ -42,9 +42,11 @@ export class DiceRoller{
     // hebben een zachte blob-schaduw), geen preserveDrawingBuffer.
     const r=this.renderer=new THREE.WebGLRenderer({antialias:false,alpha:true,powerPreference:'high-performance'});r.setPixelRatio(Math.min(1.5,Math.max(1.25,devicePixelRatio)));r.outputColorSpace=THREE.SRGBColorSpace;
     // Context kwijt: niets meer tekenen en een lopende worp meteen afronden (het bord bepaalt de uitslag toch)
-    r.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();this.lost=true;console.warn('Dobbelstenen: WebGL-context kwijt');
+    // Een canvas zonder context tekent Chrome WIT over het hele scherm (bord en zee weg, alleen de spelershoeken
+    // erboven bleven staan): dus meteen onzichtbaar maken, en pas weer tonen als de context terug is.
+    r.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();this.lost=true;r.domElement.style.visibility='hidden';console.warn('Dobbelstenen: WebGL-context kwijt');
       const busy=this.play||this.pending||this.fade;this.play=null;this.pending=null;this.fade=null;if(busy&&this.onResult)this.onResult({});});
-    r.domElement.addEventListener('webglcontextrestored',()=>{this.lost=false;this.warm=false;this.dirty=true;console.info('Dobbelstenen: WebGL-context hersteld');});
+    r.domElement.addEventListener('webglcontextrestored',()=>{this.lost=false;this.warm=false;this.dirty=true;r.domElement.style.visibility='';console.info('Dobbelstenen: WebGL-context hersteld');});
     r.toneMapping=THREE.ACESFilmicToneMapping;r.toneMappingExposure=1.05;r.shadowMap.enabled=false;r.setClearColor(0,0);
     r.domElement.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;';host.appendChild(r.domElement);
     this.scene=new THREE.Scene();this.scene.environment=envMap(r);this.cam=new THREE.PerspectiveCamera(24,1,.1,1000);
@@ -177,7 +179,11 @@ export class DiceRoller{
       r.compile(this.scene,this.cam);r.render(this.scene,this.cam);
       this.dice.forEach(d=>{d.outer.visible=false;d.blob.visible=false;});r.render(this.scene,this.cam);
       this.run(this.randomThrow({from:0,landR:3}));}catch(e){console.warn('Opwarmen dobbelstenen mislukt:',e);}}
-  loop(now){this.raf=requestAnimationFrame(this.loop);if(this.lost)return;
+  loop(now){this.raf=requestAnimationFrame(this.loop);
+    // Vangnet: niet altijd komt er een webglcontextlost-melding, en een dood canvas wordt wit getekend
+    const el=this.renderer.domElement,gone=this.renderer.getContext().isContextLost();if(gone!==(el.style.visibility==='hidden'))el.style.visibility=gone?'hidden':'';
+    if(gone&&!this.lost){this.lost=true;const busy=this.play||this.pending||this.fade;this.play=null;this.pending=null;this.fade=null;if(busy&&this.onResult)this.onResult({});}
+    if(this.lost)return;
     if(this.fade){const k=(now-this.fade)/240;if(k>=1){this.fade=null;this.start();}else{this.mats.forEach(m=>m.opacity=1-k);this.dice.forEach(d=>{d.outer.position.y+=.04;d.blob.material.opacity*=.9;});this.renderer.render(this.scene,this.cam);return;}}
     if(this.play){const P=this.play;
       // Aanpassing: scènetijd optellen per frame (max. 6 frames per keer) zodat slow motion kan; snelheid 0,25 binnen P.slow
