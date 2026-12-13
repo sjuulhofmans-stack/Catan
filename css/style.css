@@ -1170,3 +1170,86 @@ body.game-started .player-panel.turn-arrive .pc-hex { animation: turn-arrive 0.9
 .mm-overlay { background: rgba(0, 0, 0, 0.7); z-index: 5; }
 .mm-dialog { display: flex; flex-direction: column; align-items: center; gap: calc(12 * var(--m)); padding: calc(22 * var(--m)) calc(36 * var(--m)); }
 .mm-dialog .mm-foot { gap: calc(24 * var(--m)); justify-content: center; }
+
+/* Staand scherm (telefoon, tablet): het 1280×720-ontwerp zou hier piepklein worden.
+   --m volgt dan de breedte (≈ 440 ontwerp-px breed) en de kolommen staan onder elkaar.
+   Past het dan nog niet in de hoogte, dan krimpt fit.js de rest. */
+@media (max-aspect-ratio: 4/5) {
+  .mm-screen { --m: calc(min(100vw / 440, 100vh / 780)); --mm-h: calc(48 * var(--m)); gap: calc(12 * var(--m)); padding: calc(14 * var(--m)); }
+  .mm-icon { top: calc(14 * var(--m)); right: calc(14 * var(--m)); }
+
+  /* Startmenu */
+  #screen-menu .logo { height: calc(330 * var(--m)); }
+  .mm-menu .mm-btn { width: calc(300 * var(--m)); }
+
+  /* Kop: alleen de cijfers van de stappen */
+  .mm-head { height: var(--mm-h); padding-right: calc(60 * var(--m)); }
+  .mm-logo { height: calc(48 * var(--m)); }
+  .mm-brand { gap: calc(10 * var(--m)); }
+  .mm-title { font-size: calc(22 * var(--m)); }
+  .mm-steps li:not(.mm-step-line) { font-size: 0; padding: 0 calc(5 * var(--m)); height: calc(36 * var(--m)); }
+  .mm-steps li span { font-size: calc(14 * var(--m)); }
+  .mm-step-line { width: calc(14 * var(--m)); }
+
+  /* Paneel: spelers boven, spelregels eronder */
+  .mm-body { flex-direction: column; gap: calc(14 * var(--m)); padding: calc(16 * var(--m)); }
+  .mm-seats { flex: none; gap: calc(10 * var(--m)); }
+  .mm-divider { width: auto; height: 1px; }
+  .mm-screen h2 { font-size: calc(20 * var(--m)); }
+  #player-count { width: calc(150 * var(--m)); }
+
+  .seat-map { grid-template-columns: minmax(0, 1fr) calc(22 * var(--m)) minmax(0, 1fr); grid-template-rows: repeat(2, calc(150 * var(--m))); gap: calc(8 * var(--m)); }
+  .seat-board svg { width: calc(22 * var(--m)); }
+  .seat { gap: calc(8 * var(--m)); padding: calc(10 * var(--m)); }
+  .seat-name { height: calc(38 * var(--m)); font-size: calc(16 * var(--m)); padding: 0 calc(8 * var(--m)); }
+  .seat-foot { flex-wrap: wrap; row-gap: calc(8 * var(--m)); }
+  .swatches { gap: calc(8 * var(--m)); padding-left: calc(3 * var(--m)); }
+  .swatch { width: calc(24 * var(--m)); height: calc(24 * var(--m)); }
+  .seat-sit { width: 100%; }
+
+  .mm-rules { gap: calc(8 * var(--m)); }
+  .mm-row { gap: calc(10 * var(--m)); padding-bottom: calc(8 * var(--m)); }
+  .mm-label { flex-basis: calc(116 * var(--m)); white-space: normal; line-height: 1.2; }
+  .mm-label-map { flex-basis: calc(150 * var(--m)); padding-right: 0; }
+  .mm-thumb { width: calc(66 * var(--m)); height: calc(46 * var(--m)); }
+  .mm-val { font-size: calc(16 * var(--m)); }
+  .mm-btn-row { width: auto; }
+  .mm-btn { padding: 0 calc(12 * var(--m)); font-size: calc(16 * var(--m)); }
+  .mm-seg button { padding: 0 calc(6 * var(--m)); font-size: calc(15 * var(--m)); }
+  /* "Dobbelen met": label boven de knoppen, anders past "2 telefoons · 1 telefoon · Bord" niet */
+  .mm-row.mm-row-dice { flex-wrap: wrap; row-gap: calc(6 * var(--m)); }
+  .mm-row-dice .mm-label { flex-basis: 100%; }
+
+  .mm-foot { gap: calc(12 * var(--m)); }
+  .mm-foot .mm-btn { width: auto; flex: 1 1 0; }
+
+  /* Lobby: kaarten onder elkaar, QR links en de rest rechts */
+  .mm-lobby-cols { flex-direction: column; justify-content: center; gap: calc(12 * var(--m)); }
+  .mm-card {
+    flex: none;
+    display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center;
+    gap: calc(10 * var(--m)) calc(14 * var(--m)); padding: calc(14 * var(--m));
+  }
+  .mm-card > * { grid-column: 2; }
+  .mm-card > .qr { grid-column: 1; grid-row: 1 / span 2; width: calc(140 * var(--m)); height: calc(140 * var(--m)); padding: calc(8 * var(--m)); }
+  .mm-card:not(.lobby-code-col) .mm-label { align-self: end; }
+  .slots { align-self: start; }
+  .slot { white-space: nowrap; gap: calc(8 * var(--m)); padding: 0 calc(10 * var(--m)); }
+  .slot > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .lobby-code-col { display: flex; }
+  .room-code { font-size: calc(60 * var(--m)); }
+  .slot { height: calc(40 * var(--m)); font-size: calc(15 * var(--m)); }
+
+  /* Venster ontwikkelingskaarten */
+  .mm-dialog { padding: calc(16 * var(--m)); }
+  .mm-dialog .mm-foot { width: 100%; }
+  /* (#screen-devcards ervoor: css/devcards.css laadt na dit bestand) Actiekaarten 4 op een rij, punten 5 */
+  #screen-devcards .dev-config { gap: calc(14 * var(--m)) calc(6 * var(--m)); }
+  #screen-devcards .dev-opt { width: calc(86 * var(--m)); gap: calc(6 * var(--m)); }
+  #screen-devcards .dev-opt:has(.dev-toggle) { width: calc(68 * var(--m)); }
+  #screen-devcards .dev-opt-card img { width: calc(64 * var(--m)); }
+  #screen-devcards .dev-opt-ctl { height: calc(36 * var(--m)); }
+  #screen-devcards .dev-step { width: calc(26 * var(--m)); font-size: calc(20 * var(--m)); }
+  #screen-devcards .dev-count { font-size: calc(18 * var(--m)); }
+  #screen-devcards .dev-toggle { font-size: calc(11 * var(--m)); padding: 0; }
+}
