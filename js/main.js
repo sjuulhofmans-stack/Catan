@@ -1346,8 +1346,8 @@ function afterRoll(sum) {
   // Anders: na de lichtdans blijven de gegooide tegels rustig gemarkeerd tot de volgende worp
   const markRolled = () => {
     if (!gameStarted || phase !== "rolled") return;
-    Board.setRolled($("tokens"), model, model.tiles.filter((t) => t.number === sum).map((t) => t.id));
-    Cards.give(model, builds, sum, Rover.tile); // grondstofkaarten vliegen naar de spelers (js/cards.js)
+    Board.setRolled($("tokens"), model, model.tiles.filter((t) => Board.hits(t, sum)).map((t) => t.id), sum);
+    Cards.give(model, builds, sum, Rover.tile); // grondstof- en viskaarten vliegen naar de spelers (js/cards.js)
   };
   const opts = sum === 7 ? { onDone: () => { if (gameStarted && phase === "rolled") moveRover(); } } : { onDone: markRolled };
   // Volgorde: stenen verdwijnen en tegelijk begint de lichtdans op de tegels (Glow).

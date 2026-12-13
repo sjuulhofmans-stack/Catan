@@ -243,6 +243,34 @@ const Board = (() => {
     return g;
   }
 
+  // ---------- Meer: vier kleine fiches (2, 3, 12, 11) ----------
+  // Gooit iemand een van die getallen, dan krijgt elk dorp aan het meer 1 viskaart en elke stad 2
+  // (js/cards.js). Het meer telt dan mee als "gegooide tegel" (lichtdans, markering).
+  const LAKE = "meer";
+  const LAKE_NUMBERS = [2, 3, 12, 11];
+  const LAKE_SPOTS = [[-0.235, -0.2], [0.235, -0.2], [-0.235, 0.2], [0.235, 0.2]]; // 2 3 boven, 12 11 onder
+  const hits = (t, sum) => t.number === sum || (t.terrain === LAKE && LAKE_NUMBERS.includes(sum));
+
+  function renderLakeToken(t) {
+    const g = el("g", { class: "token token-lake", "data-tile": t.id, transform: `translate(${t.center.x} ${t.center.y})` });
+    const inner = el("g", { class: "token-inner" });
+    LAKE_NUMBERS.forEach((n, i) => {
+      const [x, y] = LAKE_SPOTS[i];
+      const m = el("g", { class: "lake-num", "data-n": n, transform: `translate(${x} ${y})` });
+      m.append(el("circle", { class: "token-shadow", cx: 0.016, cy: 0.026, r: 0.15 }));
+      m.append(el("circle", { class: "lake-ring", r: 0.19 }));
+      m.append(el("circle", { class: "token-disc lake-disc", r: 0.15 }));
+      const num = el("text", { class: "token-num lake-text", x: 0, y: -0.02 });
+      num.textContent = n;
+      m.append(num);
+      const p = pips(n);
+      for (let k = 0; k < p; k++) m.append(el("circle", { class: "token-pip", cx: (k - (p - 1) / 2) * 0.035, cy: 0.09, r: 0.011 }));
+      inner.append(m);
+    });
+    g.append(inner);
+    return g;
+  }
+
   // ---------- Mist ----------
   // De mist zelf tekent js/mist.js (canvas #mist boven de tegels); hier alleen model, klikvlak en onthullen.
 
@@ -296,7 +324,9 @@ const Board = (() => {
   // ---------- Gegooide tegels ----------
   // Na de lichtdans blijven de tegels met het gegooide getal gemarkeerd: een rustige lichte rand die
   // langzaam een beetje in en uit fadet (CSS .rolled-ring). Leeg (ids = []) = markering vervaagt.
-  function setRolled(svg, model, ids = []) {
+  function setRolled(svg, model, ids = [], sum = null) {
+    // Op het meer licht alleen het kleine fiche met het gegooide getal op
+    svg.querySelectorAll(".lake-num").forEach((m) => m.classList.toggle("hit", ids.length > 0 && Number(m.dataset.n) === sum));
     let layer = svg.querySelector("#layer-rolled");
     if (!layer) {
       // In de fiche-SVG (boven tegels, mist, weer en lichtlaag), net onder de fiches
@@ -379,8 +409,8 @@ const Board = (() => {
         }));
       }
       tileLayer.append(g);
-      if (t.number != null) {
-        const tok = renderToken(t);
+      if (t.number != null || t.terrain === LAKE) {
+        const tok = t.number != null ? renderToken(t) : renderLakeToken(t);
         tok.style.setProperty("--ring", t.ring);
         tokenLayer.append(tok);
       }
@@ -399,6 +429,6 @@ const Board = (() => {
 
   return {
     createModel, render, assignRandomTerrain, assignNumbers, drawHarbor, ensureHarborDefs, revealMist, setRolled,
-    HARBOR_TYPES, PIER_T, LAND, DIRS, MIST, MIST_LIFT_MS,
+    HARBOR_TYPES, PIER_T, LAND, DIRS, MIST, MIST_LIFT_MS, LAKE_NUMBERS, hits,
   };
 })();

@@ -3,16 +3,21 @@
 // tot de beurt eindigt.
 // Dorp = 1 kaart, stad = 2 kaarten per tegel met het gegooide getal; de rovertegel levert niets.
 // Kaarten: assets/cards/<naam>.webp (eigen ontwerp). Goud levert een kaart met de achterkant (vrije keuze).
+// Vis: aan een meer krijgt elk dorp 1 en elke stad 2 viskaarten bij 2, 3, 11 of 12 (Board.hits);
+// viskaart = klein vierkant kaartje (assets/cards/vis.svg), de speler pakt zelf een echt kaartje van de stapel.
 const Cards = (() => {
   const IMG = { hout: "hout", wol: "wol", graan: "graan", steen: "steen", erts: "erts", goud: "achterkant" };
-  const ORDER = ["hout", "wol", "graan", "steen", "erts", "goud"];
+  const ORDER = ["hout", "wol", "graan", "steen", "erts", "goud", "vis"];
+  const SQUARE = new Set(["vis"]); // vierkante kaartjes: even breed, minder hoog, onderkant gelijk
   const PER_BUILD = { dorp: 1, stad: 2 };
   const FLY_MS = 1800;
   const STAGGER_MS = 200;
-  const src = (type) => `assets/cards/${IMG[type]}.webp`;
+  const src = (type) => (type === "vis" ? "assets/cards/vis.svg" : `assets/cards/${IMG[type]}.webp`);
+  // Welk kaartje levert een tegel bij deze worp? (null = niets)
+  const yieldOf = (t, sum) => (t.terrain === "meer" ? (Board.hits(t, sum) ? "vis" : null) : (t.number === sum && IMG[t.terrain] ? t.terrain : null));
 
   // Plaatjes alvast laden, zodat de eerste vlucht niet hapert
-  Object.values(IMG).forEach((n) => { new Image().src = `assets/cards/${n}.webp`; });
+  [...Object.keys(IMG), "vis"].forEach((t) => { new Image().src = src(t); });
 
   let layer = null;          // #cards: vliegende kaarten
   const hands = {};          // seat -> div boven het spelersvak
@@ -30,11 +35,12 @@ const Cards = (() => {
   function gains(model, builds, sum, blockedTile) {
     const out = [];
     for (const t of model.tiles) {
-      if (t.number !== sum || t.id === blockedTile || !IMG[t.terrain]) continue;
+      const type = yieldOf(t, sum);
+      if (!type || t.id === blockedTile) continue;
       for (const vid of t.vertexIds) {
         const b = builds.get(vid);
         const n = b && PER_BUILD[b.kind];
-        for (let i = 0; i < (n || 0); i++) out.push({ seat: b.seat, type: t.terrain, tileId: t.id });
+        for (let i = 0; i < (n || 0); i++) out.push({ seat: b.seat, type, tileId: t.id });
       }
     }
     return out;
@@ -108,7 +114,9 @@ const Cards = (() => {
       img.className = "card pending";
       img.src = src(cards[0].type);
       img.alt = "";
-      Object.assign(img.style, { left: `${k * step}px`, top: "0px", width: `${w}px`, height: `${h}px` });
+      // Vierkant kaartje (vis): zelfde breedte, onderkant gelijk met de andere kaarten
+      const ch = SQUARE.has(cards[0].type) ? w : h;
+      Object.assign(img.style, { left: `${k * step}px`, top: `${h - ch}px`, width: `${w}px`, height: `${ch}px` });
       grp.appendChild(img);
       cards.forEach((g) => { g.slot = img; g.group = grp; });
       // Aantal linksboven op de kaart: zo bedekt de volgende kaart het nooit
@@ -116,7 +124,7 @@ const Cards = (() => {
       badge.className = "card-count";
       badge.textContent = "+0";
       badge.dataset.n = "0";
-      Object.assign(badge.style, { left: `${k * step - 0.9 * vmin}px`, top: `${-1.4 * vmin}px` });
+      Object.assign(badge.style, { left: `${k * step - 0.9 * vmin}px`, top: `${h - ch - 1.4 * vmin}px` });
       grp.appendChild(badge);
       el.appendChild(grp);
     });
