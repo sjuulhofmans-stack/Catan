@@ -802,7 +802,8 @@ function openLobby() {
   $("qr").replaceChildren();
   $("qr-host").replaceChildren();
   hostWasJoined = false;
-  const host = gameConfig?.players.find((p) => p.seat === gameConfig.host);
+  for (const s in diceWasJoined) delete diceWasJoined[s];
+  const host =gameConfig?.players.find((p) => p.seat === gameConfig.host);
   $("slot-host-name").textContent = host ? `Host (${host.name})` : "Host";
   $("lobby-status").textContent = "Room wordt aangemaakt…";
   renderSlots(Lobby.getSlots());
@@ -821,6 +822,8 @@ function openLobby() {
         new QRCode($("qr-host"), { text: hostUrl, width: 256, height: 256, correctLevel: QRCode.CorrectLevel.M });
         $("qr-host-side").replaceChildren();
         new QRCode($("qr-host-side"), { text: hostUrl, width: 256, height: 256, correctLevel: QRCode.CorrectLevel.M });
+        $("qr-dice-side").replaceChildren();
+        new QRCode($("qr-dice-side"), { text: url, width: 256, height: 256, correctLevel: QRCode.CorrectLevel.M });
       }
       $("side-room-code").textContent = code;
       $("side-host").hidden = false;
@@ -853,6 +856,7 @@ function renderSlots(slots) {
   if (gameStarted && hostWasJoined && !slots.host) showToast("Hosttelefoon losgekoppeld: scan de QR-code in het menu links");
   if (gameStarted && !hostWasJoined && slots.host) showToast("Hosttelefoon weer verbonden");
   hostWasJoined = slots.host;
+  updateSideDice(slots);
 
   if (gameStarted) { broadcastState(); return; } // telefoon die tijdens het spel (opnieuw) joint
   clearTimeout(autoStartTimer);
@@ -867,6 +871,29 @@ function renderSlots(slots) {
     autoStartTimer = setTimeout(startGame, 2000);
   } else if (joined > 0) {
     $("lobby-status").textContent = "";
+  }
+}
+
+// Dobbel-QR in het zijmenu: alleen als dit potje dobbeltelefoons heeft (niet bij "none" of het testbord)
+const diceWasJoined = {};
+function updateSideDice(slots = Lobby.getSlots()) {
+  const sides = DICE_SIDES[playDiceMode()];
+  $("side-dice").hidden = !sides.length;
+  $("side-menu").classList.toggle("wide", sides.length > 0);
+  if (!sides.length) return;
+  $("side-dice-title").textContent = sides.length === 1 ? "Dobbeltelefoon" : "Dobbeltelefoons";
+  const missing = sides.filter((s) => !slots[s]);
+  const state = $("side-dice-state");
+  state.textContent = !missing.length ? "verbonden ✓"
+    : sides.length === 1 ? "niet verbonden: scan de code"
+    : missing.length === 2 ? "geen verbonden: scan de code"
+    : `${missing[0]} niet verbonden`;
+  state.classList.toggle("ok", !missing.length);
+  for (const s of sides) {
+    const name = sides.length === 1 ? "Dobbeltelefoon" : `Dobbeltelefoon ${s}`;
+    if (gameStarted && diceWasJoined[s] && !slots[s]) showToast(`${name} losgekoppeld: scan de QR-code in het menu links`);
+    if (gameStarted && diceWasJoined[s] === false && slots[s]) showToast(`${name} weer verbonden`);
+    diceWasJoined[s] = slots[s];
   }
 }
 

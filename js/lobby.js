@@ -57,7 +57,17 @@ const Lobby = (() => {
         slots.host = null;
         try { old.close(); } catch {}
       }
-      const side = wantsHost ? "host" : openSides.find((s) => !slots[s]);
+      // Dobbeltelefoon die opnieuw verbindt, vraagt zijn oude kant terug. Is die nog bezet door een
+      // verbinding die al even stil is (dezelfde telefoon, weggevallen), dan neemt hij die plek over.
+      const want = conn.metadata?.side;
+      if (!wantsHost && openSides.includes(want) && slots[want]?.pinging && Date.now() - slots[want].lastSeen > 4000) {
+        const old = slots[want];
+        old.side = null;
+        slots[want] = null;
+        try { old.close(); } catch {}
+      }
+      const side = wantsHost ? "host"
+        : (openSides.includes(want) && !slots[want] ? want : openSides.find((s) => !slots[s]));
       if (!side) {
         conn.send({ type: "full" });
         setTimeout(() => conn.close(), 500);

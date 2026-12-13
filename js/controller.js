@@ -39,14 +39,26 @@ function join() {
   setStatus("Verbindenâ€¦");
   roomFull = false;
   $("btn-join").disabled = true;
+  clearInterval(heartbeat);
   peer?.destroy();
   peer = new Peer();
 
   peer.on("open", () => {
-    conn = peer.connect(PREFIX + code, { reliable: true });
-    conn.on("open", () => setStatus("Verbonden"));
-    conn.on("data", onMessage);
-    conn.on("close", () => { if (!roomFull) setStatus("Verbinding verbroken."); showJoin(); });
+    // Na opnieuw verbinden het liefst dezelfde kant terug (metadata side)
+    const c = conn = peer.connect(PREFIX + code, { reliable: true, metadata: mySide ? { side: mySide } : undefined });
+    c.on("open", () => {
+      setStatus("Verbonden");
+      lastFromBoard = Date.now();
+      clearInterval(heartbeat);
+      heartbeat = setInterval(beat, 2000);
+    });
+    c.on("data", (msg) => { lastFromBoard = Date.now(); if (msg?.type !== "pong") onMessage(msg); });
+    c.on("close", () => {
+      if (c !== conn) return; // oude verbinding na opnieuw verbinden
+      clearInterval(heartbeat);
+      if (!roomFull) setStatus("Verbinding verbroken.");
+      showJoin();
+    });
   });
 
   peer.on("error", (err) => {
@@ -56,6 +68,18 @@ function join() {
 
   keepScreenAwake();
 }
+
+// Hartslag (zoals de hosttelefoon): elke 2 s een ping, het bord antwoordt. 8 s niets gehoord (scherm uit,
+// wifi weg) = opnieuw verbinden. Zo laat het bord een weggevallen telefoon ook los en kan een nieuwe scannen.
+let heartbeat = null, lastFromBoard = 0;
+const SILENT_MS = 8000;
+function beat() {
+  if (Date.now() - lastFromBoard > SILENT_MS) { setStatus("Opnieuw verbinden…"); join(); return; }
+  if (conn?.open) conn.send({ type: "ping" });
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && heartbeat && Date.now() - lastFromBoard > SILENT_MS) join();
+});
 
 function onMessage(msg) {
   switch (msg.type) {
@@ -68,6 +92,7 @@ function onMessage(msg) {
       break;
     case "full":
       roomFull = true; // de melding niet laten overschrijven als het bord de verbinding sluit
+      clearInterval(heartbeat);
       setStatus("Deze room is al vol.");
       showJoin();
       break;
