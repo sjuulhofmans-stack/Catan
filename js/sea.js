@@ -9,6 +9,7 @@
 const Sea = (() => {
   const RENDER_SCALE = 0.5;
   const MAX_TILES = 64;
+  const MAX_FISH = 12;
 
   const VERT = `
     attribute vec2 aPos;
@@ -27,6 +28,9 @@ const Sea = (() => {
     uniform int   uTileCount;
     uniform float uBoundR;   // straal van een cirkel die het hele eiland omvat
     uniform float uFarCut;   // buiten uBoundR + uFarCut: afstand benaderen (3 = snel; 8 = naadloos, ook bij een los eiland)
+    uniform vec2  uFish[${MAX_FISH * 6}]; // visgronden: per stuk 6 hoekpunten (ingekrompen haak, js/fishgrounds.js)
+    uniform int   uFishCount;
+    uniform float uFishRound; // ronding van de hoeken
 
     // Hash zonder sin() (stabiel op alle GPU's)
     float hash12(vec2 p) {
@@ -96,6 +100,28 @@ const Sea = (() => {
       return d;
     }
 
+    // Afstand tot de visgronden (veelhoeken met 6 hoekpunten, negatief = erin; iq's sdPolygon).
+    // Alles in één functie: WebGL1 staat alleen lusindices als index in een uniform-array toe.
+    float fishDist(vec2 p) {
+      float d = 1e5;
+      for (int i = 0; i < ${MAX_FISH}; i++) {
+        if (i >= uFishCount) break;
+        vec2 prev = uFish[i * 6 + 5];
+        float dd = 1e5, s = 1.0;
+        for (int j = 0; j < 6; j++) {
+          vec2 vi = uFish[i * 6 + j];
+          vec2 e = prev - vi, w = p - vi;
+          vec2 b = w - e * clamp(dot(w, e) / dot(e, e), 0.0, 1.0);
+          dd = min(dd, dot(b, b));
+          bvec3 c = bvec3(p.y >= vi.y, p.y < prev.y, e.x * w.y > e.y * w.x);
+          if (all(c) || all(not(c))) s = -s;
+          prev = vi;
+        }
+        d = min(d, s * sqrt(dd));
+      }
+      return d - uFishRound;
+    }
+
     // Zandbanken en bodemstructuur onder ondiep water (staat stil)
     float seabed(vec2 p) {
       return gnoise(p * 1.2) + 0.5 * gnoise(p * 2.7 + 5.0) + 0.25 * gnoise(p * 6.0 + 9.0);
@@ -131,6 +157,18 @@ const Sea = (() => {
       float shallowMask = (1.0 - smoothstep(0.0, 1.8, depth)) * uShore;
       col += vec3(0.10, 0.16, 0.12) * seabed(bp) * shallowMask;
       col = mix(col, vec3(0.50, 0.78, 0.70), (1.0 - smoothstep(0.0, 0.2, depth)) * 0.35 * uShore);
+
+      // Visgronden: helder, ondiep turquoise water met lichte zandbodem, buitenkant iets dieper van kleur
+      float fd = (uFishCount > 0 && d < 1.2) ? fishDist(bp) : 1e5;
+      float fishIn = (1.0 - smoothstep(-0.012, 0.006, fd)) * uShore;
+      if (fishIn > 0.0) {
+        float inner = smoothstep(-0.3, 0.0, fd); // 0 diep in de haak, 1 bij de rand
+        vec3 bank = mix(vec3(0.30, 0.78, 0.80), vec3(0.12, 0.52, 0.66), inner * 0.6);
+        bank += vec3(0.09, 0.10, 0.07) * seabed(bp * 1.7 + 3.0);
+        col = mix(col, bank, fishIn * 0.85);
+      }
+      // zachte donkere zoom buiten de rand: de haak ligt als een plaat op het diepere water
+      col *= 1.0 - 0.22 * smoothstep(0.07, 0.0, fd) * step(0.0, fd) * uShore;
 
       // Grote vlekken (windvelden) die heel langzaam verschuiven
       float patches = gnoise(bp * 0.22 + vec2(t * 0.016, t * 0.010)) + 0.5 * gnoise(bp * 0.5 - t * 0.02);
@@ -173,6 +211,10 @@ const Sea = (() => {
       float foam = clamp(surf * 0.85 + rollers * 0.55, 0.0, 1.0) * step(-0.03, d) * uShore;
       col = mix(col, vec3(0.90, 0.96, 1.0), foam);
 
+      // Rand van de visgrond: dunne lichte lijn die heel rustig ademt
+      float rim = (1.0 - smoothstep(0.008, 0.024, abs(fd))) * uShore;
+      col = mix(col, vec3(0.93, 0.98, 1.0), rim * (0.72 + 0.12 * sin(t * 0.9 + bp.x * 1.3)));
+
       // Vignet
       col *= 1.0 - 0.35 * pow(length(uv - 0.5) * 1.3, 2.0);
 
@@ -186,6 +228,8 @@ const Sea = (() => {
   let boardSvg = null, boardModel = null;
   const tileData = new Float32Array(MAX_TILES * 2);
   let tileCount = 0;
+  const fishData = new Float32Array(MAX_FISH * 12);
+  let fishCount = 0, fishRound = 0.05;
   let boundR = 0;
   let farCut = 3;
   let renderScale = RENDER_SCALE;
@@ -261,7 +305,7 @@ const Sea = (() => {
       gl.enableVertexAttribArray(aPos);
       gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
 
-      for (const name of ["uTime", "uRes", "uOrigin", "uScale", "uShore", "uTiles", "uTileCount", "uBoundR", "uFarCut"]) {
+      for (const name of ["uTime", "uRes", "uOrigin", "uScale", "uShore", "uTiles", "uTileCount", "uBoundR", "uFarCut", "uFish", "uFishCount", "uFishRound"]) {
         loc[name] = gl.getUniformLocation(program, name);
       }
     } catch (err) {
@@ -299,7 +343,18 @@ const Sea = (() => {
       tileData[i * 2 + 1] = y;
       boundR = Math.max(boundR, Math.hypot(x, y) + 1);
     });
+    setFishgrounds(model.fishgrounds || [], model.size);
     updateBoard();
+  }
+
+  // Visgronden (js/fishgrounds.js): ingekrompen haak per stuk, afstand − ronding geeft afgeronde hoeken
+  function setFishgrounds(list, size = 1) {
+    fishCount = Math.min(list.length, MAX_FISH);
+    fishData.fill(0);
+    list.slice(0, fishCount).forEach((f, i) => {
+      f.inset.forEach((p, j) => { fishData[(i * 6 + j) * 2] = p.x / size; fishData[(i * 6 + j) * 2 + 1] = p.y / size; });
+      fishRound = f.r / size;
+    });
   }
 
   function updateBoard() {
@@ -336,6 +391,9 @@ const Sea = (() => {
     gl.uniform1i(loc.uTileCount, tileCount);
     gl.uniform1f(loc.uBoundR, boundR);
     gl.uniform1f(loc.uFarCut, farCut);
+    gl.uniform2fv(loc.uFish, fishData);
+    gl.uniform1i(loc.uFishCount, fishCount);
+    gl.uniform1f(loc.uFishRound, fishRound);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     checkPerformance(now);
@@ -359,5 +417,5 @@ const Sea = (() => {
     }
   }
 
-  return { init, setBoard, setShore, pause, resize: updateBoard };
+  return { init, setBoard, setFishgrounds, setShore, pause, resize: updateBoard };
 })();

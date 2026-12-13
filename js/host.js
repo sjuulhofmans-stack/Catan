@@ -324,6 +324,16 @@ function renderBoard() {
       tokens.append(g);
     }
   }
+  // Visgronden: haak in zee langs twee kustranden met een klein fiche in de knik
+  for (const f of board.fishgrounds ?? []) {
+    tiles.prepend(el("polygon", { class: "h-fish", points: f.band.map((p) => `${p.x},${p.y}`).join(" ") }));
+    const g = el("g", { transform: `translate(${f.token.x} ${f.token.y}) rotate(${rotated ? 180 : 0})` });
+    g.append(el("circle", { class: "h-token h-fish-token", r: 0.19 }));
+    const n = el("text", { class: `h-token-num${f.number === 6 || f.number === 8 ? " hot" : ""}`, y: 0.01, style: "font-size: 0.18px" });
+    n.textContent = f.number;
+    g.append(n);
+    tokens.append(g);
+  }
   renderBuilds();
   renderRover();
 }

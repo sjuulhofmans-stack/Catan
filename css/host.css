@@ -97,6 +97,8 @@ button { font: inherit; cursor: pointer; border: none; }
 .h-mist { fill: #9aa5ab; stroke: #c9d1d5; stroke-width: 0.03; }
 .h-mist-q { font: 800 0.6px Cinzel, Georgia, serif; fill: #ffffffcc; text-anchor: middle; dominant-baseline: central; }
 .h-token { fill: #f3e6c4; stroke: #5a3d1f; stroke-width: 0.025; }
+.h-fish { fill: rgba(95, 190, 212, 0.75); stroke: #eefaff; stroke-width: 0.04; stroke-linejoin: round; }
+.h-token.h-fish-token { stroke: #1f6f8b; }
 .h-token-num { font: 800 0.3px Georgia, serif; fill: #1a1a1a; text-anchor: middle; dominant-baseline: central; }
 .h-token-num.hot { fill: #c0262e; }
 

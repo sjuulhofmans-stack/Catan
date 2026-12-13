@@ -43,6 +43,15 @@ const Cards = (() => {
         for (let i = 0; i < (n || 0); i++) out.push({ seat: b.seat, type, tileId: t.id });
       }
     }
+    // Visgronden (js/fishgrounds.js): net als het meer, dorp 1 en stad 2 viskaarten
+    for (const f of model.fishgrounds || []) {
+      if (f.number !== sum) continue;
+      for (const vid of f.vertexIds) {
+        const b = builds.get(vid);
+        const n = b && PER_BUILD[b.kind];
+        for (let i = 0; i < (n || 0); i++) out.push({ seat: b.seat, type: "vis", tileId: f.id });
+      }
+    }
     return out;
   }
 
@@ -170,6 +179,7 @@ const Cards = (() => {
     }
 
     const tiles = new Map(model.tiles.map((t) => [t.id, t]));
+    for (const f of model.fishgrounds || []) tiles.set(f.id, { center: f.token }); // viskaarten vliegen vanaf het fiche
     list.forEach((g, k) => {
       timers.push(setTimeout(() => fly(g, tiles.get(g.tileId), ctm), k * STAGGER_MS));
     });

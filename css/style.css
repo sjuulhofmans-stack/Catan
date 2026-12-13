@@ -448,6 +448,18 @@ body.game-started .token {
 .lake-num.hit .lake-disc { fill: #fff6d8; }
 @keyframes lake-hit { from { stroke-opacity: 1; } to { stroke-opacity: 0.45; } }
 
+/* Visgrond (js/fishgrounds.js): klein fiche in de knik van de haak, blauwe rand; gegooid = gouden ring */
+.token-num.fish-text { font-size: 0.19px; }
+.token-num.fish-text.hot { font-size: 0.21px; }
+.fish-disc { stroke: #1f6f8b; stroke-width: 0.022; }
+.fish-ring { fill: none; stroke: #ffd36b; stroke-width: 0.045; opacity: 0; transition: opacity 0.8s ease; }
+.token-fish.hit .fish-ring { opacity: 1; animation: lake-hit 1.6s ease-in-out infinite alternate; }
+.token-fish.hit .fish-disc { fill: #fff6d8; }
+.rolled-fish .rolled-glow { stroke-width: 0.2; }
+.rolled-fish .rolled-line { stroke-width: 0.06; }
+.fish-band { display: none; fill: rgba(95, 190, 212, 0.6); stroke: #eefaff; stroke-width: 0.025; }
+body.sea-fallback .fish-band { display: inline; }
+
 /* ---------- Lichtlaag: dans + finale na een worp (js/glow.js) ---------- */
 #glow {
   position: absolute;
