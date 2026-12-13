@@ -18,25 +18,28 @@
     const gap = parseFloat(cs.rowGap) || 0;
     const availH = s.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - gap * (kids.length - 1);
     const availW = s.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-    const size = () => {
+    // scrollWidth telt niet mee met de zoom (wordt juist groter als de zoom kleiner wordt): zelf omrekenen
+    const size = (z) => {
       let h = 0, w = 0;
       for (const k of kids) {
         const r = k.getBoundingClientRect();
         h += r.height;
-        w = Math.max(w, r.width, k.scrollWidth);
+        w = Math.max(w, r.width, k.scrollWidth * z);
       }
       return [h, w];
     };
-    let [h, w] = size();
+    let [h, w] = size(1);
     if (!h || !w) return; // vak staat uit (bijv. editor toont de scenario's)
+    // 2 px speling: clientWidth/-Height zijn afgerond, breedtes niet (anders krimpt het om een halve pixel)
+    if (h <= availH + 2 && w <= availW + 2) return;
     let z = Math.min(1, availH / h, availW / w);
     // Niet alles krimpt evenredig mee (vaste minima, clamp()): een paar keer bijstellen
     for (let i = 0; i < 4 && z < 1; i++) {
       z = Math.max(0.3, z * 0.99); // klein beetje marge tegen afronding
       kids.forEach((k) => { k.style.zoom = String(z); });
-      [h, w] = size();
+      [h, w] = size(z);
       const over = Math.max(h / availH, w / availW);
-      if (over <= 1) break;
+      if (over <= 1.002) break;
       z /= over;
     }
   }
