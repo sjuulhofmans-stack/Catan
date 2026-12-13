@@ -21,6 +21,10 @@ html, body {
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   overflow: hidden;
 }
+/* iPhone/Safari: 100% en 100vh zijn daar de hoogte zonder adres- en werkbalk, dus de onderkant viel weg.
+   Body vast op het zichtbare deel (dvh = hoogte met de balken zoals ze nu staan) */
+html { height: 100dvh; }
+body { position: fixed; inset: 0; height: auto; }
 
 button {
   font: inherit;
@@ -1175,7 +1179,8 @@ body.game-started .player-panel.turn-arrive .pc-hex { animation: turn-arrive 0.9
    --m volgt dan de breedte (≈ 440 ontwerp-px breed) en de kolommen staan onder elkaar.
    Past het dan nog niet in de hoogte, dan krimpt fit.js de rest. */
 @media (max-aspect-ratio: 4/5) {
-  .mm-screen { --m: calc(min(100vw / 440, 100vh / 780)); --mm-h: calc(48 * var(--m)); gap: calc(12 * var(--m)); padding: calc(14 * var(--m)); }
+  /* svh = hoogte mét de balken van Safari, zodat alles ook dan zonder krimpen past */
+  .mm-screen { --m: calc(min(100vw / 440, 100vh / 950)); --m: calc(min(100vw / 440, 100svh / 950)); --mm-h: calc(48 * var(--m)); gap: calc(12 * var(--m)); padding: calc(14 * var(--m)); }
   .mm-icon { top: calc(14 * var(--m)); right: calc(14 * var(--m)); }
 
   /* Startmenu */
@@ -1210,8 +1215,8 @@ body.game-started .player-panel.turn-arrive .pc-hex { animation: turn-arrive 0.9
   .mm-rules { gap: calc(8 * var(--m)); }
   .mm-row { gap: calc(10 * var(--m)); padding-bottom: calc(8 * var(--m)); }
   .mm-label { flex-basis: calc(116 * var(--m)); white-space: normal; line-height: 1.2; }
-  .mm-label-map { flex-basis: calc(150 * var(--m)); padding-right: 0; }
-  .mm-thumb { width: calc(66 * var(--m)); height: calc(46 * var(--m)); }
+  .mm-label-map { padding-right: 0; }
+  .mm-thumb { width: calc(56 * var(--m)); height: calc(40 * var(--m)); }
   .mm-val { font-size: calc(16 * var(--m)); }
   .mm-btn-row { width: auto; }
   .mm-btn { padding: 0 calc(12 * var(--m)); font-size: calc(16 * var(--m)); }
