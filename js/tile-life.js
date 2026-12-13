@@ -14,6 +14,7 @@ const TileLife = (() => {
   let canvas, ctx, svg, model;
   let running = false, raf = 0, last = 0, clock = 0;
   let tilesRef = null, life = [];
+  let fishRef = null, schools = [];
   let excluded = () => null; // tegel-id waar niets moet leven (de rover)
 
   const rand = (a, b) => a + Math.random() * (b - a);
@@ -67,6 +68,9 @@ const TileLife = (() => {
       if (L.kind === "graan") L.phase = rand(0, 10);
       return L;
     });
+    // Visgronden: een schooltje vissen per stuk (js/fishgrounds.js)
+    fishRef = model.fishgrounds;
+    schools = typeof FishGrounds === "undefined" ? [] : (model.fishgrounds || []).map((f) => ({ f, fish: FishGrounds.school(f) }));
   }
 
   function start() {
@@ -277,7 +281,7 @@ const TileLife = (() => {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     clock += dt;
-    if (model.tiles !== tilesRef) build(); // andere kaart
+    if (model.tiles !== tilesRef || model.fishgrounds !== fishRef) build(); // andere kaart
 
     const k = canvas.width / Math.max(1, innerWidth);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -286,6 +290,7 @@ const TileLife = (() => {
     if (m) {
       ctx.setTransform(m.a * k, 0, 0, m.d * k, m.e * k, m.f * k);
       const skip = excluded();
+      for (const S of schools) FishGrounds.drawSchool(ctx, S.f, S.fish, clock, dt, model.size);
       for (const L of life) {
         update(L, dt);
         if (L.t.id === skip) continue;

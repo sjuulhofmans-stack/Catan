@@ -127,6 +127,7 @@ function sendBoardToHost() {
     ],
     players: cfg ? cfg.players.map((p) => ({ seat: p.seat, name: p.name, color: p.color })) : [],
     host: cfg?.host ?? null,
+    fishgrounds: (model.fishgrounds ?? []).map((f) => ({ id: f.id, number: f.number, band: f.band, r: f.r, token: f.token })),
   });
   sendBuilds();
   sendDev();
@@ -670,7 +671,9 @@ function newBoard() {
   // Gebalanceerd bord (js/mapgen.js); een kaart uit de editor houdt zijn terrein en krijgt alleen eerlijke fiches
   if (playMap) MapGen.numbers(model);
   else MapGen.generate(model);
+  FishGrounds.build(model, playMap); // visgronden (js/fishgrounds.js): na de havens en de mapgenerator
   Board.render($("board"), model, { tokenSvg: $("tokens") });
+  FishGrounds.render($("tokens"), model, $("board"));
   updateSeaShore();
   Glow.setModel(model);
   resetBuilds();
@@ -679,7 +682,7 @@ function newBoard() {
 
 // De kust (lagune + branding) volgt alleen echt land: onder de mist ligt nog open zee
 function updateSeaShore() {
-  Sea.setBoard($("board"), { size: model.size, tiles: model.tiles.filter((t) => t.terrain !== Board.MIST) });
+  Sea.setBoard($("board"), { size: model.size, tiles: model.tiles.filter((t) => t.terrain !== Board.MIST), fishgrounds: model.fishgrounds });
 }
 
 // ---------- Mist: klik op een misttegel = de mist trekt op ----------
@@ -1206,7 +1209,7 @@ function endTurn() {
   if (phase !== "rolled" || Date.now() < lockUntil) return;
   if (DevCards.busy) { showToast("Even wachten: er wordt een ontwikkelingskaart gespeeld"); return; }
   stopTimer();
-  Board.setRolled($("tokens"), model, []); // markering van de worp vervaagt bij beurt eindigen
+  Board.setRolled($("tokens"), model, []); FishGrounds.setRolled($("tokens"), model, null); // markering van de worp vervaagt bij beurt eindigen
   Cards.clear();
   DevCards.endTurn(); // gespeelde actiekaarten weg; ridders en punten blijven liggen
   const prevSeat = curSeat();
@@ -1454,7 +1457,7 @@ function roll() {
   const resultText = `${player ? player.name : "Worp"}: ${d1} + ${d2} = ${d1 + d2}`;
   phase = "rolled";
   lockUntil = Date.now() + END_TURN_LOCK_MS;
-  Board.setRolled($("tokens"), model, []); // markering van de vorige worp vervaagt
+  Board.setRolled($("tokens"), model, []); FishGrounds.setRolled($("tokens"), model, null); // markering van de vorige worp vervaagt
   Cards.clear();
   if (gameConfig.timer.enabled) startTimer();
   broadcastState();
@@ -1481,6 +1484,7 @@ function afterRoll(sum) {
   const markRolled = () => {
     if (!gameStarted || phase !== "rolled") return;
     Board.setRolled($("tokens"), model, model.tiles.filter((t) => Board.hits(t, sum)).map((t) => t.id), sum);
+    FishGrounds.setRolled($("tokens"), model, sum);
     Cards.give(model, builds, sum, Rover.tile); // grondstof- en viskaarten vliegen naar de spelers (js/cards.js)
   };
   const opts = sum === 7 ? { onDone: () => { if (gameStarted && phase === "rolled") moveRover(); } } : { onDone: markRolled };
@@ -1714,7 +1718,7 @@ function goToMainMenu() {
   Rover.hide();
   setTimeout(() => { if (!gameStarted) { Weather.stop(); TileLife.stop(); Mist.stop(); } }, 1000); // na het uitfaden van het bord
   clearAfterRoll();
-  Board.setRolled($("tokens"), model, []);
+  Board.setRolled($("tokens"), model, []); FishGrounds.setRolled($("tokens"), model, null);
   Cards.clear(true);
   DevCards.clear();
   setTimeout(() => { if (!gameStarted) Boats.stop(); }, 1000); // na het uitfaden van het bord

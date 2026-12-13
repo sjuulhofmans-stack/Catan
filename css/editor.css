@@ -598,7 +598,20 @@ body.editor { --panel-w: clamp(310px, min(28vw, 55vh), 540px); }
 }
 .ed-sublabel-speciaal { margin-top: 4px; }
 /* Zee en havens: zee vooraan, dan de zes havens (7 naast elkaar) */
-.ed-view-main .ed-palette-haven { grid-template-columns: repeat(7, 1fr); }
+.ed-view-main .ed-palette-haven { grid-template-columns: repeat(8, 1fr); }
+
+/* Visgronden: haak in zee (het water zelf tekent de zee-shader; hier een lichte rand + bordje met een visje) */
+.ed-fish-band { fill: rgba(120, 205, 225, 0.18); stroke: #eefaff; stroke-width: 0.03; }
+.ed-harbor-preview .ed-fish-band { fill: #5fbcd4; stroke-width: 0.02; }
+.ed-fish-badge circle { fill: #efe0bd; stroke: #1f6f8b; stroke-width: 0.022; }
+.ed-fish-icon { fill: #2c5866; }
+.ed-fish { cursor: pointer; }
+body.ed-sel-fish .ed-fish { pointer-events: none; }
+.ed-fish.drop { animation: ed-harbor-in 0.45s ease both; }
+.ed-fish.lift { pointer-events: none; transition: opacity 0.3s; opacity: 0; }
+.ed-ghost-fish { pointer-events: none; opacity: 0.75; animation: ed-ghost 1.8s ease-in-out infinite; }
+.ed-ghost-fish.erase { filter: sepia(1) saturate(4) hue-rotate(-40deg); }
+.ed-ghost-fish.blocked { filter: grayscale(1) brightness(0.6); opacity: 0.5; }
 .ed-palette-haven .ed-swatch[data-terrain="zee"] .ed-swatch-water { width: 82%; height: 82%; margin: auto; }
 
 /* ---------- Knoppen in de hoofdkolom: allemaal even hoog, max. twee naast elkaar ---------- */

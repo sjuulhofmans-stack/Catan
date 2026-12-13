@@ -36,10 +36,14 @@ const Editor = (() => {
     ...[
       ["algemeen", "3:1"], ["hout", "Hout"], ["wol", "Wol"], ["graan", "Graan"], ["steen", "Steen"], ["erts", "Erts"],
     ].map(([type, name]) => ({ id: `haven_${type}`, type, name, kind: "harbor", group: "haven" })),
+    // Visgrond: geen tegel maar een haak in zee om de buitenhoek van een landtegel (js/fishgrounds.js)
+    { id: "visgrond", name: "Vis", kind: "fish", group: "haven" },
   ];
   const TILE = Object.fromEntries(TILES.map((t) => [t.id, t]));
   const ROTATES = (id) => TILE[id]?.kind === "coast";
   const isHarborSel = () => TILE[selected]?.kind === "harbor";
+  const isFishSel = () => TILE[selected]?.kind === "fish";
+  const isEdgeSel = () => isHarborSel() || isFishSel(); // gereedschap op de randen, niet op de vakken
 
   function tileSrc(id, variant) {
     const t = TILE[id];
@@ -59,6 +63,8 @@ const Editor = (() => {
   let cells = new Map();   // key -> { q, r, key, center, g, tile }
   let placed = new Map();  // key -> { terrain, variant, auto }
   let harbors = new Map(); // "q,r,dir" -> { q, r, dir, type, nodes }
+  let fishgrounds = new Map(); // "q,r,dir" -> { q, r, dir, node }: haak om de hoek tussen rand dir en dir+1
+  let hoverFish = null;
   let mapName = "";        // naam van het geladen/opgeslagen scenario
   let dirty = false;       // aangepast sinds laden/opslaan
   let previewing = null;   // scenario bekijken: { backup, dirty, name, map } (werkkaart blijft bewaard)
@@ -68,6 +74,7 @@ const Editor = (() => {
   let hoverEdge = null;
 
   let layerCells, layerTiles, layerPiers, layerBadges, layerFx, layerCtl, ghost, ghostWater, ghostHarbor, hoverRing;
+  let layerFish, ghostFish;
 
   // ---------- Hulpjes ----------
   function el(name, attrs = {}) {
@@ -116,6 +123,7 @@ const Editor = (() => {
         return { q, r, terrain: t.terrain, variant: t.variant, ...(ROTATES(t.terrain) && !t.auto ? { auto: false } : {}) };
       }),
       harbors: [...harbors.values()].map(({ q, r, dir, type }) => ({ q, r, dir, type })),
+      fishgrounds: [...fishgrounds.values()].map(({ q, r, dir }) => ({ q, r, dir })),
     };
   }
 
@@ -149,6 +157,10 @@ const Editor = (() => {
   function load(data) {
     placed = new Map();
     harbors = new Map();
+    fishgrounds = new Map();
+    for (const f of Array.isArray(data?.fishgrounds) ? data.fishgrounds : []) {
+      if (DIRS[f.dir]) fishgrounds.set(`${f.q},${f.r},${f.dir}`, { q: f.q, r: f.r, dir: f.dir });
+    }
     mapName = typeof data?.name === "string" ? data.name : "";
     dirty = Boolean(data?.dirty);
     const tiles = Array.isArray(data?.tiles) ? data.tiles : [];
@@ -210,8 +222,10 @@ const Editor = (() => {
     ghostHarbor = el("g", { class: "ed-ghost-harbor" });
     hoverRing = el("polygon", { class: "ed-hover" });
     hoverRing.style.display = "none";
+    layerFish = el("g", { class: "ed-fishgrounds" });
+    ghostFish = el("g", { class: "ed-ghost-fish" });
 
-    svg.append(layerCells, layerTiles, ghost, ghostWater, layerPiers, layerBadges, ghostHarbor, layerFx, hoverRing, layerCtl);
+    svg.append(layerCells, layerFish, layerTiles, ghost, ghostWater, layerPiers, layerBadges, ghostFish, ghostHarbor, layerFx, hoverRing, layerCtl);
     syncCells({ initial: true });
     for (const [key, t] of placed) {
       drawTile(key, t);
@@ -220,6 +234,8 @@ const Editor = (() => {
     }
     for (const h of harbors.values()) drawHarborNodes(h);
     validateHarbors({ quiet: true });
+    for (const f of fishgrounds.values()) drawFishNode(f);
+    validateFish({ quiet: true });
     updateView(false);
     updateSea();
     updateCounts();
@@ -439,7 +455,7 @@ const Editor = (() => {
   // ---------- Tegels leggen / weghalen ----------
   // Leggen, of een andere tegel direct vervangen (dezelfde soort: niets doen)
   function place(key) {
-    if (!selected || isHarborSel()) return;
+    if (!selected || isEdgeSel()) return;
     const old = placed.get(key);
     if (old?.terrain === selected) return;
     const wasLand = TILE[old?.terrain]?.kind === "land";
@@ -619,6 +635,10 @@ const Editor = (() => {
       toast("Te dicht bij een andere haven: er moet minstens één rand tussen zitten");
       return;
     }
+    if (!old && harborOnFish(edge)) {
+      toast("Hier ligt een visgrond: een haven mag wel tegen een visgrond aan liggen, niet erop");
+      return;
+    }
     if (old) removeHarborNodes(old);
     if (old?.type === type) { harbors.delete(hkey); changed(); return; }
     const h = { q: edge.q, r: edge.r, dir: edge.dir, type };
@@ -638,6 +658,114 @@ const Editor = (() => {
       n++;
     }
     return n;
+  }
+
+  // ---------- Visgronden: haak in zee om de buitenhoek van een landtegel (twee kustranden) ----------
+  // Regels: beide randen aan zee (of een leeg vak), geen haven op die randen (wel ernaast), en twee
+  // visgronden delen nooit een hoekpunt.
+  const fishKey = (f) => `${f.q},${f.r},${f.dir}`;
+  const fishEdges = (f) => [`${f.q},${f.r},${f.dir}`, `${f.q},${f.r},${(f.dir + 1) % 6}`]; // zelfde sleutels als havens
+
+  function fishGeo(f) {
+    const center = Hex.toPixel(f, SIZE);
+    const pts = Hex.corners(center, SIZE);
+    const i = FishGrounds.edgeIndex(f.dir, SIZE);
+    const P = [pts[i], pts[(i + 1) % 6], pts[(i + 2) % 6]];
+    return { P, ...FishGrounds.shape(P, center, SIZE) };
+  }
+
+  const fishCorners = (f) => fishGeo(f).P.map((p) => `${Math.round(p.x * 100)},${Math.round(p.y * 100)}`);
+
+  const fishValid = (f) => isLand(keyOf(f.q, f.r))
+    && [f.dir, (f.dir + 1) % 6].every((d) => !isSolid(keyOf(f.q + DIRS[d][0], f.r + DIRS[d][1])));
+
+  const fishOnHarbor = (f) => fishEdges(f).some((k) => harbors.has(k));
+  const harborOnFish = (h) => [...fishgrounds.values()].some((f) => fishEdges(f).includes(`${h.q},${h.r},${h.dir}`));
+
+  function fishClash(f) {
+    const mine = new Set(fishCorners(f));
+    for (const o of fishgrounds.values()) {
+      if (fishKey(o) !== fishKey(f) && fishCorners(o).some((c) => mine.has(c))) return o;
+    }
+    return null;
+  }
+
+  // Dichtstbijzijnde buitenhoek (knik van de haak) bij punt p
+  function nearestFish(p) {
+    if (!p) return null;
+    let best = null, bestD = 0.8;
+    for (const key of placed.keys()) {
+      if (!isLand(key)) continue;
+      const { q, r } = cells.get(key);
+      for (let dir = 0; dir < 6; dir++) {
+        const f = { q, r, dir };
+        if (!fishValid(f)) continue;
+        const g = fishGeo(f);
+        const d = Math.hypot(p.x - g.token.x, p.y - g.token.y);
+        if (d < bestD) { bestD = d; best = f; }
+      }
+    }
+    return best;
+  }
+
+  // Haak + klein rond bordje met een visje (het getal kiest het spel)
+  function fishNode(f, cls) {
+    const g = fishGeo(f);
+    const node = el("g", { class: cls, "data-fish": fishKey(f) });
+    node.append(el("path", { class: "ed-fish-band", d: FishGrounds.roundPath(g.band, g.r) }));
+    const badge = el("g", { class: "ed-fish-badge", transform: `translate(${g.token.x} ${g.token.y})` });
+    badge.append(el("circle", { r: 0.17 * SIZE }));
+    badge.append(el("path", { class: "ed-fish-icon", d: "M-0.1 0 Q-0.02 -0.07 0.07 -0.015 L0.12 -0.06 L0.11 0 L0.12 0.06 L0.07 0.015 Q-0.02 0.07 -0.1 0 Z" }));
+    node.append(badge);
+    return node;
+  }
+
+  function drawFishNode(f) {
+    f.node?.remove();
+    f.node = fishNode(f, "ed-fish");
+    layerFish.append(f.node);
+  }
+
+  function removeFish(fkey) {
+    const f = fishgrounds.get(fkey);
+    if (!f) return;
+    fishgrounds.delete(fkey);
+    f.node?.classList.add("lift");
+    setTimeout(() => f.node?.remove(), 350);
+    changed();
+  }
+
+  function toggleFish(f) {
+    const fkey = fishKey(f);
+    if (fishgrounds.has(fkey)) { removeFish(fkey); return; }
+    if (fishOnHarbor(f)) { toast("Hier ligt een haven: een visgrond mag wel tegen een haven aan liggen, niet erop"); return; }
+    if (fishClash(f)) { toast("Te dicht bij een andere visgrond: ze mogen geen hoekpunt delen"); return; }
+    const nf = { q: f.q, r: f.r, dir: f.dir };
+    fishgrounds.set(fkey, nf);
+    drawFishNode(nf);
+    nf.node.classList.add("drop");
+    changed();
+  }
+
+  // Visgronden die niet meer aan zee liggen (land weg of land ernaast) verdwijnen
+  function validateFish({ quiet = false } = {}) {
+    for (const [fkey, f] of fishgrounds) {
+      if (fishValid(f) && cells.has(keyOf(f.q, f.r)) && !fishOnHarbor(f)) continue;
+      fishgrounds.delete(fkey);
+      if (quiet) f.node?.remove();
+      else { f.node?.classList.add("lift"); setTimeout(() => f.node?.remove(), 350); }
+    }
+  }
+
+  // Voorbeeld in het palet: land boven, zee onder, haak om een hoek
+  function fishPreview() {
+    const s = el("svg", { viewBox: "-0.62 -0.5 1.24 1", class: "ed-harbor-preview" });
+    s.append(el("polygon", { class: "ed-preview-sea", points: "-0.62,0.5 0.62,0.5 0.62,-0.5 -0.62,-0.5" }));
+    const P = [{ x: -0.433, y: -0.3 }, { x: 0, y: -0.05 }, { x: 0.433, y: -0.3 }];
+    const g = FishGrounds.shape(P, { x: 0, y: -0.55 }, 0.62);
+    s.append(el("polygon", { class: "ed-preview-land", points: "-0.62,-0.5 0.62,-0.5 0.62,-0.41 0.433,-0.3 0,-0.05 -0.433,-0.3 -0.62,-0.41" }));
+    s.append(el("path", { class: "ed-fish-band", d: FishGrounds.roundPath(g.band, g.r) }));
+    return s;
   }
 
   // ---------- Havens automatisch leggen (knop "Havens leggen") ----------
@@ -670,6 +798,7 @@ const Editor = (() => {
       for (let dir = 0; dir < 6; dir++) {
         if (!harborValid({ q, r, dir })) continue;
         const h = { q, r, dir };
+        if (harborOnFish(h)) continue; // niet op een visgrond
         out.push({ ...h, ...edgeGeo(q, r, dir), corners: harborCorners(h), touch: harborTouchTerrains(h) });
       }
     }
@@ -789,6 +918,7 @@ const Editor = (() => {
 
   function changed() {
     validateHarbors();
+    validateFish();
     dirty = true;
     save();
     updateSea();
@@ -799,7 +929,8 @@ const Editor = (() => {
   // De kust van de zee volgt alleen de gelegde landtegels
   function updateSea() {
     const tiles = [...placed].filter(([key]) => isLand(key)).map(([key]) => ({ center: cells.get(key).center }));
-    Sea.setBoard(svg, { size: SIZE, tiles }, { exactRange: 8 });
+    const fish = [...fishgrounds.values()].map(fishGeo); // ondiep water van de visgronden (in de zee-shader)
+    Sea.setBoard(svg, { size: SIZE, tiles, fishgrounds: fish }, { exactRange: 8 });
     Sea.setShore(tiles.length > 0);
   }
 
@@ -837,6 +968,7 @@ const Editor = (() => {
           ${hot ? `<span class="ed-swatch-key">${hot}</span>` : ""}
           <span class="ed-swatch-count"></span>`;
         if (t.kind === "harbor") b.querySelector(".ed-swatch-img").append(harborPreview(t.type));
+        if (t.kind === "fish") { b.querySelector(".ed-swatch-img").append(fishPreview()); b.title = "Visgrond (om de buitenhoek van een landtegel)"; }
         b.querySelector(".ed-swatch-name").textContent = t.name;
         b.addEventListener("click", () => select(selected === t.id ? null : t.id));
         wrap.append(b);
@@ -849,8 +981,10 @@ const Editor = (() => {
     document.querySelectorAll(".ed-swatch").forEach((b) => b.classList.toggle("selected", b.dataset.terrain === terrain));
     document.body.classList.toggle("ed-has-selection", Boolean(terrain));
     document.body.classList.toggle("ed-sel-harbor", isHarborSel());
-    document.body.classList.toggle("ed-sel-tile", Boolean(terrain) && !isHarborSel());
+    document.body.classList.toggle("ed-sel-fish", isFishSel());
+    document.body.classList.toggle("ed-sel-tile", Boolean(terrain) && !isEdgeSel());
     hoverEdge = null;
+    hoverFish = null;
     updateHover();
   }
 
@@ -858,6 +992,7 @@ const Editor = (() => {
     const counts = {};
     for (const t of placed.values()) counts[t.terrain] = (counts[t.terrain] ?? 0) + 1;
     for (const h of harbors.values()) counts[`haven_${h.type}`] = (counts[`haven_${h.type}`] ?? 0) + 1;
+    counts.visgrond = fishgrounds.size;
     document.querySelectorAll(".ed-swatch").forEach((b) => {
       const n = counts[b.dataset.terrain] ?? 0;
       const c = b.querySelector(".ed-swatch-count");
@@ -910,6 +1045,17 @@ const Editor = (() => {
     ghost.style.display = "none";
     ghostWater.style.display = "none";
     ghostHarbor.replaceChildren();
+    ghostFish.replaceChildren();
+
+    if (isFishSel()) {
+      hoverRing.style.display = "none";
+      if (!hoverFish) return;
+      const exists = fishgrounds.has(fishKey(hoverFish));
+      ghostFish.append(fishNode(hoverFish, "ed-fish"));
+      ghostFish.classList.toggle("erase", exists);
+      ghostFish.classList.toggle("blocked", !exists && Boolean(fishClash(hoverFish) || fishOnHarbor(hoverFish)));
+      return;
+    }
 
     if (isHarborSel()) {
       hoverRing.style.display = "none";
@@ -981,8 +1127,17 @@ const Editor = (() => {
         else toast("Leg een haven op de rand van een landtegel, aan de zeekant");
         return;
       }
+      if (isFishSel()) {
+        e.preventDefault();
+        const f = nearestFish(boardPoint(e));
+        if (f) { toggleFish(f); updateHover(); }
+        else toast("Leg een visgrond om de buitenhoek van een landtegel: twee randen naast elkaar aan zee");
+        return;
+      }
       const hb = e.target.closest?.("[data-harbor]");
       if (hb) { e.preventDefault(); removeHarbor(hb.dataset.harbor); return; }
+      const fb = e.target.closest?.(".ed-fish[data-fish]");
+      if (fb && !fb.closest(".ed-ghost-fish")) { e.preventDefault(); removeFish(fb.dataset.fish); return; }
       const key = keyFromEvent(e);
       if (!key) return;
       e.preventDefault();
@@ -995,6 +1150,11 @@ const Editor = (() => {
     });
 
     svg.addEventListener("pointermove", (e) => {
+      if (isFishSel()) {
+        const f = nearestFish(boardPoint(e));
+        if ((f && fishKey(f)) !== (hoverFish && fishKey(hoverFish))) { hoverFish = f; updateHover(); }
+        return;
+      }
       if (isHarborSel()) {
         const edge = nearestEdge(boardPoint(e));
         const same = edge && hoverEdge && edge.q === hoverEdge.q && edge.r === hoverEdge.r && edge.dir === hoverEdge.dir;
@@ -1006,7 +1166,7 @@ const Editor = (() => {
       if (drag) applyDrag(key);
     });
 
-    svg.addEventListener("pointerleave", () => { hoverKey = null; hoverEdge = null; updateHover(); });
+    svg.addEventListener("pointerleave", () => { hoverKey = null; hoverEdge = null; hoverFish = null; updateHover(); });
     window.addEventListener("pointerup", () => { drag = null; });
     window.addEventListener("blur", () => { drag = null; });
 
@@ -1356,6 +1516,7 @@ const Editor = (() => {
       }
       disarm();
       for (const [hkey] of [...harbors]) removeHarbor(hkey);
+      for (const [fkey] of [...fishgrounds]) removeFish(fkey);
       const keys = [...placed.keys()];
       keys.forEach((key, i) => setTimeout(() => erase(key), i * 18));
       setTimeout(() => { mapName = ""; dirty = false; save(); renderMapName(); }, keys.length * 18 + 20);
