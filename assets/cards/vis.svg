@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" width="300" height="300">
+  <!-- Viskaart (eigen ontwerp): vierkant, zelfde opbouw als de grondstofkaarten -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#bfe2f2"/>
+      <stop offset="1" stop-color="#8cc6e2"/>
+    </linearGradient>
+    <pattern id="waves" width="40" height="22" patternUnits="userSpaceOnUse">
+      <path d="M0 11 Q10 4 20 11 T40 11" fill="none" stroke="#ffffff" stroke-opacity="0.35" stroke-width="2.2"/>
+    </pattern>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e2762c"/>
+      <stop offset="0.55" stop-color="#f3a24a"/>
+      <stop offset="1" stop-color="#fbd38a"/>
+    </linearGradient>
+    <radialGradient id="disc" cx="0.45" cy="0.4" r="0.7">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#e6f1f4"/>
+    </radialGradient>
+  </defs>
+
+  <!-- rand + achtergrond -->
+  <rect x="3" y="3" width="294" height="294" rx="24" fill="#1f5f86"/>
+  <rect x="9" y="9" width="282" height="282" rx="19" fill="none" stroke="#2f7eab" stroke-width="3"/>
+  <rect x="17" y="17" width="266" height="266" rx="12" fill="url(#bg)"/>
+  <rect x="17" y="17" width="266" height="266" rx="12" fill="url(#waves)"/>
+
+  <!-- wit rondje -->
+  <circle cx="150" cy="150" r="112" fill="#1f5f86"/>
+  <circle cx="150" cy="150" r="105" fill="url(#disc)"/>
+
+  <!-- vis -->
+  <g stroke="#6a3412" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M96 150 L56 114 Q70 150 56 186 Z" fill="#e2762c"/>
+    <path d="M128 113 Q150 80 184 114 Z" fill="#e2762c"/>
+    <path d="M138 186 Q150 210 170 186 Z" fill="#e2762c"/>
+    <path d="M88 150 C112 100 196 98 226 150 C196 202 112 200 88 150 Z" fill="url(#body)"/>
+  </g>
+  <g fill="none" stroke="#b8561d" stroke-width="3.2" stroke-linecap="round" opacity="0.75">
+    <path d="M120 132 q8 9 0 18"/><path d="M120 150 q8 9 0 18"/>
+    <path d="M140 124 q8 9 0 18"/><path d="M140 142 q8 9 0 18"/><path d="M140 160 q8 9 0 18"/>
+    <path d="M160 132 q8 9 0 18"/><path d="M160 150 q8 9 0 18"/>
+  </g>
+  <path d="M188 124 Q176 150 188 176" fill="none" stroke="#6a3412" stroke-width="4.5" stroke-linecap="round"/>
+  <circle cx="204" cy="140" r="10" fill="#ffffff" stroke="#6a3412" stroke-width="3.5"/>
+  <circle cx="206" cy="140" r="5" fill="#2b1a10"/>
+  <circle cx="207.5" cy="138" r="1.6" fill="#ffffff"/>
+  <!-- belletjes -->
+  <g fill="#dff3fb" stroke="#2f7eab" stroke-width="3">
+    <circle cx="238" cy="124" r="7"/>
+    <circle cx="246" cy="102" r="4.5"/>
+    <circle cx="236" cy="86" r="3"/>
+  </g>
+</svg>

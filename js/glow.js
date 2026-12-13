@@ -33,6 +33,7 @@ const Glow = (() => {
     erts:  { dance: "bliksem", a: [155, 107, 255], b: [127, 227, 255], core: [255, 255, 255], particle: "shard" },
     steen: { dance: "golf",    a: [255, 106, 61],  b: [255, 196, 138], core: [255, 240, 225], particle: "ember" },
     goud:  { dance: "spiraal", a: [255, 214, 90],  b: [255, 160, 40],  core: [255, 250, 220], particle: "mote" },
+    meer:  { dance: "golf",    a: [70, 190, 255],  b: [220, 250, 255], core: [240, 252, 255], particle: "mote" },
   };
   const themeOf = (t) => THEMES[t.terrain] || THEMES.steen;
 
@@ -1183,7 +1184,8 @@ const Glow = (() => {
   function play(sum, { onDone } = {}) {
     stop();
     if (!canvas) return;
-    const targets = tiles.filter((t) => t.src.number === sum);
+    // Ook het meer (vis bij 2, 3, 11, 12); het meer achteraan zodat een grondstoftegel het thema kiest
+    const targets = tiles.filter((t) => Board.hits(t.src, sum)).sort((a, b) => (a.src.terrain === "meer") - (b.src.terrain === "meer"));
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const s = { t0: performance.now(), targets, burst: false, onDone, lastI: new Float32Array(tiles.length), dimKey: "" };
     if (sum === 7) {

@@ -296,6 +296,16 @@ function renderBoard() {
       n.textContent = t.number;
       g.append(n);
       tokens.append(g);
+    } else if (t.terrain === "meer") {
+      // Meer: vier kleine fiches (vis bij 2, 3, 12, 11), net als op het bord
+      const g = el("g", { transform: `translate(${t.x} ${t.y}) rotate(${rotated ? 180 : 0})` });
+      [[2, -0.235, -0.2], [3, 0.235, -0.2], [12, -0.235, 0.2], [11, 0.235, 0.2]].forEach(([num, x, y]) => {
+        g.append(el("circle", { class: "h-token", cx: x, cy: y, r: 0.15 }));
+        const n = el("text", { class: "h-token-num", x, y: y + 0.005, style: "font-size: 0.14px" });
+        n.textContent = num;
+        g.append(n);
+      });
+      tokens.append(g);
     }
   }
   renderBuilds();

@@ -434,6 +434,14 @@ body.game-started .token {
 .token-pip { fill: #2b2116; }
 .token-pip.hot { fill: #a3261c; }
 
+/* Meer: vier kleine fiches (2 3 / 12 11); het gegooide getal krijgt een gouden ring tot de beurt eindigt */
+.token-num.lake-text { font-size: 0.15px; }
+.lake-disc { stroke-width: 0.018; }
+.lake-ring { fill: none; stroke: #ffd36b; stroke-width: 0.045; opacity: 0; transition: opacity 0.8s ease; }
+.lake-num.hit .lake-ring { opacity: 1; animation: lake-hit 1.6s ease-in-out infinite alternate; }
+.lake-num.hit .lake-disc { fill: #fff6d8; }
+@keyframes lake-hit { from { stroke-opacity: 1; } to { stroke-opacity: 0.45; } }
+
 /* ---------- Lichtlaag: dans + finale na een worp (js/glow.js) ---------- */
 #glow {
   position: absolute;
