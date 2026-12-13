@@ -1199,9 +1199,12 @@ function quickStart() {
   const pips = (n) => (n ? 6 - Math.abs(7 - n) : 0);
   const neighbours = (vid) => model.edges.filter((e) => e.a === vid || e.b === vid);
   const other = (e, vid) => (e.a === vid ? e.b : e.a);
+  // Een meer heeft geen gewoon fiche maar vis bij 2, 3, 12 en 11 (samen 6 stipjes)
+  const lakePips = Board.LAKE_NUMBERS.reduce((s, n) => s + pips(n), 0);
+  const tilePips = (t) => (t.terrain === "meer" ? lakePips : pips(t.number));
   const score = (v) => {
-    const ts = v.tileIds.map((id) => tileById.get(id)).filter((t) => t && t.number);
-    return ts.reduce((s, t) => s + pips(t.number), 0) + new Set(ts.map((t) => t.terrain)).size * 0.8;
+    const ts = v.tileIds.map((id) => tileById.get(id)).filter((t) => t && tilePips(t) > 0);
+    return ts.reduce((s, t) => s + tilePips(t), 0) + new Set(ts.map((t) => t.terrain)).size * 0.8;
   };
   const free = (v) => !builds.has(v.id) && !neighbours(v.id).some((e) => {
     const b = builds.get(other(e, v.id));
@@ -1212,8 +1215,15 @@ function quickStart() {
   order.forEach((seat, k) => {
     const second = k >= turnOrder.length; // terugweg = tweede dorp: levert de startgrondstoffen
     // Willekeurig een van de drie beste vrije plekken, zodat het testbord niet elke keer hetzelfde is
-    const best = model.vertices.filter(free).map((v) => ({ v, s: score(v) })).filter((x) => x.s > 0)
+    let best = model.vertices.filter(free).map((v) => ({ v, s: score(v) })).filter((x) => x.s > 0)
       .sort((a, b) => b.s - a.s).slice(0, 3);
+    // Geen plek met stipjes meer vrij (bijv. een testkaart met alleen meren): dan een willekeurige vrije
+    // hoek aan een tegel die geen mist is, zodat er toch altijd dorpen en straten klaarstaan
+    if (!best.length) {
+      best = model.vertices.filter(free)
+        .filter((v) => v.tileIds.some((id) => { const t = tileById.get(id); return t && t.terrain !== "mist"; }))
+        .map((v) => ({ v, s: 0 }));
+    }
     if (!best.length) return;
     const { v } = best[Math.floor(Math.random() * best.length)];
     builds.set(v.id, second ? { kind: "dorp", seat, second: true } : { kind: "dorp", seat });
