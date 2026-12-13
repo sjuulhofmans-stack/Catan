@@ -19,7 +19,9 @@ const Board = (() => {
     const vertices = new Map(); // pixelsleutel -> { id, x, y, tileIds }
     const edges = new Map();    // "vA|vB"      -> { id, a, b, tileIds }
 
-    const vKey = (p) => `${p.x.toFixed(3)},${p.y.toFixed(3)}`;
+    // Sleutel op 0,001 nauwkeurig. Niet met toFixed: een rekenrestje als -1e-16 werd "-0.000" naast "0.000",
+    // dan lag er op één plek twee keer een hoekpunt en sloten straten daar niet op elkaar aan.
+    const vKey = (p) => `${Math.round(p.x * 1000) + 0},${Math.round(p.y * 1000) + 0}`;
 
     // Misttegels horen bij het spelbord (hoekpunten/randen), maar zijn nog geen land: in het spel trekt de mist op
     const mapTiles = map ? map.tiles.filter((t) => LAND.has(t.terrain) || t.terrain === MIST) : null;
@@ -77,7 +79,49 @@ const Board = (() => {
 
     const model = { size, tiles, decor, vertices: [...vertices.values()], edges: [...edges.values()], bounds, fromMap: Boolean(map) };
     model.harbors = map ? mapHarbors(map, pixel, size) : placeHarbors(model);
+    Object.assign(model, seaGrid(model, hexes, map, pixel, vertices, vKey));
     return model;
+  }
+
+  // ---------- Zee voor boten ----------
+  // Boten liggen op randen aan of in zee. Kustranden (rand met één landtegel) zitten al in model.edges;
+  // randen in open zee staan apart in model.seaEdges (met eigen hoekpunten model.seaVertices), zodat
+  // de rest van het spel (havens, kust, opbouw) alleen het land ziet.
+  //   Editorkaart: alle zeevakken van de kaart (dus ook tussen eilanden).
+  //   Standaardbord: de zeerand eromheen, alleen randen die aan de kust vastzitten.
+  function seaGrid(model, hexes, map, pixel, landVertices, vKey) {
+    const solid = new Set(hexes.map((h) => `${h.q},${h.r}`));
+    const mapSea = new Set((map?.tiles ?? []).filter((t) => !LAND.has(t.terrain) && t.terrain !== MIST).map((t) => `${t.q},${t.r}`));
+    const sea = new Map(); // "q,r" -> { q, r, full }
+    for (const k of mapSea) { const [q, r] = k.split(",").map(Number); sea.set(k, { q, r, full: true }); }
+    for (const h of hexes) {
+      for (const [dq, dr] of DIRS) {
+        const k = `${h.q + dq},${h.r + dr}`;
+        if (!solid.has(k) && !sea.has(k)) sea.set(k, { q: h.q + dq, r: h.r + dr, full: false });
+      }
+    }
+    const seaVertices = new Map(); // pixelsleutel -> vertex (alleen hoekpunten die niet aan land liggen)
+    const vertexOf = (p) => {
+      const k = vKey(p);
+      if (landVertices.has(k)) return landVertices.get(k);
+      if (!seaVertices.has(k)) seaVertices.set(k, { id: `v${landVertices.size + seaVertices.size}`, x: p.x, y: p.y, tileIds: [], sea: true });
+      return seaVertices.get(k);
+    };
+    const landEdge = new Set(model.edges.map((e) => [e.a, e.b].sort().join("|")));
+    const seaEdges = new Map();
+    for (const h of sea.values()) {
+      const pts = Hex.corners(pixel(h), model.size);
+      for (let i = 0; i < 6; i++) {
+        const p = pts[i], q = pts[(i + 1) % 6];
+        const landP = landVertices.has(vKey(p)), landQ = landVertices.has(vKey(q));
+        if (!h.full && !landP && !landQ) continue; // standaardbord: alleen randen vanaf de kust
+        const a = vertexOf(p), b = vertexOf(q);
+        const k = [a.id, b.id].sort().join("|");
+        if (landEdge.has(k) || seaEdges.has(k)) continue; // kustrand: zit al in model.edges
+        seaEdges.set(k, { id: `s${seaEdges.size}`, a: a.id, b: b.id, tileIds: [], sea: true });
+      }
+    }
+    return { seaVertices: [...seaVertices.values()], seaEdges: [...seaEdges.values()] };
   }
 
   // Havens uit de editor: op rand `dir` van landtegel (q, r), richting zee
