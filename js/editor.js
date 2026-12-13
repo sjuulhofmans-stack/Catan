@@ -640,6 +640,153 @@ const Editor = (() => {
     return n;
   }
 
+  // ---------- Havens automatisch leggen (knop "Havens leggen") ----------
+  // Regels: van elke grondstof minstens één 2:1-haven, minstens vier 3:1-havens, nooit twee havens
+  // op een gedeeld hoekpunt, en een 2:1-haven ligt niet aan een tegel van die grondstof.
+  // Daarbinnen zo gelijkmatig mogelijk over de kust verspreid (verste-punt-keuze, veel pogingen).
+  const RESOURCES = ["hout", "wol", "graan", "steen", "erts"];
+  const RES_NAME = { hout: "hout", wol: "wol", graan: "graan", steen: "steen", erts: "erts" };
+  const MIN_GENERIC = 4;
+
+  // Landtegels die aan een hoekpunt van de havenrand liggen (de tegel zelf + de buren langs de rand)
+  function harborTouchTerrains(h) {
+    const e = edgeGeo(h.q, h.r, h.dir);
+    const pts = [1, -1].map((s) => ({ x: e.x - e.ny * 0.5 * SIZE * s, y: e.y + e.nx * 0.5 * SIZE * s }));
+    const out = new Set();
+    for (const [dq, dr] of [[0, 0], ...DIRS]) {
+      const key = keyOf(h.q + dq, h.r + dr);
+      if (!isLand(key)) continue;
+      const c = Hex.toPixel({ q: h.q + dq, r: h.r + dr }, SIZE);
+      if (pts.some((p) => Math.abs(Math.hypot(p.x - c.x, p.y - c.y) - SIZE) < 0.05 * SIZE)) out.add(placed.get(key).terrain);
+    }
+    return out;
+  }
+
+  function harborCandidates() {
+    const out = [];
+    for (const key of placed.keys()) {
+      if (!isLand(key)) continue;
+      const { q, r } = cells.get(key);
+      for (let dir = 0; dir < 6; dir++) {
+        if (!harborValid({ q, r, dir })) continue;
+        const h = { q, r, dir };
+        out.push({ ...h, ...edgeGeo(q, r, dir), corners: harborCorners(h), touch: harborTouchTerrains(h) });
+      }
+    }
+    return out;
+  }
+
+  // Haventypen voor n havens: eerst één van elke grondstof, dan 3:1; boven de 9 om en om bij
+  const harborTypeList = (n) => {
+    const res = [...RESOURCES].sort(() => Math.random() - 0.5);
+    const list = [];
+    for (let i = 0; i < n; i++) {
+      if (i < 5) list.push(res[i]);
+      else if (i < 5 + MIN_GENERIC) list.push("algemeen");
+      else list.push((i - 9) % 2 === 0 ? "algemeen" : res[((i - 9) >> 1) % 5]);
+    }
+    return list;
+  };
+
+  function generateHarbors() {
+    const cand = harborCandidates();
+    if (!cand.length) return { list: [], issues: ["Er is geen kustrand waar een haven kan liggen."] };
+    // Gewone kaart (30 kustranden) krijgt er 9; grotere kusten naar verhouding meer
+    const target = Math.max(5 + MIN_GENERIC, Math.round(cand.length * 0.3));
+    const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+    let best = null;
+
+    for (let attempt = 0; attempt < 150; attempt++) {
+      // 1. Randen kiezen: steeds de rand het verst van de al gekozen havens (beetje toeval)
+      const used = new Set();
+      const pick = [];
+      let pool = cand.slice();
+      while (pick.length < target && pool.length) {
+        let choice;
+        if (!pick.length) choice = pool[Math.floor(Math.random() * pool.length)];
+        else {
+          const scored = pool.map((c) => [c, Math.min(...pick.map((p) => dist(p, c))) * (0.9 + Math.random() * 0.2)]);
+          scored.sort((a, b) => b[1] - a[1]);
+          choice = scored[Math.floor(Math.random() * Math.min(2, scored.length))][0];
+        }
+        pick.push(choice);
+        choice.corners.forEach((c) => used.add(c));
+        pool = pool.filter((c) => !c.corners.some((k) => used.has(k)));
+      }
+
+      // 2. Typen verdelen en ruilen tot zo min mogelijk regels breken
+      const types = harborTypeList(pick.length);
+      const bad = (i) => (types[i] !== "algemeen" && pick[i].touch.has(types[i]) ? 1 : 0);
+      // twee 2:1-havens van dezelfde grondstof liever niet dicht bij elkaar
+      const near = () => {
+        let s = 0;
+        for (let i = 0; i < pick.length; i++) for (let j = i + 1; j < pick.length; j++) {
+          if (types[i] === types[j] && types[i] !== "algemeen") s += 1 / Math.max(0.5, dist(pick[i], pick[j]));
+        }
+        return s;
+      };
+      const cost = () => types.reduce((s, _, i) => s + bad(i), 0) * 100 + near();
+      let c = cost();
+      for (let it = 0; it < 120; it++) {
+        const i = Math.floor(Math.random() * types.length), j = Math.floor(Math.random() * types.length);
+        if (types[i] === types[j]) continue;
+        [types[i], types[j]] = [types[j], types[i]];
+        const c2 = cost();
+        if (c2 <= c) c = c2; else [types[i], types[j]] = [types[j], types[i]];
+      }
+
+      // 3. Score: aantal (zwaarst), regels, dan spreiding (kleinste onderlinge afstand zo groot mogelijk)
+      let minD = Infinity;
+      for (let i = 0; i < pick.length; i++) for (let j = i + 1; j < pick.length; j++) minD = Math.min(minD, dist(pick[i], pick[j]));
+      const violations = types.reduce((s, _, i) => s + bad(i), 0);
+      const score = (target - pick.length) * 1000 + violations * 100 + near() - (Number.isFinite(minD) ? minD : 0) * 5;
+      if (!best || score < best.score) best = { score, pick, types: types.slice(), violations };
+    }
+
+    const list = best.pick.map((p, i) => ({ q: p.q, r: p.r, dir: p.dir, type: best.types[i], touch: p.touch }));
+    const issues = [];
+    const count = (t) => list.filter((h) => h.type === t).length;
+    const missing = RESOURCES.filter((t) => !count(t));
+    if (missing.length) issues.push(`Niet van elke grondstof een 2:1-haven: ${missing.map((t) => RES_NAME[t]).join(", ")} ontbreekt. Er is te weinig kust.`);
+    if (count("algemeen") < MIN_GENERIC) issues.push(`Maar ${count("algemeen")} van de minstens ${MIN_GENERIC} 3:1-havens: er is te weinig kust.`);
+    for (const h of list) {
+      if (h.type !== "algemeen" && h.touch.has(h.type)) issues.push(`De ${RES_NAME[h.type]}haven ligt aan een ${RES_NAME[h.type]}tegel: anders kon het op deze kaart niet.`);
+    }
+    return { list, issues };
+  }
+
+  function autoHarbors() {
+    if (previewing) return;
+    if (!isComplete()) { toast(`Eerst alle vakken vullen (nog ${cells.size - placed.size} leeg)`); return; }
+    const { list, issues } = generateHarbors();
+    if (!list.length) { toast(issues[0]); return; }
+    const lines = [];
+    if (harbors.size) lines.push(`Alle ${harbors.size} havens die nu op het bord liggen gaan weg; de editor legt er ${list.length} nieuwe.`);
+    if (issues.length) lines.push("Op deze kaart lukt het niet helemaal volgens de regels:");
+    if (!lines.length) { applyHarbors(list); return; }
+    openConfirm({
+      title: issues.length ? "Havens: niet alles past" : "Havens opnieuw leggen?",
+      text: lines.join(" "),
+      items: issues,
+      ok: issues.length ? "Toch zo leggen" : "Akkoord",
+      onOk: () => applyHarbors(list),
+    });
+  }
+
+  function applyHarbors(list) {
+    for (const h of harbors.values()) removeHarborNodes(h);
+    harbors = new Map();
+    list.forEach((src, i) => {
+      const h = { q: src.q, r: src.r, dir: src.dir, type: src.type };
+      harbors.set(`${h.q},${h.r},${h.dir}`, h);
+      drawHarborNodes(h);
+      h.nodes.forEach((n) => { n.style.animationDelay = `${i * 70}ms`; n.classList.add("drop"); });
+    });
+    changed();
+    const n = (t) => list.filter((h) => h.type === t).length;
+    toast(`${list.length} havens gelegd: ${n("algemeen")}× 3:1 en ${list.length - n("algemeen")}× 2:1`);
+  }
+
   function changed() {
     validateHarbors();
     dirty = true;
@@ -740,6 +887,11 @@ const Editor = (() => {
     const fillBtn = $("ed-fill");
     fillBtn.disabled = complete;
     fillBtn.title = complete ? "Alle vakken zijn gevuld" : `Vul de ${cells.size - placed.size} lege vakken met willekeurige tegels`;
+    const harborBtn = $("ed-harbors");
+    const hasLand = [...placed.keys()].some(isLand);
+    harborBtn.disabled = !complete || !hasLand;
+    harborBtn.title = !complete ? "Eerst alle vakken vullen" : !hasLand ? "Er ligt nog geen land"
+      : "Havens gebalanceerd langs de kust leggen (vervangt de huidige havens)";
     renderMapName();
   }
 
@@ -748,6 +900,7 @@ const Editor = (() => {
     // wel ruimte innemen (onzichtbaar), anders schuift de kolom omlaag zodra er een naam komt.
     const line = $("ed-mapname");
     line.textContent = mapName || " ";
+    if (mapName) line.textContent = "Scenario: " + mapName;
     line.style.visibility = mapName ? "" : "hidden";
   }
 
@@ -1121,9 +1274,41 @@ const Editor = (() => {
     setTimeout(() => { input.focus(); input.select(); }, 50);
   }
 
+  // Zelfde venster als vraag zonder naamveld: tekst, optioneel een lijstje, Annuleren + akkoordknop
+  let confirmFn = null;
+  function openConfirm({ title, text, items = [], ok = "Akkoord", onOk }) {
+    modalMode = "confirm";
+    confirmFn = onOk;
+    $("ed-modal-form").classList.add("ed-confirm");
+    $("ed-modal-title").textContent = title;
+    const p = $("ed-modal-text");
+    p.textContent = text;
+    if (items.length) {
+      const ul = document.createElement("ul");
+      ul.className = "ed-modal-list";
+      for (const t of items) { const li = document.createElement("li"); li.textContent = t; ul.append(li); }
+      p.append(ul);
+    }
+    const actions = $("ed-modal-actions");
+    actions.replaceChildren();
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.textContent = "Annuleren";
+    cancel.addEventListener("click", closeModal);
+    const go = document.createElement("button");
+    go.type = "submit";
+    go.className = "primary";
+    go.textContent = ok;
+    actions.append(cancel, go);
+    $("ed-modal").classList.remove("hidden");
+    setTimeout(() => go.focus(), 50);
+  }
+
   function closeModal() {
     modalMode = null;
+    confirmFn = null;
     $("ed-modal").classList.add("hidden");
+    $("ed-modal-form").classList.remove("ed-confirm");
   }
 
   function updateNameHint() {
@@ -1132,6 +1317,7 @@ const Editor = (() => {
   }
 
   function submitModal() {
+    if (modalMode === "confirm") { const fn = confirmFn; closeModal(); fn?.(); return; }
     const input = $("ed-name");
     const name = input.value.trim();
     if (!name) {
@@ -1187,6 +1373,7 @@ const Editor = (() => {
     });
     $("ed-play").addEventListener("click", () => openModal("play"));
     $("ed-fill").addEventListener("click", () => { if (!previewing) fillRandom(); });
+    $("ed-harbors").addEventListener("click", autoHarbors);
     $("ed-modal-form").addEventListener("submit", (e) => { e.preventDefault(); submitModal(); });
     $("ed-name").addEventListener("input", updateNameHint);
     $("ed-modal").addEventListener("click", (e) => { if (e.target === $("ed-modal")) closeModal(); });
