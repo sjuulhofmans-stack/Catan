@@ -384,6 +384,12 @@ body.game-started .player-panel { animation: fade-in 1.5s ease forwards 2.4s; }
 /* Host-QR onderin het zijmenu: opnieuw joinen als de hosttelefoon is weggevallen */
 .side-host { margin-top: auto; display: flex; flex-direction: column; gap: 1vmin; }
 .side-host[hidden] { display: none; }
+/* Met dobbeltelefoons: hun QR naast die van de host, het menu wordt breder */
+.side-menu.wide:has(#side-host:not([hidden])) { width: 52vmin; }
+.side-qr-block .side-menu-title { letter-spacing: 0.08em; white-space: nowrap; }
+.side-qr-row { display: flex; gap: 2vmin; }
+.side-qr-block { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 1vmin; }
+.side-qr-block[hidden] { display: none; }
 .qr.qr-side { width: 100%; height: auto; aspect-ratio: 1; padding: 1.2vmin; box-sizing: border-box; }
 .side-host-code { margin: 0; font-size: 2vmin; color: var(--muted); }
 .side-host-code b { color: #fff; letter-spacing: 0.15em; }
