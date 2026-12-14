@@ -277,7 +277,6 @@ function handleHostMessage(msg) {
     if (last.prev) builds.set(last.id, last.prev); else builds.delete(last.id);
     showToast("Bouwen: laatste actie ongedaan gemaakt");
     if (last.also) { builds.set(last.also.id, last.also.prev); shipMoveTurn = -1; } // boot verzetten: terug op de oude plek
-  } else if (msg.type === "remove") {
   } else if (msg.type === "move") {
     // Boot verzetten: max. één per beurt, een boot aan het open einde van een vaarroute,
     // niet een die deze beurt gebouwd is; de nieuwe plek volgt de gewone regels voor een boot.
@@ -298,6 +297,7 @@ function handleHostMessage(msg) {
     shipMoveTurn = turnSerial;
     pingBuild(to.id, "boot", cur.color);
     showToast(`${cur.name} verzet een boot`);
+  } else if (msg.type === "remove") {
     const b = builds.get(msg.id);
     if (!b) return;
     if (b.seat !== cur?.seat) { rejectHost(`Alleen stukken van ${cur?.name} (aan de beurt)`); return; }
@@ -539,7 +539,6 @@ const PIECE_DEFS = `
   <line x1="-0.28" y1="-0.02" x2="0.28" y2="-0.02" stroke="#000" stroke-opacity="0.35" stroke-width="0.04" stroke-dasharray="0.005 0.035"/>
   <line x1="-0.28" y1="0.02" x2="0.28" y2="0.02" stroke="#000" stroke-opacity="0.35" stroke-width="0.04" stroke-dasharray="0.005 0.035" stroke-dashoffset="0.02"/>
   <rect x="-0.28" y="-0.04" width="0.56" height="0.08" rx="0.015" fill="none" stroke="#2b1d12" stroke-width="0.006"/>
-</g>`;
 </g>
 <g id="pc-boot">
   <path d="M0.34 0.03 C0.24 -0.06 -0.1 -0.07 -0.27 -0.045 L-0.29 0.1 C-0.1 0.125 0.24 0.115 0.34 0.03 Z" fill="#000" opacity="0.45" filter="url(#pc-sh)"/>
@@ -550,6 +549,7 @@ const PIECE_DEFS = `
   <path d="M0.02 -0.17 Q0.12 0 0.02 0.17 L-0.025 0.17 Q0.06 0 -0.025 -0.17 Z" fill="#fff6e0" stroke="#2b1d12" stroke-width="0.006"/>
   <circle cx="0" cy="0" r="0.02" fill="#4a3220"/>
   <path d="M0.32 0 C0.22 -0.09 -0.12 -0.1 -0.28 -0.075 L-0.3 0.075 C-0.12 0.1 0.22 0.09 0.32 0 Z" fill="none" stroke="#2b1d12" stroke-width="0.006"/>
+</g>`;
 
 function svgEl(name, attrs) {
   const n = document.createElementNS(SVG_NS, name);
