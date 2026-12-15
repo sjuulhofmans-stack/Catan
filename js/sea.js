@@ -158,17 +158,14 @@ const Sea = (() => {
       col += vec3(0.10, 0.16, 0.12) * seabed(bp) * shallowMask;
       col = mix(col, vec3(0.50, 0.78, 0.70), (1.0 - smoothstep(0.0, 0.2, depth)) * 0.35 * uShore);
 
-      // Visgronden: helder, ondiep turquoise water met lichte zandbodem, buitenkant iets dieper van kleur
-      float fd = (uFishCount > 0 && d < 1.2) ? fishDist(bp) : 1e5;
-      float fishIn = (1.0 - smoothstep(-0.012, 0.006, fd)) * uShore;
-      if (fishIn > 0.0) {
-        float inner = smoothstep(-0.3, 0.0, fd); // 0 diep in de haak, 1 bij de rand
-        vec3 bank = mix(vec3(0.30, 0.78, 0.80), vec3(0.12, 0.52, 0.66), inner * 0.6);
-        bank += vec3(0.09, 0.10, 0.07) * seabed(bp * 1.7 + 3.0);
-        col = mix(col, bank, fishIn * 0.85);
+      // Visgronden ("diepe kuil", gekozen uit https://claude.ai/artifact/Rm6F1yQ3WaZoemYpdRR4dP, variant 6g):
+      // een donkere, koele kuil vlak voor de kust die zacht in de zee overloopt, met een dun schuimrandje (verderop)
+      float fd = (uFishCount > 0 && d < 1.5) ? fishDist(bp) : 1e5;
+      float pool = (1.0 - smoothstep(-0.12, 0.16, fd)) * uShore;
+      if (pool > 0.0) {
+        col = mix(col, vec3(0.02, 0.17, 0.31), pool * 0.62);
+        col += vec3(0.0, 0.03, 0.05) * seabed(bp * 2.0) * pool;
       }
-      // zachte donkere zoom buiten de rand: de haak ligt als een plaat op het diepere water
-      col *= 1.0 - 0.22 * smoothstep(0.07, 0.0, fd) * step(0.0, fd) * uShore;
 
       // Grote vlekken (windvelden) die heel langzaam verschuiven
       float patches = gnoise(bp * 0.22 + vec2(t * 0.016, t * 0.010)) + 0.5 * gnoise(bp * 0.5 - t * 0.02);
@@ -211,9 +208,13 @@ const Sea = (() => {
       float foam = clamp(surf * 0.85 + rollers * 0.55, 0.0, 1.0) * step(-0.03, d) * uShore;
       col = mix(col, vec3(0.90, 0.96, 1.0), foam);
 
-      // Rand van de visgrond: dunne lichte lijn die heel rustig ademt
-      float rim = (1.0 - smoothstep(0.008, 0.024, abs(fd))) * uShore;
-      col = mix(col, vec3(0.93, 0.98, 1.0), rim * (0.72 + 0.12 * sin(t * 0.9 + bp.x * 1.3)));
+      // Rand van de visgrond: heel dun, onderbroken schuimlijntje (±1 renderpixel) dat rustig meebeweegt
+      if (fd < 0.1) {
+        float px = 1.0 / uScale; // één renderpixel in bordeenheden
+        float brk = smoothstep(0.35, 0.7, gnoise(bp * 6.0 + vec2(t * 0.04, t * 0.02)) * 0.5 + 0.5);
+        float fl = 1.0 - smoothstep(0.6 * px, 2.0 * px, abs(fd - 0.01 + 0.006 * sin(t * 1.2 + bp.x * 6.0)));
+        col = mix(col, vec3(0.93, 0.97, 1.0), fl * brk * 0.55 * uShore);
+      }
 
       // Vignet
       col *= 1.0 - 0.35 * pow(length(uv - 0.5) * 1.3, 2.0);
