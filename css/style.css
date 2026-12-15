@@ -457,7 +457,7 @@ body.game-started .token {
 .token-fish.hit .fish-disc { fill: #fff6d8; }
 .rolled-fish .rolled-glow { stroke-width: 0.2; }
 .rolled-fish .rolled-line { stroke-width: 0.06; }
-.fish-band { display: none; fill: rgba(95, 190, 212, 0.6); stroke: #eefaff; stroke-width: 0.025; }
+.fish-band { display: none; fill: rgba(4, 40, 74, 0.55); stroke: rgba(235, 245, 255, 0.55); stroke-width: 0.012; stroke-dasharray: 0.08 0.05; } /* zonder WebGL: zelfde diepe kuil met dun schuimrandje */
 body.sea-fallback .fish-band { display: inline; }
 
 /* ---------- Lichtlaag: dans + finale na een worp (js/glow.js) ---------- */
