@@ -74,6 +74,7 @@ const BUILD_MAX = { dorp: 5, stad: 4, straat: 13, boot: 15 };
 const BUILD_PLURAL = { dorp: "dorpen", stad: "steden", straat: "straten", boot: "boten" };
 const EDGE_KINDS = new Set(["straat", "boot"]);
 let shipMoveTurn = -1; // turnSerial van de beurt waarin al een boot verzet is (max. 1 per beurt)
+let treasureRoads = 0; // schat "2 straten": zoveel straten moet de speler aan de beurt nog bouwen (js/treasures.js)
 const builds = new Map();
 let buildHistory = []; // [{ id, prev }] voor "ongedaan maken"
 let withPhones = true; // false = testbord (staat hier: devUsed/sendDev gebruiken hem al bij het laden)
@@ -185,7 +186,7 @@ function canUndo() {
 
 function sendBuilds() {
   const points = Object.fromEntries((window.gameConfig?.players ?? []).map((p) => [p.seat, pointsOf(p.seat)]));
-  Lobby.send("host", { type: "builds", builds: buildList(), points, canUndo: canUndo(), turn: turnSerial, max: BUILD_MAX, shipMoved: shipMoveTurn === turnSerial });
+  Lobby.send("host", { type: "builds", builds: buildList(), points, canUndo: canUndo(), turn: turnSerial, max: BUILD_MAX, shipMoved: shipMoveTurn === turnSerial, treasures: Treasures.found() });
 }
 
 function setBuild(id, value) {
@@ -284,6 +285,7 @@ function handleHostMessage(msg) {
   if (msg.type === "undo") {
     if (!canUndo()) { rejectHost("Niets meer ongedaan te maken in deze beurt"); return; }
     const last = buildHistory.pop();
+    if (builds.get(last.id)?.free) treasureRoads++; // gratis straat van een schat: weer open
     if (last.prev) builds.set(last.id, last.prev); else builds.delete(last.id);
     if (last.also) { builds.set(last.also.id, last.also.prev); shipMoveTurn = -1; } // boot verzetten: terug op de oude plek
     showToast("Bouwen: laatste actie ongedaan gemaakt");
@@ -308,6 +310,7 @@ function handleHostMessage(msg) {
     pingBuild(to.id, "boot", cur.color);
     showToast(`${cur.name} verzet een boot`);
     explore(mistAt(to), cur);
+    findTreasure(to, cur);
   } else if (msg.type === "remove") {
     const b = builds.get(msg.id);
     if (!b) return;
@@ -316,6 +319,8 @@ function handleHostMessage(msg) {
     // Alleen wat deze beurt gebouwd is; stukken van eerdere beurten blijven staan
     if (b.turn !== turnSerial) { rejectHost("Alleen stukken die deze beurt gebouwd zijn"); return; }
     if (b.explored) { rejectHost(`Deze ${BUILD_NAMES[b.kind].replace(/^(een|de) /, "")} heeft mist ontdekt en blijft liggen`); return; }
+    if (b.found) { rejectHost("Deze boot heeft een schat gevonden en blijft liggen"); return; }
+    if (b.free) treasureRoads++; // gratis straat van een schat: weer open
     // Stad van deze beurt op een ouder dorp: weer dat dorp
     setBuild(msg.id, b.kind === "stad" && b.from ? b.from : null);
     // Dorp uit de opbouw weg: de straat die eraan vastzat ook
@@ -405,16 +410,77 @@ function handleHostMessage(msg) {
     }
     const fog = isEdge ? mistAt(spot) : [];
     if (fog.length) value.explored = true; // blijft liggen: wat ontdekt is, gaat niet terug onder de mist
+    if (msg.kind === "straat" && treasureRoads > 0) { value.free = true; treasureRoads--; } // gratis straat van een schat
     setBuild(msg.id, value);
     pingBuild(msg.id, msg.kind, cur.color);
     showToast(`${cur.name} bouwt ${BUILD_NAMES[msg.kind]}`);
     explore(fog, cur);
+    if (msg.kind === "boot") findTreasure(spot, cur);
   } else return;
+  checkTreasureRoads();
   updatePoints();
   renderPieces();
   sendBuilds();
-  if (inSetup) broadcastState(); // knop "Beurt eindigen" wordt actief zodra alles staat
+  if (inSetup || treasureRoadsChanged()) broadcastState(); // knop "Beurt eindigen" wordt actief zodra alles staat
   checkSpecials(); // langste handelsroute / havenmeester kunnen wisselen
+}
+
+// ---------- Schatten (js/treasures.js) ----------
+// Een boot die tegen een verborgen schat (kruising in zee) komt te liggen, laat hem opduiken. Daarna geen
+// "Terug" meer voorbij de vondst en de boot blijft liggen. Beloning (Treasures kiest):
+//   straten: meteen 2 straten bouwen (van de eigen voorraad; 1 over = die ene; 0 = helaas); de beurt kan pas
+//            eindigen als ze staan (tenzij er geen plek meer is of er geen hosttelefoon is)
+//   ontwikkeling: de speler pakt zelf een ontwikkelingskaart van de stapel
+//   grondstoffen: 3 kaarten naar keuze (achterkant) in de hand, net als na een worp
+function findTreasure(edge, player) {
+  const found = Treasures.at([edge.a, edge.b]);
+  if (!found.length) return;
+  const b = builds.get(edge.id);
+  if (b) b.found = true; // boot blijft liggen
+  buildHistory.push({ barrier: true, turn: -1 }); // niets meer terugdraaien voorbij de vondst
+  const t = found[0];
+  const roadsLeft = BUILD_MAX.straat - [...builds.values()].filter((x) => x.seat === player.seat && x.kind === "straat").length;
+  showToast(`${player.name} vindt een schat!`);
+  Treasures.reveal(model, t, player, {
+    info: { roads: roadsLeft },
+    onReward: (reward, from) => {
+      if (!gameStarted) return;
+      if (reward === "straten") {
+        treasureRoads = Math.min(2, roadsLeft);
+        showToast(treasureRoads ? `${player.name} bouwt meteen ${treasureRoads === 2 ? "2 straten" : "zijn laatste straat"}` : `${player.name} heeft geen straten meer: helaas!`);
+        checkTreasureRoads();
+      } else if (reward === "ontwikkeling") {
+        showToast(`${player.name} pakt 1 ontwikkelingskaart van de stapel`);
+      } else {
+        Cards.add(model, [0, 1, 2].map(() => ({ seat: player.seat, type: "goud" })), from);
+        showToast(`${player.name} kiest 3 grondstoffen`);
+      }
+      broadcastState();
+      sendBuilds();
+    },
+    onDone: () => { if (gameStarted) { sendBuilds(); broadcastState(); } },
+  });
+  // Meer schatten tegelijk (boot raakt er twee): de volgende na deze
+  if (found.length > 1) setTimeout(() => { if (gameStarted) findTreasure(edge, player); }, 6800);
+  sendBuilds();
+}
+
+// Kan de speler aan de beurt nog ergens een straat bouwen? Zo niet, dan vervalt de schatbeloning.
+function checkTreasureRoads() {
+  if (!treasureRoads) return;
+  const cur = currentPlayer();
+  const left = BUILD_MAX.straat - [...builds.values()].filter((b) => b.seat === cur?.seat && b.kind === "straat").length;
+  const spot = cur && left > 0 && model.edges.some((e) => isLandEdge(e) && !builds.has(e.id) && roadConnects(e, cur.seat));
+  if (!spot) {
+    treasureRoads = 0;
+    showToast("Geen plek meer voor een straat: de schatbeloning vervalt");
+  }
+}
+let lastTreasureRoads = 0;
+function treasureRoadsChanged() {
+  const changed = lastTreasureRoads !== treasureRoads;
+  lastTreasureRoads = treasureRoads;
+  return changed;
 }
 
 // ---------- Speciale kaarten (+2 punten, js/devcards.js) ----------
@@ -691,6 +757,16 @@ function newBoard() {
   FishGrounds.build(model, playMap); // visgronden (js/fishgrounds.js): na de havens en de mapgenerator
   Board.render($("board"), model, { tokenSvg: $("tokens") });
   FishGrounds.render($("tokens"), model, $("board"));
+  // Verborgen schatten in zee (js/treasures.js), alleen in het zichtbare stuk zee: het bord (viewBox) past
+  // precies in het scherm, op een breed scherm is links en rechts nog zee te zien
+  const [vx, vy, vw, vh] = ($("board").getAttribute("viewBox") || "").split(/[\s,]+/).map(Number);
+  let view = null;
+  if (Number.isFinite(vw)) {
+    const k = Math.min(innerWidth / vw, innerHeight / vh); // px per bordeenheid
+    const w = innerWidth / k, h = innerHeight / k;
+    view = { x: vx + vw / 2 - w / 2, y: vy + vh / 2 - h / 2, w, h };
+  }
+  Treasures.build(model, view);
   updateSeaShore();
   Glow.setModel(model);
   resetBuilds();
@@ -1167,6 +1243,7 @@ function broadcastState() {
     diceMode: playDiceMode(), // "one": de telefoon bedient iedereen
     rover: { tile: Rover.tile, choosing: Rover.choosing }, // host: waar hij staat, en of hij verzet moet worden
     devBusy: DevCards.busy, // er wordt een ontwikkelingskaart gespeeld
+    treasureRoads, // schat: zoveel straten moet de speler aan de beurt nog bouwen
   });
   renderTestControls();
 }
@@ -1200,6 +1277,9 @@ function renderTestControls() {
   } else if (st) {
     setButtonText(btn, "Beurt eindigen", st.ready ? "" : `host zet ${st.need} dorp + ${st.need} straat`);
     btn.disabled = !st.ready;
+  } else if (treasureRoads > 0 && Lobby.getSlots().host) {
+    setButtonText(btn, "Beurt eindigen", `eerst ${treasureRoads === 2 ? "2 straten" : "1 straat"} van de schat`);
+    btn.disabled = true;
   } else if (left > 0) {
     setButtonText(btn, "Beurt eindigen", `nog ${left} s`);
     btn.disabled = true;
@@ -1240,6 +1320,12 @@ function endTurn() {
   if (phase === "setup") { endSetupTurn(); return; }
   if (phase !== "rolled" || Date.now() < lockUntil) return;
   if (DevCards.busy) { showToast("Even wachten: er wordt een ontwikkelingskaart gespeeld"); return; }
+  if (Treasures.busy) { showToast("Even wachten: er duikt een schat op"); return; }
+  if (treasureRoads > 0 && Lobby.getSlots().host) {
+    showToast(`Eerst ${treasureRoads === 2 ? "de 2 straten" : "de straat"} van de schat bouwen`);
+    return;
+  }
+  treasureRoads = 0;
   stopTimer();
   Board.setRolled($("tokens"), model, []); FishGrounds.setRolled($("tokens"), model, null); // markering van de worp vervaagt bij beurt eindigen
   Cards.clear();
@@ -1254,6 +1340,7 @@ function endTurn() {
 // Beurt naar de volgende (curSeat is al bijgewerkt): telefoons + host bijwerken, lichtkomeet
 function nextTurn(prevSeat) {
   turnSerial++;
+  treasureRoads = 0;
   broadcastState();
   sendBuilds(); // "ongedaan maken" geldt alleen binnen de beurt
   sendDev(); // nieuwe beurt: weer een ontwikkelingskaart mogelijk
@@ -1753,6 +1840,8 @@ function goToMainMenu() {
   Board.setRolled($("tokens"), model, []); FishGrounds.setRolled($("tokens"), model, null);
   Cards.clear(true);
   DevCards.clear();
+  Treasures.clear();
+  treasureRoads = 0;
   setTimeout(() => { if (!gameStarted) Boats.stop(); }, 1000); // na het uitfaden van het bord
   Lobby.close();
   $("side-host").hidden = true;

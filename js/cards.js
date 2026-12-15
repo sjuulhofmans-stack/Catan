@@ -20,6 +20,7 @@ const Cards = (() => {
   [...Object.keys(IMG), "vis"].forEach((t) => { new Image().src = src(t); });
 
   let layer = null;          // #cards: vliegende kaarten
+  let current = [];          // wat nu in de handen ligt (of nog aanvliegt)
   const hands = {};          // seat -> div boven het spelersvak
   let timers = [];
 
@@ -159,12 +160,9 @@ const Cards = (() => {
   // Een lijst kaarten [{ seat, type, tileId }] laten vliegen en bij de spelers neerleggen
   function show(model, list) {
     clear(true);
+    current = list;
     if (!list.length) return list;
-    if (!layer) {
-      layer = document.createElement("div");
-      layer.id = "cards";
-      $("table").appendChild(layer);
-    }
+    ensureLayer();
 
     const svg = $("board");
     const ctm = svg.getScreenCTM();
@@ -186,9 +184,49 @@ const Cards = (() => {
     return list;
   }
 
+  function ensureLayer() {
+    if (layer) return;
+    layer = document.createElement("div");
+    layer.id = "cards";
+    $("table").appendChild(layer);
+  }
+
+  // Kaarten erbij zonder wat er al ligt weg te halen (bijv. een schat: 3 grondstoffen naar keuze).
+  // list = [{ seat, type }], from = { x, y } in bordeenheden (daar vliegen ze vandaan)
+  function add(model, list, from) {
+    if (!list.length) return list;
+    ensureLayer();
+    const ctm = $("board").getScreenCTM();
+    const boxes = tileBoxes(model, ctm);
+    list.forEach((g) => { g.from = from; });
+    const seats = new Set(list.map((g) => g.seat));
+    current = current.filter((g) => !g.dropped);
+    for (const seat of seats) {
+      const h = hand(seat);
+      if (h.classList.contains("out")) { h.replaceChildren(); h.classList.remove("out"); current = current.filter((g) => g.seat !== seat); }
+      const mine = [...current.filter((g) => g.seat === seat), ...list.filter((g) => g.seat === seat)];
+      const by = {};
+      mine.forEach((g) => { (by[g.type] ||= []).push(g); });
+      buildHand(seat, ORDER.filter((t) => by[t]).map((t) => by[t]), boxes);
+      // Wat er al lag meteen weer neerleggen, met het juiste aantal
+      for (const g of current) {
+        if (g.seat !== seat || !g.landed) continue;
+        g.slot.classList.remove("pending");
+        const badge = g.group.querySelector(".card-count");
+        const n = Number(badge.dataset.n) + 1;
+        badge.dataset.n = String(n);
+        badge.textContent = `+${n}`;
+      }
+    }
+    current = [...current, ...list];
+    list.forEach((g, k) => timers.push(setTimeout(() => fly(g, null, ctm), k * STAGGER_MS)));
+    return list;
+  }
+
   function fly(g, tile, ctm) {
     if (!g.slot.isConnected) return;
-    const from = new DOMPoint(tile.center.x, tile.center.y).matrixTransform(ctm);
+    const c0 = g.from ?? tile.center;
+    const from = new DOMPoint(c0.x, c0.y).matrixTransform(ctm);
     const r = g.slot.getBoundingClientRect();
     const to = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
     const top = g.seat === "tl" || g.seat === "tr";
@@ -217,6 +255,7 @@ const Cards = (() => {
     ], { duration: FLY_MS, easing: "cubic-bezier(0.45, 0.05, 0.35, 1)", fill: "forwards" });
     anim.onfinish = () => {
       c.remove();
+      g.landed = true;
       if (!g.slot.isConnected) return;
       // Elke kaart die op de stapel landt, laat hem even oplichten (animatie opnieuw starten)
       g.slot.classList.remove("pending", "landed");
@@ -234,6 +273,8 @@ const Cards = (() => {
 
   // Kaarten weg (beurt eindigen, nieuwe worp, menu). now = meteen, anders vervagen.
   function clear(now = false) {
+    current.forEach((g) => { g.dropped = true; });
+    current = [];
     timers.forEach(clearTimeout);
     timers = [];
     layer?.replaceChildren();
@@ -247,5 +288,5 @@ const Cards = (() => {
     }
   }
 
-  return { give, show, clear, gains, startGains };
+  return { give, show, add, clear, gains, startGains };
 })();

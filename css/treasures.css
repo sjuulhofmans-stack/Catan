@@ -1,0 +1,144 @@
+/* Schatten (js/treasures.js): opduiken uit zee, kist gaat open, beloning naar de speler */
+#treasure-stage { position: absolute; inset: 0; z-index: 9; pointer-events: none; overflow: hidden; }
+
+/* Plek in het water: belletjes, kringen, plons */
+.tr-spot { position: absolute; width: 0; height: 0; }
+.tr-ring {
+  position: absolute; left: 0; top: 0;
+  width: calc(var(--u) * 0.9); height: calc(var(--u) * 0.6);
+  border: max(2px, calc(var(--u) * 0.025)) solid rgba(220, 245, 255, 0.85);
+  border-radius: 50%;
+  transform: translate(-50%, -50%) scale(0.1);
+  opacity: 0;
+  animation: tr-ring 1.4s ease-out 3 both;
+}
+@keyframes tr-ring {
+  0%   { transform: translate(-50%, -50%) scale(0.1); opacity: 0.9; }
+  100% { transform: translate(-50%, -50%) scale(1.6); opacity: 0; }
+}
+.tr-bubble {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, rgba(255, 255, 255, 0.95), rgba(170, 225, 255, 0.5) 45%, rgba(120, 200, 240, 0.15) 70%);
+  box-shadow: 0 0 0.4vmin rgba(200, 240, 255, 0.6);
+  transform: translate(-50%, -50%) scale(0.2);
+  animation: tr-bubble 0.9s ease-out forwards;
+}
+@keyframes tr-bubble {
+  0%   { transform: translate(-50%, -50%) scale(0.2); opacity: 0; }
+  30%  { opacity: 1; }
+  80%  { transform: translate(-50%, -50%) scale(1.15); opacity: 1; }
+  100% { transform: translate(-50%, -50%) scale(1.5); opacity: 0; }
+}
+.tr-spot.splash::before {
+  content: ""; position: absolute; left: 0; top: 0;
+  width: calc(var(--u) * 1.3); height: calc(var(--u) * 0.8);
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(255, 255, 255, 0.9) 0%, rgba(200, 240, 255, 0.5) 45%, transparent 70%);
+  transform: translate(-50%, -50%) scale(0.2);
+  animation: tr-splash 0.8s ease-out forwards;
+}
+@keyframes tr-splash {
+  0%   { transform: translate(-50%, -50%) scale(0.2); opacity: 1; }
+  100% { transform: translate(-50%, -50%) scale(2.2); opacity: 0; }
+}
+.tr-drop {
+  position: absolute; left: 0; top: 0;
+  width: calc(var(--u) * 0.06); height: calc(var(--u) * 0.06);
+  border-radius: 50%;
+  background: rgba(235, 250, 255, 0.95);
+  animation: tr-drop 0.75s cubic-bezier(0.2, 0.7, 0.4, 1) forwards;
+}
+@keyframes tr-drop {
+  0%   { transform: translate(-50%, -50%); opacity: 1; }
+  100% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.4); opacity: 0; }
+}
+
+/* De kist */
+.tr-chest { position: absolute; overflow: visible; transform-origin: 50% 50%; filter: drop-shadow(0 1vmin 1.4vmin rgba(0, 0, 0, 0.55)); }
+.tr-lid { transform-box: view-box; }
+
+/* Gouden stralen achter de kist */
+.tr-rays {
+  position: absolute; width: var(--size); height: var(--size);
+  margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2); /* geen translate: die zou meedraaien met rotate */
+  transform: scale(0.3);
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, rgba(255, 236, 160, 0.95) 0%, rgba(255, 200, 80, 0.45) 22%, transparent 60%),
+    repeating-conic-gradient(rgba(255, 220, 120, 0.55) 0deg 7deg, transparent 7deg 22deg);
+  -webkit-mask-image: radial-gradient(circle, #000 30%, transparent 70%);
+  mask-image: radial-gradient(circle, #000 30%, transparent 70%);
+  mix-blend-mode: screen;
+  opacity: 0;
+  transition: opacity 0.6s ease, transform 0.8s cubic-bezier(0.2, 1.4, 0.4, 1);
+  animation: tr-spin 9s linear infinite;
+}
+.tr-rays.on { opacity: 1; transform: scale(1); }
+@keyframes tr-spin { to { rotate: 360deg; } }
+
+.tr-coin {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff4b8, #f2c340 45%, #a8740f 100%);
+  box-shadow: 0 0 0.6vmin rgba(255, 210, 90, 0.9);
+}
+
+/* Beloning in het midden */
+.tr-reward {
+  position: absolute; left: 0; top: 0;
+  box-sizing: border-box;
+  padding: 1.1em 1.4em 1.2em;
+  display: flex; flex-direction: column; align-items: center; gap: 0.55em;
+  background: linear-gradient(180deg, #4a2313, #2a130a);
+  border: 0.22em solid #d9a93b;
+  border-radius: 0.9em;
+  box-shadow: inset 0 0 0 0.35em #2a130a, inset 0 0 0 0.5em #d9a93b, 0 1.6vmin 3vmin rgba(0, 0, 0, 0.7), 0 0 4vmin color-mix(in srgb, var(--c) 55%, transparent);
+  color: #f6e7c1;
+  font-family: Cinzel, Georgia, serif;
+  text-align: center;
+  will-change: transform;
+}
+.tr-reward.shining { animation: tr-glow 1.4s ease-in-out infinite alternate; }
+@keyframes tr-glow {
+  from { box-shadow: inset 0 0 0 0.35em #2a130a, inset 0 0 0 0.5em #d9a93b, 0 1.6vmin 3vmin rgba(0, 0, 0, 0.7), 0 0 3vmin color-mix(in srgb, var(--c) 45%, transparent); }
+  to   { box-shadow: inset 0 0 0 0.35em #2a130a, inset 0 0 0 0.5em #f3d27a, 0 1.6vmin 3vmin rgba(0, 0, 0, 0.7), 0 0 7vmin color-mix(in srgb, var(--c) 80%, transparent); }
+}
+.tr-title {
+  font-size: 2.3em; font-weight: 900; line-height: 1;
+  background: linear-gradient(180deg, #fff1b8, #e0a92e 60%, #a8740f);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 0.08em 0 #2a130a);
+}
+.tr-icons { display: flex; align-items: center; justify-content: center; gap: 0.7em; min-height: 5.2em; }
+.tr-text { font-size: 1.25em; font-weight: 700; line-height: 1.2; }
+.tr-who { font-size: 0.85em; opacity: 0.8; }
+
+/* Straat: keienweg in de spelerskleur */
+.tr-road {
+  width: 5.2em; height: 1.1em;
+  border-radius: 0.3em;
+  background:
+    radial-gradient(circle at 25% 50%, rgba(255, 255, 255, 0.35) 0 0.18em, transparent 0.2em) 0 0 / 1em 100%,
+    var(--c);
+  border: 0.12em solid rgba(0, 0, 0, 0.55);
+  rotate: -18deg;
+}
+.tr-road + .tr-road { rotate: 18deg; }
+.tr-none { font-size: 2.2em; color: #e2553f; font-weight: 900; margin-left: -1.6em; }
+/* Ontwikkelingskaart: achterkant (zelfde als in css/devcards.css) */
+.tr-devback {
+  display: flex; align-items: center; justify-content: center;
+  width: 3.7em; height: 5.2em;
+  border-radius: 7% / 5%;
+  background: radial-gradient(circle at 50% 50%, #3c5a92 0%, #1f3360 55%, #111c38 100%);
+  border: 0.15em solid #d9a93b;
+  box-shadow: inset 0 0 0 0.25em #1a2a52, inset 0 0 0 0.33em #d9a93b;
+}
+.tr-res { width: 3.7em; height: 5.2em; border-radius: 0.25em; box-shadow: 0 0.2em 0.4em rgba(0, 0, 0, 0.5); }
+.tr-res:nth-child(1) { rotate: -10deg; margin-right: -1.6em; }
+.tr-res:nth-child(3) { rotate: 10deg; margin-left: -1.6em; }
+
+/* Open kistje dat blijft liggen */
+.treasure-mark { animation: tr-mark-in 0.5s ease-out; }
+@keyframes tr-mark-in { from { opacity: 0; } to { opacity: 1; } }

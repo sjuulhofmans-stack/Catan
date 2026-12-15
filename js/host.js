@@ -27,6 +27,8 @@ let buildSeat = null;      // wie er bouwt (standaard de speler aan de beurt)
 let tool = "dorp";
 let rotated = null;        // 180° gedraaid (bovenste spelers kijken van de andere kant)
 let shipMoved = false;     // deze beurt al een boot verzet (max. 1 per beurt)
+let treasures = [];        // gevonden schatten (open kistjes) [{ id, x, y, reward }]
+let treasureRoads = 0;     // schat: zoveel straten moet de speler aan de beurt nog bouwen
 let movePick = null;       // Verzetten: gekozen boot (rand-id), wacht op de nieuwe plek
 const EDGE_KINDS = new Set(["straat", "boot"]);
 let eById = new Map();
@@ -116,6 +118,7 @@ function onMessage(msg) {
       turnNo = msg.turn ?? null;
       if (msg.max) buildMax = msg.max;
       shipMoved = Boolean(msg.shipMoved);
+      treasures = msg.treasures || [];
       if (movePick && !builds.some((b) => b.id === movePick && b.kind === "boot")) movePick = null;
       $("btn-undo").disabled = !msg.canUndo;
       renderTools();
@@ -134,6 +137,9 @@ function onMessage(msg) {
       if (!rover.choosing) roverPick = null;
       roverSent = false;
       devBusy = Boolean(msg.devBusy);
+      // Schat "2 straten": meteen het gereedschap Straat kiezen
+      if ((msg.treasureRoads || 0) > treasureRoads && tool !== "straat") selectTool("straat");
+      treasureRoads = msg.treasureRoads || 0;
       if (current?.seat !== devSeat) { devSeat = current?.seat ?? null; devOpen = false; devPick = null; }
       // Opbouw: na het dorp meteen door naar de straat (en bij 2 + 2 weer terug naar het dorp)
       if (setup) {
@@ -447,6 +453,14 @@ function renderBuilds() {
     const a = vById.get(e.a), z = vById.get(e.b);
     seaLayer.append(el("line", { class: "h-sea-edge", x1: a.x, y1: a.y, x2: z.x, y2: z.y }));
   }
+  // Gevonden schatten: open kistje op de kruising
+  for (const t of treasures) {
+    const g = el("g", { class: "h-treasure", transform: `translate(${t.x} ${t.y}) rotate(${rotated ? 180 : 0})` });
+    g.append(el("rect", { x: -0.15, y: -0.02, width: 0.3, height: 0.16, rx: 0.02, fill: "#7a4a22", stroke: "#3a210d", "stroke-width": 0.02 }));
+    g.append(el("ellipse", { cx: 0, cy: -0.02, rx: 0.14, ry: 0.035, fill: "#ffd95a" }));
+    g.append(el("path", { d: "M-0.15 -0.02 V-0.1 Q0 -0.16 0.15 -0.1 V-0.02", fill: "#8a5428", stroke: "#3a210d", "stroke-width": 0.02, transform: "translate(0 -0.02) scale(1 -0.6) translate(0 0.02)" }));
+    roads.append(g);
+  }
   for (const b of builds) {
     const c = colorOf(b.seat), o = outlineOf(c);
     if (b.kind === "boot") {
@@ -499,6 +513,8 @@ function renderTurn() {
       sub = setup.dorp >= n && setup.straat >= n
         ? "Klaar: speler eindigt de beurt"
         : `Dorp ${Math.min(setup.dorp, n)}/${n} · straat ${Math.min(setup.straat, n)}/${n}`;
+    } else if (treasureRoads > 0) {
+      sub = `Schat! Bouw nog ${treasureRoads === 2 ? "2 straten" : "1 straat"}`;
     } else if (rover.choosing) {
       sub = roverSent ? "De struikrover springt…" : "7! Tik de tegel voor de struikrover aan";
     }
