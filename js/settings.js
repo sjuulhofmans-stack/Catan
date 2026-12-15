@@ -20,6 +20,7 @@ const Settings = (() => {
   const POINTS_MIN = 10;
   const POINTS_MAX = 30;
   const STORAGE_KEY = "hexbord-settings";
+  const CM_MIN = 30, CM_MAX = 300, CM_DEFAULT = 98; // beeldhoogte op tafel (tafel is 98 cm breed)
 
   const $ = (id) => document.getElementById(id);
   const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
@@ -37,7 +38,15 @@ const Settings = (() => {
       host: "tl", // wie de hosttelefoon bedient (bouwen aangeven); altijd precies één actieve speler
       timer: { enabled: false, seconds: 120 },
       targetPoints: POINTS_MIN,
+      scale: { real: false, cm: CM_DEFAULT },
     };
+  }
+
+  // Tegelmaat: "Passend" = eiland vult de schermhoogte; "9 cm" = echte tegelmaat, waarvoor het bord
+  // moet weten hoe hoog het beeld op tafel is (fullscreen gemeten, in cm)
+  function fixScale(s) {
+    const sc = s.scale || {};
+    s.scale = { real: !!sc.real, cm: clamp(Math.round(Number(sc.cm)) || CM_DEFAULT, CM_MIN, CM_MAX) };
   }
 
   // Host moet een actieve speler zijn; anders de eerste actieve (in de volgorde van SEATS)
@@ -59,6 +68,7 @@ const Settings = (() => {
         }
         s.targetPoints = clamp(Number(s.targetPoints) || POINTS_MIN, POINTS_MIN, POINTS_MAX);
         fixHost(s);
+        fixScale(s);
         return s;
       }
     } catch { /* geen of kapotte opslag */ }
@@ -152,6 +162,11 @@ const Settings = (() => {
     $("target-points-value").textContent = state.targetPoints;
     $("points-down").disabled = state.targetPoints <= POINTS_MIN;
     $("points-up").disabled = state.targetPoints >= POINTS_MAX;
+    document.querySelectorAll("#tile-scale button").forEach((b) => b.classList.toggle("selected", (b.dataset.real === "1") === state.scale.real));
+    $("screen-cm-value").textContent = `${state.scale.cm} cm`;
+    $("cm-down").disabled = !state.scale.real || state.scale.cm <= CM_MIN;
+    $("cm-up").disabled = !state.scale.real || state.scale.cm >= CM_MAX;
+    $("scale-stepper").classList.toggle("off", !state.scale.real);
   }
 
   // ---------- Koppelen ----------
@@ -190,6 +205,29 @@ const Settings = (() => {
     $("points-down").addEventListener("click", () => step(-1));
     $("points-up").addEventListener("click", () => step(1));
 
+    $("tile-scale").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-real]");
+      if (!b) return;
+      state.scale.real = b.dataset.real === "1";
+      render();
+      save();
+    });
+    // Beeldhoogte: per cm, ingedrukt houden loopt steeds sneller door
+    const stepCm = (d) => { state.scale.cm = clamp(state.scale.cm + d, CM_MIN, CM_MAX); render(); save(); };
+    for (const [id, d] of [["cm-down", -1], ["cm-up", 1]]) {
+      let timer = 0;
+      const stop = () => clearTimeout(timer);
+      $(id).addEventListener("pointerdown", (e) => {
+        if ($(id).disabled || e.button !== 0) return;
+        stepCm(d);
+        let wait = 450;
+        const again = () => { stepCm(d); wait = Math.max(50, wait * 0.8); timer = setTimeout(again, wait); };
+        timer = setTimeout(again, wait);
+      });
+      ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => $(id).addEventListener(ev, stop));
+      $(id).addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); stepCm(d); } });
+    }
+
     render();
   }
 
@@ -209,5 +247,8 @@ const Settings = (() => {
     };
   }
 
-  return { mount, render, getConfig, COLORS, SEATS };
+  // Tegelmaat voor het bord (main.js newBoard): { real, cm } = echte maat aan/uit, beeldhoogte op tafel
+  const tileScale = () => ({ ...state.scale });
+
+  return { mount, render, getConfig, tileScale, COLORS, SEATS };
 })();
