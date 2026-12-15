@@ -45,6 +45,8 @@ button {
 #sea.no-webgl { background: radial-gradient(ellipse at center, #0b3a52 0%, #04182a 70%, #020b14 100%); }
 /* WebGL-context onderweg kwijtgeraakt (sea.js): canvas zou zwart blijven, dus verbergen en de stilstaande zee eronder */
 #sea.lost { opacity: 0; }
+/* Videozee (sea.js, Sea.setMode("video")): opgenomen lus van de zee, op dezelfde plek als het canvas */
+.sea-clip { position: fixed; inset: 0; width: 100%; height: 100%; display: block; object-fit: fill; pointer-events: none; }
 body.sea-fallback { background: radial-gradient(ellipse at center, #0b3a52 0%, #04182a 70%, #020b14 100%) fixed; }
 
 /* ---------- Schermen (menu, lobby) ---------- */
@@ -1163,6 +1165,12 @@ body.game-started .player-panel.turn-arrive .pc-hex { animation: turn-arrive 0.9
 /* Vaste hoogte (2 regels): een langere uitleg mag het paneel niet laten groeien, anders verspringt alles (fit.js) */
 #dice-mode-hint { margin-top: calc(-2 * var(--m)); height: calc(2 * 1.35 * 14 * var(--m)); line-height: 1.35; overflow: hidden; }
 .mm-test .mm-row-dice { display: none; }
+/* Tegelmaat: beeldhoogte op tafel ("98 cm"), alleen bij 9 cm te bedienen */
+.mm-stepper-cm output { width: calc(78 * var(--m)); font-size: calc(17 * var(--m)); white-space: nowrap; }
+.mm-stepper-cm button { width: calc(var(--mm-h) * 0.8); }
+#tile-scale { min-width: max-content; }
+#tile-scale button { padding: 0 calc(10 * var(--m)); }
+.mm-stepper-cm.off output { color: var(--mm-muted); }
 
 /* Lobby: dobbeltelefoons, roomcode, hosttelefoon in drie gelijke kolommen */
 .mm-lobby { flex-direction: column; gap: calc(14 * var(--m)); }

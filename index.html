@@ -6,7 +6,7 @@
   <title>De kolonisten van Gennep</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800;900&display=swap">
-  <link rel="stylesheet" href="css/style.css?v=130">
+  <link rel="stylesheet" href="css/style.css?v=131">
   <link rel="stylesheet" href="css/cards.css?v=130">
   <link rel="stylesheet" href="css/devcards.css?v=130">
   <link rel="stylesheet" href="css/treasures.css?v=130">
@@ -79,6 +79,18 @@
             <button id="points-down" type="button" aria-label="Minder punten">−</button>
             <output id="target-points-value"></output>
             <button id="points-up" type="button" aria-label="Meer punten">+</button>
+          </div>
+        </div>
+        <div class="mm-row">
+          <span class="mm-label">Tegelmaat</span>
+          <div id="tile-scale" class="mm-seg mm-seg-fill">
+            <button type="button" data-real="0" title="Het eiland vult de hoogte van het beeld">Passend</button>
+            <button type="button" data-real="1" title="Elke tegel 9 cm breed op tafel">9 cm</button>
+          </div>
+          <div id="scale-stepper" class="mm-stepper mm-stepper-cm" title="Hoogte van het beeld op tafel (fullscreen gemeten)">
+            <button id="cm-down" type="button" aria-label="Beeld lager">−</button>
+            <output id="screen-cm-value"></output>
+            <button id="cm-up" type="button" aria-label="Beeld hoger">+</button>
           </div>
         </div>
         <div class="mm-row">
@@ -266,10 +278,10 @@
   <script src="js/devcards.js?v=130"></script>
   <script src="js/treasures.js?v=130"></script>
   <script src="js/lobby.js?v=130"></script>
-  <script src="js/settings.js?v=130"></script>
+  <script src="js/settings.js?v=131"></script>
   <script src="js/dice-fx.js?v=130"></script>
   <script src="js/start-fx.js?v=130"></script>
-<script src="js/main.js?v=130"></script>
+<script src="js/main.js?v=131"></script>
   <script src="js/fit.js?v=130"></script>
   <script type="module" src="js/dice-roller.js?v=130"></script>
 </body>

@@ -31,6 +31,18 @@ const Sea = (() => {
     uniform vec2  uFish[${MAX_FISH * 6}]; // visgronden: per stuk 6 hoekpunten (ingekrompen haak, js/fishgrounds.js)
     uniform int   uFishCount;
     uniform float uFishRound; // ronding van de hoeken
+    uniform float uLoop;      // 0 = gewoon; > 0 = periode in s: alles loopt naadloos rond (videozee, zie onderaan)
+
+    // Hoeksnelheid; in de lus afgerond op een geheel aantal periodes per lus
+    float rate(float w) {
+      return uLoop > 0.0 ? max(1.0, floor(w * uLoop / 6.2831853 + 0.5)) * 6.2831853 / uLoop : w;
+    }
+    // Verschuiving v·t; in de lus een cirkel met dezelfde beginsnelheid, na uLoop s weer op het begin
+    vec2 drift(vec2 v, float t) {
+      if (uLoop <= 0.0) return v * t;
+      float a = 6.2831853 * t / uLoop;
+      return uLoop / 6.2831853 * (v * sin(a) + vec2(-v.y, v.x) * (1.0 - cos(a)));
+    }
 
     // Hash zonder sin() (stabiel op alle GPU's)
     float hash12(vec2 p) {
@@ -64,15 +76,16 @@ const Sea = (() => {
     float height(vec2 p, float t) {
       float h = 0.0;
       // zeer trage, lange deining
-      h += 0.24 * sin(dot(p, vec2(0.86, 0.50)) * 2.0 + t * 0.75);
-      h += 0.15 * sin(dot(p, vec2(-0.40, 0.92)) * 2.8 + t * 0.95);
-      h += 0.06 * sin(dot(p, vec2(0.97, -0.24)) * 5.5 + t * 1.30);
+      h += 0.24 * sin(dot(p, vec2(0.86, 0.50)) * 2.0 + t * rate(0.75));
+      h += 0.15 * sin(dot(p, vec2(-0.40, 0.92)) * 2.8 + t * rate(0.95));
+      h += 0.06 * sin(dot(p, vec2(0.97, -0.24)) * 5.5 + t * rate(1.30));
       // fijne oppervlaktestructuur die rustig verschuift
-      vec2 q = p * 3.0 + vec2(t * 0.065, t * 0.040);
+      vec2 q = p * 3.0 + drift(vec2(0.065, 0.040), t);
+      vec2 dq = drift(vec2(0.080, -0.050), t);
       float a = 0.3;
       for (int i = 0; i < 4; i++) {
         h += a * gnoise(q);
-        q = ROT * q + vec2(t * 0.080, -t * 0.050);
+        q = ROT * q + dq;
         a *= 0.5;
       }
       return h;
@@ -142,7 +155,7 @@ const Sea = (() => {
       float hy = height(bp + vec2(0.0, e), t);
       float strength = mix(0.05, 0.11, smoothstep(0.0, 2.0, depth));
       // Windvlagen: rimpelvelden die rustig over het water trekken (meer textuur waar het waait)
-      float gust = smoothstep(-0.25, 0.45, gnoise(bp * 0.32 + vec2(t * 0.045, t * 0.018)) + 0.4 * gnoise(bp * 0.8 - vec2(t * 0.03, 0.0)));
+      float gust = smoothstep(-0.25, 0.45, gnoise(bp * 0.32 + drift(vec2(0.045, 0.018), t)) + 0.4 * gnoise(bp * 0.8 - drift(vec2(0.03, 0.0), t)));
       strength *= 0.75 + 0.7 * gust;
       vec3 n = normalize(vec3(-(hx - h0) / e * strength, -(hy - h0) / e * strength, 1.0));
 
@@ -168,7 +181,7 @@ const Sea = (() => {
       }
 
       // Grote vlekken (windvelden) die heel langzaam verschuiven
-      float patches = gnoise(bp * 0.22 + vec2(t * 0.016, t * 0.010)) + 0.5 * gnoise(bp * 0.5 - t * 0.02);
+      float patches = gnoise(bp * 0.22 + drift(vec2(0.016, 0.010), t)) + 0.5 * gnoise(bp * 0.5 - drift(vec2(0.02, 0.02), t));
       col *= 0.92 + 0.3 * patches;
 
       // Licht
@@ -188,7 +201,7 @@ const Sea = (() => {
       col += vec3(0.10, 0.12, 0.12) * glitterZone;
 
       // Golven die rustig op de kust aanrollen (periode ~5 s)
-      float w = 6.2831853 / 5.0;
+      float w = rate(6.2831853 / 5.0);
       float k = 6.2831853 / 0.22;                                   // afstand tussen de golflijnen
       float bend = gnoise(bp * 1.3) * 1.2 + gnoise(bp * 3.1 + 2.0) * 0.4; // golflijnen niet perfect evenwijdig
       float wave = 0.5 + 0.5 * sin(d * k + t * w + bend * 3.0);
@@ -196,7 +209,7 @@ const Sea = (() => {
       // verder van de kust vervagen de golven; vlakbij worden ze duidelijker
       float waveZone = pow(smoothstep(0.55, 0.04, d), 1.6) * smoothstep(0.0, 0.05, d);
       // golflijnen onderbroken, zoals echte golven die niet overal tegelijk breken
-      float breakup = smoothstep(0.42, 0.72, gnoise(bp * 2.5 + vec2(t * 0.008, 0.0)) * 0.5 + 0.5
+      float breakup = smoothstep(0.42, 0.72, gnoise(bp * 2.5 + drift(vec2(0.008, 0.0), t)) * 0.5 + 0.5
                                             + 0.25 * gnoise(bp * 7.0));
       float rollers = crest * waveZone * breakup;
 
@@ -211,8 +224,8 @@ const Sea = (() => {
       // Rand van de visgrond: heel dun, onderbroken schuimlijntje (±1 renderpixel) dat rustig meebeweegt
       if (fd < 0.1) {
         float px = 1.0 / uScale; // één renderpixel in bordeenheden
-        float brk = smoothstep(0.35, 0.7, gnoise(bp * 6.0 + vec2(t * 0.04, t * 0.02)) * 0.5 + 0.5);
-        float fl = 1.0 - smoothstep(0.6 * px, 2.0 * px, abs(fd - 0.01 + 0.006 * sin(t * 1.2 + bp.x * 6.0)));
+        float brk = smoothstep(0.35, 0.7, gnoise(bp * 6.0 + drift(vec2(0.04, 0.02), t)) * 0.5 + 0.5);
+        float fl = 1.0 - smoothstep(0.6 * px, 2.0 * px, abs(fd - 0.01 + 0.006 * sin(t * rate(1.2) + bp.x * 6.0)));
         col = mix(col, vec3(0.93, 0.97, 1.0), fl * brk * 0.55 * uShore);
       }
 
@@ -253,8 +266,18 @@ const Sea = (() => {
 
   let recoverTimer = null, recoverTries = 0;
 
-  function init(el) {
+  function init(el, opts = {}) {
     attach(el);
+    // Videozee alleen op het bord (de editor wijzigt de kust voortdurend). Schakelaar: Sea.setMode("video"/"live")
+    // of ?zee=video / ?zee=live in de adresbalk; onthouden in localStorage.
+    if (opts.video) {
+      const q = new URLSearchParams(location.search).get("zee");
+      if (q === "video" || q === "live") localStorage.setItem(MODE_KEY, q);
+      if (localStorage.getItem(MODE_KEY) === "video" && window.MediaRecorder && canvas.captureStream) mode = "video";
+    }
+    endMarker = document.createComment("einde zee-lagen");
+    canvas.after(endMarker);
+    front = canvas;
     window.addEventListener("resize", resize);
     // Geen WebGL (bijv. Chrome heeft de GPU uitgezet na een paar crashes): een canvas waarvan de WebGL-context
     // mislukt tekent Chrome wit over het hele scherm. Daarom onzichtbaar maken en de stilstaande zee eronder tonen.
@@ -276,7 +299,7 @@ const Sea = (() => {
     // canvas zwart/wit blijven. Daarom: terugval op de CSS-zee en zelf actief herstellen (recover).
     canvas.addEventListener("webglcontextlost", (e) => {
       e.preventDefault(); // anders komt de context nooit terug
-      if (el !== canvas) return;
+      if (el !== canvas || released) return; // released: zelf vrijgegeven (videozee)
       console.warn("Zee: WebGL-context kwijt, herstel volgt");
       markLost();
     });
@@ -289,6 +312,12 @@ const Sea = (() => {
 
   function markLost() {
     running = false;
+    if (mode === "video") {
+      abortRecording();
+      gl = null;
+      canvas.classList.add("lost");
+      if (front !== canvas) { scheduleCheck(3000); return; } // video staat er al: later gewoon opnieuw opnemen
+    }
     canvas.classList.add("lost");
     document.body.classList.add("sea-fallback");
     scheduleRecover();
@@ -305,6 +334,7 @@ const Sea = (() => {
 
   function tryRestore() {
     clearTimeout(recoverTimer);
+    if (mode === "video") { videoCheck(); return; }
     if (running && gl && !gl.isContextLost()) return;
     if (document.visibilityState !== "visible") { scheduleRecover(); return; } // pas als het scherm weer zichtbaar is
     recoverTries++;
@@ -330,7 +360,10 @@ const Sea = (() => {
   function pause(on, maxMs = 15000) {
     paused = on;
     clearTimeout(pauseTimer);
-    if (on) pauseTimer = setTimeout(() => { paused = false; }, maxMs);
+    if (on) pauseTimer = setTimeout(() => { paused = false; scheduleCheck(); }, maxMs);
+    if (mode !== "video") return;
+    if (on) abortRecording(); // nooit opnemen terwijl de dobbelstenen in WebGL tekenen
+    else scheduleCheck(500);
   }
 
   function setupGL() {
@@ -351,7 +384,7 @@ const Sea = (() => {
       gl.enableVertexAttribArray(aPos);
       gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
 
-      for (const name of ["uTime", "uRes", "uOrigin", "uScale", "uShore", "uTiles", "uTileCount", "uBoundR", "uFarCut", "uFish", "uFishCount", "uFishRound"]) {
+      for (const name of ["uTime", "uRes", "uOrigin", "uScale", "uShore", "uTiles", "uTileCount", "uBoundR", "uFarCut", "uFish", "uFishCount", "uFishRound", "uLoop"]) {
         loc[name] = gl.getUniformLocation(program, name);
       }
     } catch (err) {
@@ -366,10 +399,11 @@ const Sea = (() => {
   }
 
   function resize() {
-    if (!gl) return;
-    canvas.width = Math.max(1, Math.round(innerWidth * renderScale));
-    canvas.height = Math.max(1, Math.round(innerHeight * renderScale));
-    gl.viewport(0, 0, canvas.width, canvas.height);
+    if (gl) {
+      canvas.width = Math.max(1, Math.round(innerWidth * renderScale));
+      canvas.height = Math.max(1, Math.round(innerHeight * renderScale));
+      gl.viewport(0, 0, canvas.width, canvas.height);
+    }
     updateBoard();
   }
 
@@ -401,6 +435,7 @@ const Sea = (() => {
       f.inset.forEach((p, j) => { fishData[(i * 6 + j) * 2] = p.x / size; fishData[(i * 6 + j) * 2 + 1] = p.y / size; });
       fishRound = f.r / size;
     });
+    scheduleCheck();
   }
 
   function updateBoard() {
@@ -409,25 +444,35 @@ const Sea = (() => {
     if (!m) return;
     origin = [m.e * renderScale, (innerHeight - m.f) * renderScale];
     scale = m.a * boardModel.size * renderScale;
+    scheduleCheck();
   }
 
-  function setShore(on) { shoreTarget = on ? 1 : 0; }
+  function setShore(on) { shoreTarget = on ? 1 : 0; scheduleCheck(50); }
 
   function frame(now) {
     if (!running || !gl) { running = false; return; }
     // Vangnet: niet altijd komt er een webglcontextlost-melding; een dood canvas tekent Chrome wit
     if (gl.isContextLost()) { markLost(); return; }
-    const dt = Math.min(0.1, (now - lastFrame) / 1000);
+    const gap = now - lastFrame;
+    const dt = Math.min(0.1, gap / 1000);
     lastFrame = now;
     if (paused) { requestAnimationFrame(frame); return; } // laatste beeld blijft staan
     simTime += dt;
     shore += (shoreTarget - shore) * Math.min(1, dt * 0.9); // zacht in- en uitfaden
 
-    gl.uniform1f(loc.uTime, simTime);
+    let uShore = shore, uTime = simTime;
+    if (mode === "video") {
+      uTime = loopPhase(now); // wandklok: video's en live beeld lopen gelijk
+      if (rec && front !== canvas) uShore = SCENE_SHORE[rec.scene]; // opname onder een video
+      if (rec && !rec.done) recordFrame(now, gap, uShore);
+    }
+
+    gl.uniform1f(loc.uTime, uTime);
+    gl.uniform1f(loc.uLoop, mode === "video" ? LOOP_T : 0);
     gl.uniform2f(loc.uRes, canvas.width, canvas.height);
     gl.uniform2f(loc.uOrigin, origin[0], origin[1]);
     gl.uniform1f(loc.uScale, scale);
-    gl.uniform1f(loc.uShore, shore);
+    gl.uniform1f(loc.uShore, uShore);
     gl.uniform2fv(loc.uTiles, tileData);
     gl.uniform1i(loc.uTileCount, tileCount);
     gl.uniform1f(loc.uBoundR, boundR);
@@ -444,6 +489,7 @@ const Sea = (() => {
   // Eén keer na het opstarten: is de laptop te traag, render dan op lagere resolutie.
   // Alleen meten als de pagina zichtbaar is (verborgen tabbladen worden door de browser vertraagd).
   function checkPerformance(now) {
+    if (mode === "video") return; // opnames altijd op halve resolutie; afspelen kost bijna niets
     if (perfChecked || document.visibilityState !== "visible") { perfStart = 0; return; }
     if (!perfStart) { perfStart = now; perfFrames = 0; return; }
     perfFrames++;
@@ -458,5 +504,248 @@ const Sea = (() => {
     }
   }
 
-  return { init, setBoard, setFishgrounds, setShore, pause, resize: updateBoard };
+  // ---------- Videozee (proef; Sea.setMode("video")) ----------
+  // De live shader + de 3D-dobbelstenen samen lieten de GPU op de Iris Xe crashen (zee weg, wit scherm).
+  // Daarom neemt de zee zichzelf één keer op als naadloze lus van LOOP_T s (uLoop in de shader) en speelt die
+  // als <video> af: dat doet de videodecoder, bijna gratis, en een video raakt nooit "lost". Twee scènes:
+  // "open" (zonder kust, menu) en "shore" (lagune + branding om dit bord). De kust neemt hij al in de lobby op,
+  // onder de video van de open zee. Is er niets meer op te nemen, dan wordt de WebGL-context vrijgegeven.
+  // Verandert de kust (onthulde mist, ander venster), dan neemt hij opnieuw op en vloeit de nieuwe video erin.
+  const LOOP_T = 20;          // s, lengte van de lus
+  const REC_FPS = 30;
+  const REC_BPS = 8e6;        // fijne zeestructuur: ruime bitrate (20 s ≈ 20 MB in het geheugen)
+  const FADE_MS = 1500;
+  const MODE_KEY = "hexbord-sea-mode";
+  const SCENE_SHORE = { open: 0, shore: 1 };
+  const loopEpoch = performance.now();
+  let mode = "live";
+  let released = false;       // context zelf vrijgegeven: lost-melding negeren
+  let endMarker = null;       // lagen (canvas, video's) staan vóór deze markering; de bovenste is de laatste
+  let front = null;           // zichtbare laag
+  let frontScene = "open";
+  const clips = { open: null, shore: null }; // { url, sig, view, p0, video }
+  const retired = [];         // oude video's, weg na de overgang
+  let rec = null;             // lopende opname
+  let checkTimer = null, fadeTimer = null;
+  let fading = false;         // overgang bezig: canvas eronder moet nog tekenen
+  let videoFailures = 0;
+  let glitchRetries = 0;      // opnieuw begonnen wegens hapering (per opname, terug naar 0 als er een klaar is)
+
+  function loopPhase(now) { return (((now - loopEpoch) / 1000) % LOOP_T + LOOP_T) % LOOP_T; }
+  function targetScene() { return shoreTarget ? "shore" : "open"; }
+  function sizeKey() { return `${Math.round(innerWidth * RENDER_SCALE)}x${Math.round(innerHeight * RENDER_SCALE)}`; }
+  // Waar het bord ligt: verschilt dit, dan past een oude video niet meer (kust zou verschoven liggen)
+  function viewKey() { return `${sizeKey()}|${origin.map((v) => v.toFixed(1))}|${scale.toFixed(2)}`; }
+  function sigOf(scene) {
+    if (scene === "open") return sizeKey();
+    const r = (a) => Array.from(a, (v) => v.toFixed(3)).join(",");
+    return `${viewKey()}|${r(tileData.subarray(0, tileCount * 2))}|${r(fishData.subarray(0, fishCount * 12))}|${fishRound}|${farCut}`;
+  }
+
+  function scheduleCheck(ms = 600) {
+    if (mode !== "video") return;
+    clearTimeout(checkTimer);
+    checkTimer = setTimeout(videoCheck, ms);
+  }
+
+  // Wat moet er zichtbaar zijn, wat moet er nog opgenomen worden, en kan de context weg?
+  function videoCheck() {
+    if (mode !== "video") return;
+    if (videoFailures >= 3) { mode = "live"; console.warn("Zee: video lukt niet, terug naar de live zee"); ensureGL() && showLayer(canvas, targetScene()); return; }
+    const scene = targetScene();
+    const sig = sigOf(scene);
+    const clip = clips[scene];
+    if (clip && clip.sig === sig) {
+      showLayer(clip.video, scene);
+    } else {
+      // Oude video die nog op dezelfde plek past (bijv. alleen een tegel onthuld): laten staan tot de nieuwe klaar is
+      if (clip && clip.view === viewKey()) showLayer(clip.video, scene);
+      else { if (!ensureGL()) return; showLayer(canvas, scene); }
+      startRecording(scene, sig);
+      return;
+    }
+    // In het menu/de lobby alvast de kust van dit bord opnemen (onder de video van de open zee)
+    if (scene === "open" && tileCount > 0) {
+      const s2 = sigOf("shore");
+      if (!(clips.shore && clips.shore.sig === s2)) { startRecording("shore", s2); return; }
+    }
+    abortRecording();
+    releaseGL();
+  }
+
+  function ensureGL() {
+    if (gl && !gl.isContextLost()) {
+      if (!running) { running = true; requestAnimationFrame(frame); }
+      return true;
+    }
+    // Vers canvas (de vrijgegeven/verloren context blijft dood); zelfde plek tussen de lagen
+    const wasFront = front === canvas;
+    const fresh = canvas.cloneNode(false);
+    fresh.classList.add("lost");
+    fresh.classList.remove("no-webgl");
+    fresh.style.opacity = "";
+    canvas.replaceWith(fresh);
+    attach(fresh);
+    if (wasFront) front = fresh;
+    gl = null;
+    released = false;
+    if (!setupGL()) {
+      if (front === canvas) { document.body.classList.add("sea-fallback"); scheduleRecover(); }
+      return false;
+    }
+    if (front === canvas) { canvas.classList.remove("lost"); document.body.classList.remove("sea-fallback"); }
+    return true;
+  }
+
+  function releaseGL() {
+    if (!gl || front === canvas || fading) return;
+    released = true;
+    running = false;
+    canvas.style.opacity = "";
+    canvas.classList.add("lost");
+    const ext = gl.getExtension("WEBGL_lose_context");
+    if (ext) ext.loseContext();
+    gl = null;
+    console.info("Zee: video speelt, WebGL-context vrijgegeven");
+  }
+
+  // Laag bovenop zetten en zacht laten invloeien; de rest verdwijnt na de overgang
+  function showLayer(el, scene) {
+    const prevScene = frontScene;
+    frontScene = scene;
+    if (front === el) return;
+    const prev = front;
+    front = el;
+    if (el === canvas) {
+      if (prev && prev !== canvas) shore = SCENE_SHORE[prevScene]; // live verder vanaf wat de video liet zien
+      canvas.classList.remove("lost");
+    } else {
+      syncVideo(el);
+      el.play().catch(() => {});
+      document.body.classList.remove("sea-fallback");
+    }
+    endMarker.before(el);
+    el.style.transition = "none";
+    el.style.opacity = prev ? "0" : "1";
+    void el.offsetWidth;
+    el.style.transition = `opacity ${FADE_MS}ms ease`;
+    el.style.opacity = "1";
+    clearTimeout(fadeTimer);
+    fading = !!prev;
+    fadeTimer = setTimeout(() => {
+      fading = false;
+      for (const c of Object.values(clips)) if (c && c.video !== front) { c.video.pause(); c.video.style.opacity = "0"; }
+      while (retired.length) {
+        const c = retired.pop();
+        if (c.video === front) { retired.unshift(c); break; }
+        c.video.remove();
+        URL.revokeObjectURL(c.url);
+      }
+      if (front !== canvas) scheduleCheck(50); // nu pas de context vrijgeven
+    }, FADE_MS + 100);
+  }
+
+  function syncVideo(v) {
+    const c = Object.values(clips).find((x) => x && x.video === v) || retired.find((x) => x.video === v);
+    if (!c) return;
+    try { v.currentTime = ((loopPhase(performance.now()) - c.p0) % LOOP_T + LOOP_T) % LOOP_T; } catch (e) { /* nog niet geladen */ }
+  }
+
+  function startRecording(scene, sig) {
+    if (rec && rec.scene === scene && rec.sig === sig) return;
+    abortRecording();
+    if (paused || document.visibilityState !== "visible") { scheduleCheck(2000); return; }
+    if (!ensureGL()) return;
+    const type = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"].find((t) => MediaRecorder.isTypeSupported(t));
+    if (!type) { videoFailures = 99; scheduleCheck(0); return; }
+    const stream = canvas.captureStream(REC_FPS);
+    const recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: REC_BPS });
+    const r = rec = { scene, sig, view: viewKey(), type, stream, recorder, chunks: [], started: false, done: false, aborted: false, r0: 0, p0: 0 };
+    recorder.ondataavailable = (e) => { if (e.data && e.data.size) r.chunks.push(e.data); };
+    recorder.onstop = () => finishRecording(r);
+    console.info(`Zee: opname "${scene}" klaar over ±${LOOP_T} s`);
+  }
+
+  // Per frame tijdens een opname: starten zodra de kust stilstaat, stoppen na precies één lus
+  function recordFrame(now, gap, sv) {
+    const r = rec;
+    if (!r.started) {
+      if (Math.abs(sv - SCENE_SHORE[r.scene]) > 0.002) return; // kust fadet nog in/uit
+      shore = SCENE_SHORE[r.scene];
+      // De encoder start met vertraging (tot ±1 s): de video begint pas bij het start-event. Pas dan de lus
+      // laten lopen, anders is de video korter dan LOOP_T en springt hij elke ronde.
+      r.recorder.onstart = () => { if (rec === r) { r.r0 = performance.now(); r.p0 = loopPhase(r.r0); } };
+      r.recorder.start(1000);
+      r.started = true;
+      return;
+    }
+    if (!r.r0) return;
+    // Hapering: shader en opname lopen op de wandklok, dus de lus raakt niet uit de pas; het wordt alleen een
+    // stilstaand frame dat elke lus terugkomt. Kort (< 400 ms) is onzichtbaar op een kalme zee; langer = opnieuw,
+    // maar na 3 pogingen nemen we hem toch (beter een kleine hik dan steeds WebGL aan).
+    if (gap > 400 && glitchRetries < 3) {
+      glitchRetries++;
+      console.info(`Zee: hapering van ${gap.toFixed(0)} ms tijdens de opname, opnieuw`);
+      abortRecording(); scheduleCheck(1000); return;
+    }
+    if (now - r.r0 >= LOOP_T * 1000) { r.done = true; r.recorder.stop(); }
+  }
+
+  function abortRecording() {
+    if (!rec) return;
+    const r = rec;
+    rec = null;
+    r.aborted = true;
+    try { if (r.recorder.state !== "inactive") r.recorder.stop(); } catch (e) { /* al gestopt */ }
+    r.stream.getTracks().forEach((t) => t.stop());
+  }
+
+  function finishRecording(r) {
+    r.stream.getTracks().forEach((t) => t.stop());
+    if (r.aborted) return;
+    if (rec === r) rec = null;
+    const url = URL.createObjectURL(new Blob(r.chunks, { type: r.type }));
+    const v = document.createElement("video");
+    v.className = "sea-clip";
+    v.muted = true; v.loop = true; v.playsInline = true; v.preload = "auto";
+    v.setAttribute("aria-hidden", "true");
+    v.style.opacity = "0";
+    const clip = { url, sig: r.sig, view: r.view, p0: r.p0, video: v, scene: r.scene };
+    let settled = false;
+    const fail = (why) => {
+      if (settled) return; settled = true;
+      console.warn("Zee: video werkt niet:", why);
+      v.remove(); URL.revokeObjectURL(url);
+      videoFailures++;
+      scheduleCheck(1000);
+    };
+    v.addEventListener("error", () => fail(v.error && v.error.message), { once: true });
+    v.addEventListener("loadeddata", () => {
+      if (settled) return; settled = true;
+      videoFailures = 0;
+      glitchRetries = 0;
+      const old = clips[r.scene];
+      if (old) retired.push(old);
+      clips[r.scene] = clip;
+      console.info(`Zee: video "${r.scene}" klaar (${(r.chunks.reduce((s, b) => s + b.size, 0) / 1e6).toFixed(1)} MB)`);
+      videoCheck();
+    }, { once: true });
+    setTimeout(() => fail("laden duurt te lang"), 8000);
+    endMarker.parentNode.insertBefore(v, canvas); // onderop tot hij getoond wordt
+    v.src = url;
+  }
+
+  // Schakelaar: onthouden en de pagina opnieuw laden (schoonste overgang)
+  function setMode(m) {
+    localStorage.setItem(MODE_KEY, m === "video" ? "video" : "live");
+    location.reload();
+  }
+
+  const debug = {
+    info: () => ({ mode, front: front === canvas ? "canvas" : "video", frontScene, gl: !!gl, released,
+      recording: rec && { scene: rec.scene, started: rec.started, seconds: rec.r0 ? ((performance.now() - rec.r0) / 1000).toFixed(1) : 0 },
+      clips: Object.fromEntries(Object.entries(clips).map(([k, c]) => [k, c && { valid: c.sig === sigOf(k), p0: c.p0.toFixed(2), duration: c.video.duration }])) }),
+  };
+
+  return { init, setBoard, setFishgrounds, setShore, pause, resize: updateBoard, setMode, get mode() { return mode; }, debug };
 })();
