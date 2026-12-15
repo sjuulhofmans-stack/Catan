@@ -32,6 +32,7 @@ Een webapp die een speelbord van zeshoeken via een **beamer op een tafel project
 - Communiceer in het **Nederlands**.
 - **Cache-busting:** lokale CSS/JS worden geladen met `?v=N` in `index.html` en `controller.html`. Bij elke push die CSS/JS wijzigt: N overal ophogen (GitHub Pages cachet 10 min).
 - Achtergrond is een geanimeerde zee (`js/sea.js`); `body` blijft zwart als terugval.
+- **Geen tekstmeldingen op het bord** (gebruikerswens 2026-12-15: dubbelop met de animaties): `showToast()` in main.js doet niets en `#toast` is weg uit index.html. Geen nieuwe meldingen toevoegen; wat gebeurt laat het bord zien met animaties (de editor houdt zijn eigen meldingen).
 - **Knoppen zijn nooit doorzichtig**, ook niet uitgeschakeld (massief grijs i.p.v. `opacity`). Zie het blok onderaan `css/style.css` en `css/controller.css`.
 - **Alles past altijd op één scherm, nooit scrollen** (gebruikerswens; enige uitzondering: de scenariolijst links in de editor). `js/fit.js` (in index.html en editor.html) krimpt de kinderen van elk `.screen` en van `.ed-view-main` met CSS `zoom` als ze niet passen (vanzelf bij resize/nieuwe inhoud). 2 px speling (afgeronde clientWidth gaf anders bij 1920×1080 onterecht 85 % in de editor) en `scrollWidth` wordt onder zoom omgerekend. Telefoonpagina's: compacte `@media (max-height: …)`-regels. Getest van 1920×1080 t/m 500×400 (bord) en 568×320 (telefoon liggend).
 
