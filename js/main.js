@@ -760,6 +760,7 @@ function newBoard() {
   else MapGen.generate(model);
   FishGrounds.build(model, playMap); // visgronden (js/fishgrounds.js): na de havens en de mapgenerator
   Board.render($("board"), model, { tokenSvg: $("tokens") });
+  applyTileScale();
   FishGrounds.render($("tokens"), model, $("board"));
   // Verborgen schatten in zee (js/treasures.js), alleen in het zichtbare stuk zee: het bord (viewBox) past
   // precies in het scherm, op een breed scherm is links en rechts nog zee te zien
@@ -775,6 +776,25 @@ function newBoard() {
   Glow.setModel(model);
   resetBuilds();
   sendBoardToHost();
+}
+
+// Tegelmaat "9 cm" (Settings.tileScale()): een tegel is 2 bordeenheden breed (flat-top, size 1), dus
+// 1 eenheid = 4,5 cm en het beeld (fullscreen, cm hoog op tafel) is cm / 4,5 eenheden hoog. De viewBox
+// is veel breder dan nodig, zodat de schermhoogte altijd de schaal bepaalt (ook na fullscreen/resize).
+// Past het eiland zo niet in beeld, dan toch passend (kleiner dan 9 cm) in plaats van afgesneden.
+const TILE_UNIT_CM = 4.5;
+function applyTileScale() {
+  const sc = Settings.tileScale();
+  if (!sc.real) return; // Board.render heeft de passende viewBox al gezet
+  const { minX, maxX, minY, maxY } = model.bounds;
+  const aspect = innerWidth / Math.max(1, innerHeight);
+  const pad = 0.15 * model.size;
+  const h = Math.max(sc.cm / TILE_UNIT_CM * model.size, maxY - minY + 2 * pad, (maxX - minX + 2 * pad) / aspect);
+  const w = h * Math.max(4, aspect * 1.5);
+  const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+  const vb = `${cx - w / 2} ${cy - h / 2} ${w} ${h}`;
+  $("board").setAttribute("viewBox", vb);
+  $("tokens").setAttribute("viewBox", vb);
 }
 
 // De kust (lagune + branding) volgt alleen echt land: onder de mist ligt nog open zee
@@ -817,7 +837,7 @@ $("board").addEventListener("click", (e) => {
 });
 
 // Zee-achtergrond, met de kust langs de tegels
-Sea.init($("sea"));
+Sea.init($("sea"), { video: true }); // videozee als proef: Sea.setMode("video") of ?zee=video
 newBoard();
 window.board = model; // handig om in de console te bekijken
 Boats.init($("boats"), $("board"), model);
