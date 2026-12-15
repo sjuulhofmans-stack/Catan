@@ -38,11 +38,11 @@ const Boats = (() => {
     svg = boardSvg;
     model = boardModel;
     window.addEventListener("resize", resize);
-    resize();
+    canvas.width = canvas.height = 0; // pas groot bij start(): 0×0 geeft het (GPU-)geheugen vrij
   }
 
   function resize() {
-    if (!canvas) return;
+    if (!canvas || !running) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     canvas.width = Math.round(innerWidth * dpr);
     canvas.height = Math.round(innerHeight * dpr);
@@ -52,6 +52,7 @@ const Boats = (() => {
     if (!canvas) return;
     if (running) stop(); // ander bord? dan alles opnieuw berekenen
     running = true;
+    resize();
     const s = model.size || 1;
     const far = Math.max(
       2,
@@ -73,7 +74,7 @@ const Boats = (() => {
     cancelAnimationFrame(raf);
     boats = [];
     reserved.clear();
-    ctx?.clearRect(0, 0, canvas.width, canvas.height);
+    if (canvas) canvas.width = canvas.height = 0; // leeg en geheugen vrij
   }
 
   // ---------- Geometrie ----------

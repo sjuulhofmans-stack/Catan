@@ -60,11 +60,11 @@ const Weather = (() => {
     for (let i = 0; i < 6; i++) sprites.cloud.push(makeSprite("4,10,24", 9));
     for (let i = 0; i < 4; i++) sprites.fog.push(makeSprite("225,235,240", 7));
     window.addEventListener("resize", resize);
-    resize();
+    canvas.width = canvas.height = 0; // pas groot bij start(): 0×0 geeft het (GPU-)geheugen vrij
   }
 
   function resize() {
-    if (!canvas) return;
+    if (!canvas || !running) return;
     canvas.width = Math.max(1, Math.round(innerWidth * RENDER_SCALE));
     canvas.height = Math.max(1, Math.round(innerHeight * RENDER_SCALE));
   }
@@ -135,6 +135,7 @@ const Weather = (() => {
   function start() {
     if (running || !canvas) return;
     running = true;
+    resize();
     islandR = Math.max(3, ...(model.tiles || []).map((t) => Math.hypot(t.center.x, t.center.y) / model.size + 1));
     wind.a = rand(0, Math.PI * 2);
     wind.target = wind.a;
@@ -153,7 +154,7 @@ const Weather = (() => {
   function stop() {
     running = false;
     cancelAnimationFrame(raf);
-    ctx?.clearRect(0, 0, canvas.width, canvas.height);
+    if (canvas) canvas.width = canvas.height = 0; // leeg en geheugen vrij
   }
 
   // ---------- Per frame ----------

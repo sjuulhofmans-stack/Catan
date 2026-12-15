@@ -78,8 +78,13 @@ const Glow = (() => {
     tokenSvg = tokenSvgEl;
     setModel(boardModel);
     addEventListener("resize", resize);
-    resize();
+    sleep();
   }
+
+  // Alleen een schermvullend canvas tijdens een lichtdans: 0×0 geeft het (GPU-)geheugen vrij
+  let awake = false;
+  function wake() { if (!awake) { awake = true; resize(); } }
+  function sleep() { awake = false; if (canvas) canvas.width = canvas.height = 0; }
 
   // Ander bord (bijv. een kaart uit de editor): tegels en buren opnieuw bepalen
   function setModel(boardModel) {
@@ -100,7 +105,7 @@ const Glow = (() => {
   }
 
   function resize() {
-    if (!canvas) return;
+    if (!canvas || !awake) return;
     dpr = Math.min(devicePixelRatio || 1, 2);
     const r = canvas.getBoundingClientRect();
     canvas.width = Math.max(1, Math.round(r.width * dpr));
@@ -1209,6 +1214,7 @@ const Glow = (() => {
       s.prep = s.dance.prep ? s.dance.prep(s) : {};
     }
     seq = s;
+    wake();
     last = performance.now();
     raf = requestAnimationFrame(frame);
   }
@@ -1220,7 +1226,7 @@ const Glow = (() => {
     seq = null;
     parts.length = 0;
     if (boardSvg) setDim(false);
-    if (ctx) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); }
+    sleep();
   }
 
   function phaseOf(s, el) {
