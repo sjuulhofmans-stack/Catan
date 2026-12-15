@@ -204,6 +204,8 @@ function rejectHost(text) {
 function setupPieces(kind) {
   return [...builds].filter(([, b]) => b.setupTurn === setupPos && b.kind === kind).map(([id]) => id);
 }
+// Opbouw: straten én boten van deze beurt (een dorp aan zee mag met een boot beginnen i.p.v. een straat)
+const setupWays = () => [...setupPieces("straat"), ...setupPieces("boot")];
 // Alle randen (land + open zee) en hoekpunten (land + zee), voor boten
 const allEdges = () => [...model.edges, ...(model.seaEdges ?? [])];
 const edgeById = (id) => model.edges.find((e) => e.id === id) ?? model.seaEdges?.find((e) => e.id === id);
@@ -258,7 +260,7 @@ function roadConnects(edge, seat) {
 }
 
 const edgeTouches = (edgeId, vertexId) => {
-  const e = model.edges.find((x) => x.id === edgeId);
+  const e = edgeById(edgeId);
   return e && (e.a === vertexId || e.b === vertexId);
 };
 
@@ -325,7 +327,7 @@ function handleHostMessage(msg) {
     setBuild(msg.id, b.kind === "stad" && b.from ? b.from : null);
     // Dorp uit de opbouw weg: de straat die eraan vastzat ook
     if (inSetup && b.kind === "dorp") {
-      for (const sid of setupPieces("straat")) {
+      for (const sid of setupWays()) {
         const stillAttached = setupPieces("dorp").some((d) => edgeTouches(sid, d));
         if (edgeTouches(sid, msg.id) && !stillAttached) setBuild(sid, null);
       }
@@ -390,16 +392,18 @@ function handleHostMessage(msg) {
       }
     }
     if (inSetup) {
-      if (msg.kind === "stad" || msg.kind === "boot") { rejectHost("In de opbouw alleen dorpen en straten"); return; }
+      if (msg.kind === "stad") { rejectHost("In de opbouw alleen dorpen, straten en boten"); return; }
       if (have) { rejectHost("Daar staat al iets"); return; }
-      const dorpen = setupPieces("dorp"), straten = setupPieces("straat");
+      // Per dorp een straat óf een boot (boot alleen als het dorp aan zee staat)
+      const dorpen = setupPieces("dorp"), straten = setupWays();
       if (msg.kind === "dorp" && dorpen.length >= q.n) { rejectHost(q.n === 1 ? "Het dorp staat er al" : "Beide dorpen staan er al"); return; }
-      if (msg.kind === "straat") {
-        if (straten.length >= q.n) { rejectHost(q.n === 1 ? "De straat staat er al" : "Beide straten staan er al"); return; }
-        // Aan een dorp van deze beurt dat nog geen straat heeft
+      if (isEdge) {
+        const wat = msg.kind === "boot" ? "boot" : "straat";
+        if (straten.length >= q.n) { rejectHost(q.n === 1 ? "De straat of boot ligt er al" : "Beide straten/boten liggen er al"); return; }
+        // Aan een dorp van deze beurt dat nog geen straat of boot heeft
         const free = dorpen.filter((d) => !straten.some((s) => edgeTouches(s, d)));
         if (!free.some((d) => edgeTouches(msg.id, d))) {
-          rejectHost(dorpen.length ? "De straat moet aan het nieuwe dorp liggen" : "Zet eerst het dorp");
+          rejectHost(dorpen.length ? `De ${wat} moet aan het nieuwe dorp liggen` : "Zet eerst het dorp");
           return;
         }
       }
