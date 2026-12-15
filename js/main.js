@@ -780,7 +780,8 @@ function newBoard() {
 
 // Tegelmaat "9 cm" (Settings.tileScale()): een tegel is 2 bordeenheden breed (flat-top, size 1), dus
 // 1 eenheid = 4,5 cm en het beeld (fullscreen, cm hoog op tafel) is cm / 4,5 eenheden hoog. De viewBox
-// is veel breder dan nodig, zodat de schermhoogte altijd de schaal bepaalt (ook na fullscreen/resize).
+// is smaller dan het scherm (meet = min(breedte, hoogte)), zodat de schermhoogte altijd de schaal bepaalt,
+// ook na fullscreen/resize; wat links en rechts buiten de viewBox valt, blijft gewoon zichtbaar.
 // Past het eiland zo niet in beeld, dan toch passend (kleiner dan 9 cm) in plaats van afgesneden.
 const TILE_UNIT_CM = 4.5;
 function applyTileScale() {
@@ -790,7 +791,7 @@ function applyTileScale() {
   const aspect = innerWidth / Math.max(1, innerHeight);
   const pad = 0.15 * model.size;
   const h = Math.max(sc.cm / TILE_UNIT_CM * model.size, maxY - minY + 2 * pad, (maxX - minX + 2 * pad) / aspect);
-  const w = h * Math.max(4, aspect * 1.5);
+  const w = h * 0.5;
   const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
   const vb = `${cx - w / 2} ${cy - h / 2} ${w} ${h}`;
   $("board").setAttribute("viewBox", vb);
@@ -799,7 +800,16 @@ function applyTileScale() {
 
 // De kust (lagune + branding) volgt alleen echt land: onder de mist ligt nog open zee
 function updateSeaShore() {
-  Sea.setBoard($("board"), { size: model.size, tiles: model.tiles.filter((t) => t.terrain !== Board.MIST), fishgrounds: model.fishgrounds });
+  // Tegelmaat 9 cm: er is meer zee in beeld, dus tot de schermhoeken exact rekenen (anders een ronde naad)
+  let opts;
+  if (Settings.tileScale().real) {
+    const [vx, vy, , vh] = ($("board").getAttribute("viewBox") || "").split(/[\s,]+/).map(Number);
+    if (Number.isFinite(vh)) {
+      const vw = vh * innerWidth / Math.max(1, innerHeight);
+      opts = { exactRange: Math.ceil(Math.hypot(vw, vh) / 2 + Math.hypot(vx + vh * 0.25, vy + vh / 2)) };
+    }
+  }
+  Sea.setBoard($("board"), { size: model.size, tiles: model.tiles.filter((t) => t.terrain !== Board.MIST), fishgrounds: model.fishgrounds }, opts);
 }
 
 // ---------- Mist ontdekken ----------
