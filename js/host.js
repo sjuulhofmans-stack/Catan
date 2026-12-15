@@ -341,6 +341,8 @@ function renderBoard() {
     g.append(n);
     tokens.append(g);
   }
+  // Zeevakken: subtiel randje, net als op het bord (onder alles)
+  if (board.seaGrid) tiles.prepend(el("path", { class: "h-sea-grid", d: board.seaGrid }));
   renderBuilds();
   renderRover();
 }
