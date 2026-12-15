@@ -165,6 +165,17 @@ body.game-started .tile {
   animation-delay: calc(0.6s + var(--ring, 0) * 0.5s);
 }
 
+/* Zeevakken: heel subtiel randje (Board.render, #layer-sea-grid), komt na de tegels op */
+.sea-grid {
+  fill: none;
+  stroke: rgba(225, 245, 255, 0.16);
+  stroke-width: 0.018;
+  stroke-linecap: round;
+  opacity: 0;
+  pointer-events: none;
+}
+body.game-started .sea-grid { animation: fade-in 2s ease forwards 2.6s; }
+
 @keyframes tile-in {
   from { opacity: 0; transform: scale(0.6); }
   to   { opacity: 1; transform: scale(1); }
