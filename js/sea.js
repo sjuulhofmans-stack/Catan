@@ -250,24 +250,10 @@ const Sea = (() => {
 
   let running = false;
 
+  let recoverTimer = null, recoverTries = 0;
+
   function init(el) {
-    canvas = el;
-    // Raakt de GPU de context kwijt (bijv. als de 3D-dobbelstenen de GPU even laten vastlopen), dan zou het
-    // canvas zwart blijven. Daarom: terugval op de CSS-zee en de shader opnieuw opbouwen zodra het kan.
-    canvas.addEventListener("webglcontextlost", (e) => {
-      e.preventDefault(); // anders komt de context nooit terug
-      running = false;
-      canvas.classList.add("lost");
-      document.body.classList.add("sea-fallback");
-      console.warn("Zee: WebGL-context kwijt, wacht op herstel");
-    });
-    canvas.addEventListener("webglcontextrestored", () => {
-      console.info("Zee: WebGL-context hersteld");
-      if (setupGL()) {
-        canvas.classList.remove("lost");
-        document.body.classList.remove("sea-fallback");
-      }
-    });
+    attach(el);
     window.addEventListener("resize", resize);
     // Geen WebGL (bijv. Chrome heeft de GPU uitgezet na een paar crashes): een canvas waarvan de WebGL-context
     // mislukt tekent Chrome wit over het hele scherm. Daarom onzichtbaar maken en de stilstaande zee eronder tonen.
@@ -275,7 +261,66 @@ const Sea = (() => {
       canvas.classList.add("no-webgl", "lost");
       document.body.classList.add("sea-fallback");
       console.warn("Zee: geen WebGL, stilstaande zee");
+      scheduleRecover();
     }
+    // Terug uit slaap/ander tabblad: meteen proberen i.p.v. op de timer te wachten
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && canvas.classList.contains("lost")) tryRestore();
+    });
+  }
+
+  function attach(el) {
+    canvas = el;
+    // Raakt de GPU de context kwijt (GPU-reset, scherm/laptop even in slaap, de 3D-dobbelstenen), dan zou het
+    // canvas zwart/wit blijven. Daarom: terugval op de CSS-zee en zelf actief herstellen (recover).
+    canvas.addEventListener("webglcontextlost", (e) => {
+      e.preventDefault(); // anders komt de context nooit terug
+      if (el !== canvas) return;
+      console.warn("Zee: WebGL-context kwijt, herstel volgt");
+      markLost();
+    });
+    canvas.addEventListener("webglcontextrestored", () => {
+      if (el !== canvas) return;
+      console.info("Zee: WebGL-context hersteld");
+      tryRestore();
+    });
+  }
+
+  function markLost() {
+    running = false;
+    canvas.classList.add("lost");
+    document.body.classList.add("sea-fallback");
+    scheduleRecover();
+  }
+
+  // Herstel: niet wachten op webglcontextrestored (komt soms nooit, bijv. als het verlies alleen via het vangnet
+  // in frame() werd gezien). Elke paar seconden: is de context terug, shader opnieuw opbouwen; anders een vers
+  // canvas in de plaats zetten (nieuwe context). Gebruiker 2026-12-15: na een paar minuten stilstaand bleef de zee blauw.
+  function scheduleRecover() {
+    clearTimeout(recoverTimer);
+    const wait = Math.min(30000, 2000 + recoverTries * 1000);
+    recoverTimer = setTimeout(tryRestore, wait);
+  }
+
+  function tryRestore() {
+    clearTimeout(recoverTimer);
+    if (running && gl && !gl.isContextLost()) return;
+    if (document.visibilityState !== "visible") { scheduleRecover(); return; } // pas als het scherm weer zichtbaar is
+    recoverTries++;
+    if (!(gl && !gl.isContextLost() && setupGL())) {
+      // Vers canvas: de oude context blijft dood. Onzichtbaar (.lost) tot de shader werkt (mislukt = wit).
+      const fresh = canvas.cloneNode(false);
+      fresh.classList.add("lost");
+      fresh.classList.remove("no-webgl");
+      canvas.replaceWith(fresh);
+      attach(fresh);
+      gl = null;
+      if (!setupGL()) { scheduleRecover(); return; }
+    }
+    console.info("Zee: weer actief na herstel");
+    recoverTries = 0;
+    canvas.classList.remove("lost", "no-webgl");
+    document.body.classList.remove("sea-fallback");
   }
 
   // Pauze tijdens een 3D-worp: zee en dobbelstenen tegelijk in WebGL liet het GPU-proces op de Iris Xe soms
@@ -370,12 +415,7 @@ const Sea = (() => {
   function frame(now) {
     if (!running || !gl) { running = false; return; }
     // Vangnet: niet altijd komt er een webglcontextlost-melding; een dood canvas tekent Chrome wit
-    if (gl.isContextLost()) {
-      running = false;
-      canvas.classList.add("lost");
-      document.body.classList.add("sea-fallback");
-      return;
-    }
+    if (gl.isContextLost()) { markLost(); return; }
     const dt = Math.min(0.1, (now - lastFrame) / 1000);
     lastFrame = now;
     if (paused) { requestAnimationFrame(frame); return; } // laatste beeld blijft staan
