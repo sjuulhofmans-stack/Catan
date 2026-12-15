@@ -937,6 +937,7 @@ function startGame() {
   clearTimeout(autoStartTimer);
   $("test-controls").hidden = playDiceMode() !== "none"; // testbord of zonder dobbeltelefoons: knop onderin
   resetTurns();
+  initDice(); // nu pas de 3D-dobbelstenen (WebGL), zie initDice
   DevCards.newGame(model); // stapel ontwikkelingskaarten volgens het menu, nog niets gespeeld
   sendDev();
   if (!withPhones) quickStart(); // testbord: startposities staan al, meteen dobbelen
@@ -1703,10 +1704,11 @@ function updateDiceView() {
 }
 window.addEventListener("resize", updateDiceView);
 
-// De dobbelaar meteen aanmaken en opwarmen zodra de module (three.js via internet) geladen is,
-// in plaats van bij de eerste worp: anders haperen de stenen die eerste keer (shaders, textures, natuurkunde).
+// De dobbelaar pas aanmaken als het spel begint (en opwarmen, anders hapert de eerste worp: shaders, textures,
+// natuurkunde), en weer weggooien bij terug naar het menu. Zo bestaat zijn WebGL-context nooit tijdens menu en
+// lobby, waar de zee zich opneemt (videozee, js/sea.js): de GPU heeft nooit twee zware WebGL-klussen tegelijk.
 function initDice() {
-  if (diceRoller || !window.DiceRoller) return;
+  if (diceRoller || !window.DiceRoller || !gameStarted) return;
   try {
     diceRoller = new window.DiceRoller($("dice-layer"));
     // De zee pauzeert zolang de stenen in beeld zijn (minder GPU-werk tegelijk, zie Sea.pause); hide() = stenen weg
@@ -1719,8 +1721,14 @@ function initDice() {
     console.warn("Dobbelstenen konden niet starten:", err);
   }
 }
-window.addEventListener("dice-ready", initDice);
-initDice();
+window.addEventListener("dice-ready", initDice); // module later geladen dan de spelstart
+
+function disposeDice() {
+  if (!diceRoller) return;
+  try { diceRoller.dispose(); } catch (err) { console.warn("Dobbelstenen opruimen mislukt:", err); }
+  diceRoller = null;
+  Sea.pause(false); // een worp die nog liep had de zee gepauzeerd
+}
 
 // Tegels voor de tegelrimpel (js/dice-fx.js): schermpositie binnen #table
 function fxTiles(filter) {
@@ -1859,7 +1867,7 @@ function goToMainMenu() {
   gameStarted = false;
   resetTurns();
   Sea.setShore(false);
-  diceRoller?.hide();
+  disposeDice(); // WebGL-context weg zolang er niet gespeeld wordt
   DiceFx.clear();
   TurnFx.stop();
   StartFx.stop();
