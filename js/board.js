@@ -121,7 +121,10 @@ const Board = (() => {
         seaEdges.set(k, { id: `s${seaEdges.size}`, a: a.id, b: b.id, tileIds: [], sea: true });
       }
     }
-    return { seaVertices: [...seaVertices.values()], seaEdges: [...seaEdges.values()] };
+    // Zeevakken (voor het lichte randje in render): editorkaart = de zeevakken + de rand rond het land,
+    // standaardbord = de ring zee om het eiland
+    const seaHexes = [...sea.values()].map((h) => ({ q: h.q, r: h.r, center: pixel(h) }));
+    return { seaVertices: [...seaVertices.values()], seaEdges: [...seaEdges.values()], seaHexes };
   }
 
   // Havens uit de editor: op rand `dir` van landtegel (q, r), richting zee
@@ -463,12 +466,36 @@ const Board = (() => {
       debugLayer.append(label);
     }
 
+    // Zeevakken: heel subtiel randje, zodat je ziet welke vakken zee zijn (waar boten kunnen liggen).
+    // Elke rand één keer; randen aan land/mist niet (die zijn al de rand van de tegel).
+    const seaGridLayer = el("g", { id: "layer-sea-grid" });
+    if (model.seaHexes?.length) {
+      const key = (p) => `${Math.round(p.x * 1000)},${Math.round(p.y * 1000)}`;
+      const landEdges = new Set();
+      for (const t of model.tiles) {
+        for (let i = 0; i < 6; i++) landEdges.add([key(t.corners[i]), key(t.corners[(i + 1) % 6])].sort().join("|"));
+      }
+      const seen = new Set();
+      let d = "";
+      for (const hx of model.seaHexes) {
+        const pts = Hex.corners(hx.center, s);
+        for (let i = 0; i < 6; i++) {
+          const a = pts[i], b = pts[(i + 1) % 6];
+          const k = [key(a), key(b)].sort().join("|");
+          if (seen.has(k) || landEdges.has(k)) continue;
+          seen.add(k);
+          d += `M${a.x.toFixed(3)} ${a.y.toFixed(3)}L${b.x.toFixed(3)} ${b.y.toFixed(3)}`;
+        }
+      }
+      if (d) seaGridLayer.append(el("path", { class: "sea-grid", d }));
+    }
+
     for (const v of model.vertices) {
       debugLayer.append(el("circle", { class: "vertex", cx: v.x, cy: v.y, r: 0.05 * model.size, "data-vertex": v.id }));
     }
 
-    if (tokenSvg) { svg.append(decorLayer, harborLayer, tileLayer, badgeLayer, debugLayer); tokenSvg.append(tokenLayer); }
-    else svg.append(decorLayer, harborLayer, tileLayer, badgeLayer, tokenLayer, debugLayer);
+    if (tokenSvg) { svg.append(seaGridLayer, decorLayer, harborLayer, tileLayer, badgeLayer, debugLayer); tokenSvg.append(tokenLayer); }
+    else svg.append(seaGridLayer, decorLayer, harborLayer, tileLayer, badgeLayer, tokenLayer, debugLayer);
   }
 
   return {
