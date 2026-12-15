@@ -405,6 +405,30 @@ const Board = (() => {
     return node;
   }
 
+  // Randje om de zeevakken als SVG-pad (ook naar de hosttelefoon): elke rand één keer, niet de randen
+  // aan land/mist (die zijn al de rand van de tegel)
+  function seaGridPath(model) {
+    if (!model.seaHexes?.length) return "";
+    const key = (p) => `${Math.round(p.x * 1000)},${Math.round(p.y * 1000)}`;
+    const landEdges = new Set();
+    for (const t of model.tiles) {
+      for (let i = 0; i < 6; i++) landEdges.add([key(t.corners[i]), key(t.corners[(i + 1) % 6])].sort().join("|"));
+    }
+    const seen = new Set();
+    let d = "";
+    for (const hx of model.seaHexes) {
+      const pts = Hex.corners(hx.center, model.size);
+      for (let i = 0; i < 6; i++) {
+        const a = pts[i], b = pts[(i + 1) % 6];
+        const k = [key(a), key(b)].sort().join("|");
+        if (seen.has(k) || landEdges.has(k)) continue;
+        seen.add(k);
+        d += `M${a.x.toFixed(3)} ${a.y.toFixed(3)}L${b.x.toFixed(3)} ${b.y.toFixed(3)}`;
+      }
+    }
+    return d;
+  }
+
   // tokenSvg (optioneel): aparte SVG met dezelfde viewBox voor de nummerfiches, zodat er een
   // lichtlaag tussen tegels en fiches kan liggen.
   function render(svg, model, { padding = 0.6, tokenSvg = null } = {}) {
@@ -469,26 +493,8 @@ const Board = (() => {
     // Zeevakken: heel subtiel randje, zodat je ziet welke vakken zee zijn (waar boten kunnen liggen).
     // Elke rand één keer; randen aan land/mist niet (die zijn al de rand van de tegel).
     const seaGridLayer = el("g", { id: "layer-sea-grid" });
-    if (model.seaHexes?.length) {
-      const key = (p) => `${Math.round(p.x * 1000)},${Math.round(p.y * 1000)}`;
-      const landEdges = new Set();
-      for (const t of model.tiles) {
-        for (let i = 0; i < 6; i++) landEdges.add([key(t.corners[i]), key(t.corners[(i + 1) % 6])].sort().join("|"));
-      }
-      const seen = new Set();
-      let d = "";
-      for (const hx of model.seaHexes) {
-        const pts = Hex.corners(hx.center, s);
-        for (let i = 0; i < 6; i++) {
-          const a = pts[i], b = pts[(i + 1) % 6];
-          const k = [key(a), key(b)].sort().join("|");
-          if (seen.has(k) || landEdges.has(k)) continue;
-          seen.add(k);
-          d += `M${a.x.toFixed(3)} ${a.y.toFixed(3)}L${b.x.toFixed(3)} ${b.y.toFixed(3)}`;
-        }
-      }
-      if (d) seaGridLayer.append(el("path", { class: "sea-grid", d }));
-    }
+    const seaD = seaGridPath(model);
+    if (seaD) seaGridLayer.append(el("path", { class: "sea-grid", d: seaD }));
 
     for (const v of model.vertices) {
       debugLayer.append(el("circle", { class: "vertex", cx: v.x, cy: v.y, r: 0.05 * model.size, "data-vertex": v.id }));
@@ -499,7 +505,7 @@ const Board = (() => {
   }
 
   return {
-    createModel, render, assignRandomTerrain, assignNumbers, drawHarbor, ensureHarborDefs, revealMist, setRolled,
+    createModel, render, seaGridPath, assignRandomTerrain, assignNumbers, drawHarbor, ensureHarborDefs, revealMist, setRolled,
     HARBOR_TYPES, PIER_T, LAND, DIRS, MIST, MIST_LIFT_MS, LAKE_NUMBERS, hits,
   };
 })();

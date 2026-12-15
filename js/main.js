@@ -134,6 +134,7 @@ function sendBoardToHost() {
     players: cfg ? cfg.players.map((p) => ({ seat: p.seat, name: p.name, color: p.color })) : [],
     host: cfg?.host ?? null,
     fishgrounds: (model.fishgrounds ?? []).map((f) => ({ id: f.id, number: f.number, band: f.band, r: f.r, token: f.token })),
+    seaGrid: Board.seaGridPath(model), // subtiel randje om de zeevakken (SVG-pad)
   });
   sendBuilds();
   sendDev();
