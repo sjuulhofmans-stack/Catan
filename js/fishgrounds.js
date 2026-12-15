@@ -5,6 +5,9 @@
 //
 // Opslag in een editorkaart: map.fishgrounds = [{ q, r, dir }]: landtegel (q, r), haak om de hoek tussen
 // de randen in richting Board.DIRS[dir] en Board.DIRS[(dir + 1) % 6].
+// Binnenhoek (inner: true, "180° gedraaid"): de haak ligt in een inham van de kust. Zelfde hoekpunt van tegel
+// (q, r) (tussen rand dir en dir+1), maar daar ligt aan één kant nog een landtegel: de haak loopt langs de
+// kustrand van (q, r) en de kustrand van die buurtegel, in het zeevak ertussen.
 // Het water zelf tekent de zee-shader (js/sea.js); hier: model, fiche, markering en de vissen (vanuit tile-life.js).
 const FishGrounds = (() => {
   const SVG_NS = "http://www.w3.org/2000/svg";
@@ -30,13 +33,15 @@ const FishGrounds = (() => {
   //   inset: dezelfde haak ROUND kleiner; met afstand − ROUND geeft dat afgeronde hoeken (shader, SVG)
   //   at(s, off): punt op de band (s 0..1 langs de haak, off 0..1 van kust naar buiten) + richting
   //   token: plek van het getalfiche (in de knik)
-  function shape(P, center, size = 1) {
+  // toward (binnenhoek): de normalen wijzen naar dit punt (midden van het zeevak) in plaats van weg van center
+  function shape(P, center, size = 1, toward = null) {
     const B = WIDTH * size, r = ROUND * size;
-    const out = (a, b) => { // normaal van rand a-b, weg van het tegelmidden
+    const out = (a, b) => { // normaal van rand a-b, weg van het tegelmidden (of naar het zeevak)
       const d = unit(sub(b, a));
       let n = { x: -d.y, y: d.x };
       const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-      if ((m.x - center.x) * n.x + (m.y - center.y) * n.y < 0) n = { x: -n.x, y: -n.y };
+      const side = toward ? (toward.x - m.x) * n.x + (toward.y - m.y) * n.y : (m.x - center.x) * n.x + (m.y - center.y) * n.y;
+      if (side < 0) n = { x: -n.x, y: -n.y };
       return n;
     };
     const n1 = out(P[0], P[1]), n2 = out(P[1], P[2]);
@@ -88,8 +93,29 @@ const FishGrounds = (() => {
     return { tileId: t.id, dir, vertexIds, edgeIds: [e1.id, e2.id] };
   }
 
+  // Binnenhoek: hoekpunt tussen rand dir en dir+1 van tegel t, waar precies één van die twee randen aan een
+  // andere landtegel L grenst; de haak loopt langs de kustrand van t en de kustrand van L bij dat hoekpunt.
+  function candidateInner(model, t, dir, ctx) {
+    if (!t || !t.terrain || t.terrain === Board.MIST) return null;
+    const i = edgeIndex(dir, model.size);
+    const eA = ctx.eById.get(t.edgeIds[i]), eB = ctx.eById.get(t.edgeIds[(i + 1) % 6]);
+    if (!eA || !eB) return null;
+    const vid = t.vertexIds[(i + 1) % 6];
+    let shared, coastA;
+    if (eA.tileIds.length === 2 && eB.tileIds.length === 1) { shared = eA; coastA = eB; }
+    else if (eA.tileIds.length === 1 && eB.tileIds.length === 2) { shared = eB; coastA = eA; }
+    else return null;
+    const L = ctx.tById.get(shared.tileIds.find((id) => id !== t.id));
+    if (!L || L.terrain === Board.MIST) return null;
+    const coastL = L.edgeIds.map((id) => ctx.eById.get(id)).find((e) => e && e.id !== shared.id && (e.a === vid || e.b === vid));
+    if (!coastL || coastL.tileIds.length !== 1) return null;
+    if (ctx.harbor.has(coastA.id) || ctx.harbor.has(coastL.id)) return null;
+    const other = (e) => (e.a === vid ? e.b : e.a);
+    return { tileId: t.id, dir, inner: true, landId: L.id, vertexIds: [other(coastA), vid, other(coastL)], edgeIds: [coastA.id, coastL.id] };
+  }
+
   function context(model) {
-    return { eById: new Map(model.edges.map((e) => [e.id, e])), harbor: harborEdges(model) };
+    return { eById: new Map(model.edges.map((e) => [e.id, e])), tById: new Map(model.tiles.map((t) => [t.id, t])), harbor: harborEdges(model) };
   }
 
   function finish(model, list) {
@@ -98,7 +124,10 @@ const FishGrounds = (() => {
     return list.map((c, k) => {
       const t = tById.get(c.tileId);
       const P = c.vertexIds.map((id) => { const v = vById.get(id); return { x: v.x, y: v.y }; });
-      return { id: `f${k}`, ...c, P, ...shape(P, t.center, model.size) };
+      // Binnenhoek: het zeevak ligt tegenover beide landtegels (midden = 3·hoekpunt − beide tegelmiddens)
+      const L = c.inner ? tById.get(c.landId) : null;
+      const toward = L ? { x: 3 * P[1].x - t.center.x - L.center.x, y: 3 * P[1].y - t.center.y - L.center.y } : null;
+      return { id: `f${k}`, ...c, P, ...shape(P, t.center, model.size, toward) };
     });
   }
 
@@ -121,9 +150,14 @@ const FishGrounds = (() => {
   function auto(model, count = COUNT) {
     const ctx = context(model);
     const all = [];
+    const seen = new Set(); // een binnenhoek is vanaf beide landtegels te vinden: één keer
     for (const t of model.tiles) for (let d = 0; d < 6; d++) {
-      const c = candidate(model, t, d, ctx);
-      if (c) { const v = model.vertices.find((x) => x.id === c.vertexIds[1]); all.push({ ...c, angle: Math.atan2(v.y, v.x) }); }
+      for (const c of [candidate(model, t, d, ctx), candidateInner(model, t, d, ctx)]) {
+        if (!c || (c.inner && seen.has(c.vertexIds[1]))) continue;
+        if (c.inner) seen.add(c.vertexIds[1]);
+        const v = model.vertices.find((x) => x.id === c.vertexIds[1]);
+        all.push({ ...c, angle: Math.atan2(v.y, v.x) });
+      }
     }
     let best = [], bestScore = -Infinity;
     for (let attempt = 0; attempt < 120; attempt++) {
@@ -147,7 +181,7 @@ const FishGrounds = (() => {
       if (score > bestScore) { bestScore = score; best = pick; }
     }
     const nums = numbers(best.length);
-    return best.map((c, k) => ({ tileId: c.tileId, dir: c.dir, vertexIds: c.vertexIds, edgeIds: c.edgeIds, number: nums[k] }));
+    return best.map((c, k) => ({ tileId: c.tileId, dir: c.dir, inner: c.inner, landId: c.landId, vertexIds: c.vertexIds, edgeIds: c.edgeIds, number: nums[k] }));
   }
 
   // Uit een editorkaart: ongeldige (geen kust meer, op een haven, hoekpunt al bezet) vallen weg
@@ -156,7 +190,7 @@ const FishGrounds = (() => {
     const tById = new Map(model.tiles.map((t) => [`${t.q},${t.r}`, t]));
     const used = new Set(), out = [];
     for (const f of map.fishgrounds || []) {
-      const c = candidate(model, tById.get(`${f.q},${f.r}`), f.dir, ctx);
+      const c = (f.inner ? candidateInner : candidate)(model, tById.get(`${f.q},${f.r}`), f.dir, ctx);
       if (!c || c.vertexIds.some((v) => used.has(v))) continue;
       c.vertexIds.forEach((v) => used.add(v));
       out.push({ ...c, number: NUMBERS.includes(f.number) ? f.number : null });
@@ -293,5 +327,5 @@ const FishGrounds = (() => {
     }
   }
 
-  return { build, render, setRolled, hits, shape, edgeIndex, candidate, context, roundPath, school, drawSchool, NUMBERS, WIDTH, ROUND };
+  return { build, render, setRolled, hits, shape, edgeIndex, candidate, candidateInner, context, roundPath, school, drawSchool, NUMBERS, WIDTH, ROUND };
 })();
