@@ -168,8 +168,8 @@ body.game-started .tile {
 /* Zeevakken: heel subtiel randje (Board.render, #layer-sea-grid), komt na de tegels op */
 .sea-grid {
   fill: none;
-  stroke: rgba(225, 245, 255, 0.16);
-  stroke-width: 0.018;
+  stroke: rgba(225, 245, 255, 0.28);
+  stroke-width: 0.024;
   stroke-linecap: round;
   opacity: 0;
   pointer-events: none;
