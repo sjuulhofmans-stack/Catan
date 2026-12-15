@@ -43,12 +43,16 @@ const DiceFx = (() => {
     if (!under || !over) return false;
     cu = under.getContext("2d");
     co = over.getContext("2d");
-    resize();
+    sleep();
     addEventListener("resize", resize);
     return true;
   }
+  // Twee schermvullende canvassen alleen zolang er een effect loopt: 0×0 geeft het (GPU-)geheugen vrij
+  let awake = false;
+  function wake() { if (!awake) { awake = true; resize(); } }
+  function sleep() { awake = false; if (under) for (const c of [under, over]) c.width = c.height = 0; }
   function resize() {
-    if (!under) return;
+    if (!under || !awake) return;
     dpr = Math.min(1.5, devicePixelRatio || 1);
     W = under.clientWidth; H = under.clientHeight;
     for (const c of [under, over]) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
@@ -59,7 +63,7 @@ const DiceFx = (() => {
     items.push({ t0: performance.now() + delay, dur, layer, draw });
     run();
   }
-  function run() { if (!raf && under) raf = requestAnimationFrame(loop); }
+  function run() { if (!raf && under) { wake(); raf = requestAnimationFrame(loop); } }
 
   function loop(now) {
     raf = 0;
@@ -80,7 +84,7 @@ const DiceFx = (() => {
     if (slowV > 0) drawVignette(co, slowV);
     const trailLeft = hist.length && now - hist[hist.length - 1].t < 400;
     if (items.length || throwing || wind || slowV > 0 || trailLeft) raf = requestAnimationFrame(loop);
-    else for (const c of [cu, co]) { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, c.canvas.width, c.canvas.height); }
+    else sleep();
   }
 
   // ---------- Aanloop ----------
@@ -343,7 +347,7 @@ const DiceFx = (() => {
     clear() {
       items = []; hist = []; plan = null; throwing = false; wind = null; slowV = 0; rareItem = null;
       shakeAnim?.cancel(); shakeAnim = null;
-      if (cu) for (const c of [cu, co]) { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, c.canvas.width, c.canvas.height); }
+      if (!raf) sleep(); // loopt de lus nog, dan valt hij volgende frame vanzelf in slaap
     },
   };
 })();

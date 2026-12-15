@@ -32,7 +32,13 @@ const Mist = (() => {
     model = boardModel;
     loadSprites();
     window.addEventListener("resize", resize);
-    resize();
+    release(); // pas groot als er mist te tekenen is: 0×0 geeft het (GPU-)geheugen vrij
+  }
+
+  function release() {
+    if (!canvas) return;
+    canvas.width = canvas.height = maskCanvas.width = maskCanvas.height = 0;
+    maskKey = "";
   }
 
   // SVG-plaatjes één keer naar een canvas tekenen (een SVG elk frame schalen is duur)
@@ -52,7 +58,7 @@ const Mist = (() => {
   }
 
   function resize() {
-    if (!canvas) return;
+    if (!canvas || !running || !mists.length) return;
     canvas.width = maskCanvas.width = Math.max(1, Math.round(innerWidth * SCALE));
     canvas.height = maskCanvas.height = Math.max(1, Math.round(innerHeight * SCALE));
     maskKey = "";
@@ -81,7 +87,7 @@ const Mist = (() => {
   function stop() {
     running = false;
     cancelAnimationFrame(raf);
-    ctx?.clearRect(0, 0, canvas.width, canvas.height);
+    release();
   }
 
   // De mist van deze tegel trekt op
@@ -153,7 +159,8 @@ const Mist = (() => {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     mists = mists.filter((mt) => mt.lift == null || clock - mt.lift < LIFT_S + 0.1);
-    if (!mists.length) return;
+    if (!mists.length) { if (canvas.width) release(); return; } // geen (mist meer): canvas weg
+    if (!canvas.width) resize();
     const m = svg.getScreenCTM();
     if (!m) return;
     const k = canvas.width / Math.max(1, innerWidth);

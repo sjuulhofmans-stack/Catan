@@ -23,11 +23,16 @@ const TurnFx = (() => {
     banner.innerHTML = `<span class="turn-banner-chip"><span></span></span><span class="turn-banner-texts"><span class="turn-banner-name"></span><span class="turn-banner-sub">is aan de beurt</span></span>`;
     canvas.after(banner);
     window.addEventListener("resize", resize);
-    resize();
+    sleep();
   }
 
+  // Alleen een schermvullend canvas zolang er iets vliegt: 0×0 geeft het (GPU-)geheugen vrij
+  let awake = false;
+  function wake() { if (!awake) { awake = true; resize(); } }
+  function sleep() { awake = false; if (canvas) canvas.width = canvas.height = 0; }
+
   function resize() {
-    if (!canvas) return;
+    if (!canvas || !awake) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     canvas.width = Math.round(innerWidth * dpr);
     canvas.height = Math.round(innerHeight * dpr);
@@ -97,6 +102,7 @@ const TurnFx = (() => {
 
   function kick() {
     if (raf) return;
+    wake();
     last = performance.now();
     raf = requestAnimationFrame(frame);
   }
@@ -184,7 +190,7 @@ const TurnFx = (() => {
 
     ctx.globalCompositeOperation = "source-over";
     if (comet || sparks.length || rings.length) raf = requestAnimationFrame(frame);
-    else { raf = 0; ctx.clearRect(0, 0, innerWidth, innerHeight); }
+    else { raf = 0; sleep(); }
   }
 
   function stop() {
@@ -196,7 +202,7 @@ const TurnFx = (() => {
     document.querySelectorAll(".turn-arrive").forEach((p) => p.classList.remove("turn-arrive"));
     if (raf) cancelAnimationFrame(raf);
     raf = 0;
-    ctx?.clearRect(0, 0, innerWidth, innerHeight);
+    sleep();
   }
 
   return { init, play, stop };

@@ -24,6 +24,7 @@ const StartFx = (() => {
     cv = document.getElementById("startfx");
     if (!cv) return false;
     c = cv.getContext("2d");
+    cv.width = cv.height = 0; // pas groot tijdens play(): 0×0 geeft het (GPU-)geheugen vrij
     return true;
   }
 
@@ -55,7 +56,7 @@ const StartFx = (() => {
     cancelAnimationFrame(raf); raf = 0;
     if (cur && !cur.done) { cur.done = true; cur.onDone && cur.onDone(); } // nooit een spel laten hangen
     cur = null;
-    if (c && cv) { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); }
+    if (cv) cv.width = cv.height = 0; // leeg en geheugen vrij
   }
 
   // ---------- Tegels (WAAPI op tegelplaatje en fiche) ----------

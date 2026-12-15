@@ -26,11 +26,11 @@ const TileLife = (() => {
     model = boardModel;
     if (skipTile) excluded = skipTile;
     window.addEventListener("resize", resize);
-    resize();
+    canvas.width = canvas.height = 0; // pas groot bij start(): 0×0 geeft het (GPU-)geheugen vrij
   }
 
   function resize() {
-    if (!canvas) return;
+    if (!canvas || !running) return;
     const dpr = Math.min(1.5, window.devicePixelRatio || 1);
     canvas.width = Math.round(innerWidth * dpr);
     canvas.height = Math.round(innerHeight * dpr);
@@ -76,6 +76,7 @@ const TileLife = (() => {
   function start() {
     if (running || !canvas) return;
     running = true;
+    resize();
     build();
     last = performance.now();
     raf = requestAnimationFrame(frame);
@@ -84,7 +85,7 @@ const TileLife = (() => {
   function stop() {
     running = false;
     cancelAnimationFrame(raf);
-    ctx?.clearRect(0, 0, canvas.width, canvas.height);
+    if (canvas) canvas.width = canvas.height = 0; // leeg en geheugen vrij
   }
 
   // ---------- Per frame ----------
