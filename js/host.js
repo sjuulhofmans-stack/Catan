@@ -145,7 +145,8 @@ function onMessage(msg) {
       if (setup) {
         const next = setup.dorp > setup.straat ? "straat" : setup.dorp < setup.need ? "dorp" : null;
         const changed = !prevSetup || prevSetup.dorp !== setup.dorp || prevSetup.straat !== setup.straat || prevSetup.need !== setup.need;
-        if (next && (changed || tool === "stad")) selectTool(next);
+        // Straat of boot: wie zelf Boot gekozen heeft, houdt Boot
+        if (next && (changed || tool === "stad") && !(next === "straat" && tool === "boot")) selectTool(next);
       } else if (tool === "stad" && phase === "setup") selectTool("dorp");
       renderTurn();
       renderPlayers();
@@ -248,7 +249,7 @@ function renderTools() {
   const noBuild = !started || phase === "startroll" || phase === "busy";
   document.querySelectorAll("#tools [data-tool]").forEach((b) => {
     const t = b.dataset.tool;
-    b.disabled = noBuild || (phase === "setup" && ["stad", "boot", "verzet"].includes(t)) || (t === "verzet" && shipMoved);
+    b.disabled = noBuild || (phase === "setup" && ["stad", "verzet"].includes(t)) || (t === "verzet" && shipMoved);
   });
   if (document.querySelector(`#tools [data-tool="${tool}"]`)?.disabled && !noBuild) selectTool("dorp");
   if (noBuild) $("btn-undo").disabled = true;
@@ -512,7 +513,7 @@ function renderTurn() {
       text = `Opbouw: ${current.name}`;
       sub = setup.dorp >= n && setup.straat >= n
         ? "Klaar: speler eindigt de beurt"
-        : `Dorp ${Math.min(setup.dorp, n)}/${n} · straat ${Math.min(setup.straat, n)}/${n}`;
+        : `Dorp ${Math.min(setup.dorp, n)}/${n} · straat/boot ${Math.min(setup.straat, n)}/${n}`;
     } else if (treasureRoads > 0) {
       sub = `Schat! Bouw nog ${treasureRoads === 2 ? "2 straten" : "1 straat"}`;
     } else if (rover.choosing) {
