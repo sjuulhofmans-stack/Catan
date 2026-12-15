@@ -198,7 +198,6 @@ function rejectHost(text) {
 function setupPieces(kind) {
   return [...builds].filter(([, b]) => b.setupTurn === setupPos && b.kind === kind).map(([id]) => id);
 }
-// Eigen straten aan hoekpunt vid (zonder de rand `except`)
 // Alle randen (land + open zee) en hoekpunten (land + zee), voor boten
 const allEdges = () => [...model.edges, ...(model.seaEdges ?? [])];
 const edgeById = (id) => model.edges.find((e) => e.id === id) ?? model.seaEdges?.find((e) => e.id === id);
@@ -212,6 +211,7 @@ function ownEdgesAt(vid, seat, kind, except = null) {
   return allEdges().filter((e) => e.id !== except && (e.a === vid || e.b === vid))
     .filter((e) => { const b = builds.get(e.id); return b && b.kind === kind && b.seat === seat; });
 }
+// Eigen straten aan hoekpunt vid (zonder de rand `except`)
 const ownRoadsAt = (vid, seat, except = null) => ownEdgesAt(vid, seat, "straat", except);
 const ownShipsAt = (vid, seat, except = null) => ownEdgesAt(vid, seat, "boot", except);
 
@@ -275,8 +275,8 @@ function handleHostMessage(msg) {
     if (!canUndo()) { rejectHost("Niets meer ongedaan te maken in deze beurt"); return; }
     const last = buildHistory.pop();
     if (last.prev) builds.set(last.id, last.prev); else builds.delete(last.id);
-    showToast("Bouwen: laatste actie ongedaan gemaakt");
     if (last.also) { builds.set(last.also.id, last.also.prev); shipMoveTurn = -1; } // boot verzetten: terug op de oude plek
+    showToast("Bouwen: laatste actie ongedaan gemaakt");
   } else if (msg.type === "move") {
     // Boot verzetten: max. één per beurt, een boot aan het open einde van een vaarroute,
     // niet een die deze beurt gebouwd is; de nieuwe plek volgt de gewone regels voor een boot.
@@ -324,11 +324,11 @@ function handleHostMessage(msg) {
       rejectHost(`Daar staat al iets van ${cfg.players.find((x) => x.seat === have.seat)?.name}`);
       return;
     }
-    if (msg.kind === "stad" && have?.kind !== "dorp") { rejectHost("Een stad komt op een eigen dorp"); return; }
     // Een rand heeft een straat óf een boot
     if (isEdge && have) { rejectHost(`Daar ligt al ${BUILD_NAMES[have.kind]}`); return; }
     if (msg.kind === "boot" && !isSeaEdge(spot)) { rejectHost("Een boot komt op een rand aan of in zee"); return; }
     if (msg.kind === "straat" && !isLandEdge(spot)) { rejectHost("Een straat komt op het land (of langs de kust)"); return; }
+    if (msg.kind === "stad" && have?.kind !== "dorp") { rejectHost("Een stad komt op een eigen dorp"); return; }
     if (msg.kind === "dorp" && have?.kind === "stad") { rejectHost("Een stad kan geen dorp meer worden"); return; }
     if (have && have.kind === msg.kind) { rejectHost(`Daar staat al ${BUILD_NAMES[msg.kind]}`); return; }
     // Voorraad: max. 5 dorpen, 4 steden, 13 straten tegelijk op het bord
@@ -440,19 +440,19 @@ function checkSpecials() {
 function longestRoad(seat) {
   const own = allEdges().filter((e) => { const b = builds.get(e.id); return b && EDGE_KINDS.has(b.kind) && b.seat === seat; });
   if (own.length < 2) return own.length;
-  const adj = new Map();
   const kindOf = (e) => builds.get(e.id).kind;
+  const adj = new Map();
   for (const e of own) for (const v of [e.a, e.b]) (adj.get(v) || adj.set(v, []).get(v)).push(e);
   const blocked = (v) => { const b = builds.get(v); return b && b.seat !== seat; };
-  const used = new Set();
   const ownTown = (v) => { const b = builds.get(v); return b && b.seat === seat; };
+  const used = new Set();
   const walk = (v, prevKind) => {
     if (used.size && blocked(v)) return 0; // de route mag hier eindigen, maar niet doorlopen
     let best = 0;
     for (const e of adj.get(v) || []) {
       if (used.has(e.id)) continue;
-      used.add(e.id);
       if (prevKind && kindOf(e) !== prevKind && !ownTown(v)) continue; // straat ↔ boot alleen via eigen dorp/stad
+      used.add(e.id);
       best = Math.max(best, 1 + walk(e.a === v ? e.b : e.a, kindOf(e)));
       used.delete(e.id);
     }
