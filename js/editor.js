@@ -38,12 +38,15 @@ const Editor = (() => {
     ].map(([type, name]) => ({ id: `haven_${type}`, type, name, kind: "harbor", group: "haven" })),
     // Visgrond: geen tegel maar een haak in zee om de buitenhoek van een landtegel (js/fishgrounds.js)
     { id: "visgrond", name: "Vis", kind: "fish", group: "haven" },
+    // Schat: geen tegel maar een kruising in zee (alleen zee eromheen); in het spel verborgen tot een boot hem vindt
+    { id: "schat", name: "Schat", kind: "treasure", group: "haven" },
   ];
   const TILE = Object.fromEntries(TILES.map((t) => [t.id, t]));
   const ROTATES = (id) => TILE[id]?.kind === "coast";
   const isHarborSel = () => TILE[selected]?.kind === "harbor";
   const isFishSel = () => TILE[selected]?.kind === "fish";
-  const isEdgeSel = () => isHarborSel() || isFishSel(); // gereedschap op de randen, niet op de vakken
+  const isTreasureSel = () => TILE[selected]?.kind === "treasure";
+  const isEdgeSel = () => isHarborSel() || isFishSel() || isTreasureSel(); // gereedschap op randen/hoekpunten, niet op de vakken
 
   function tileSrc(id, variant) {
     const t = TILE[id];
@@ -65,6 +68,8 @@ const Editor = (() => {
   let harbors = new Map(); // "q,r,dir" -> { q, r, dir, type, nodes }
   let fishgrounds = new Map(); // "q,r,dir" -> { q, r, dir, node }: haak om de hoek tussen rand dir en dir+1
   let hoverFish = null;
+  let treasures = new Map(); // "x,y" (hoekpunt, afgerond) -> { q, r, c, node }: hoek c van vak (q, r)
+  let hoverTreasure = null;
   let mapName = "";        // naam van het geladen/opgeslagen scenario
   let dirty = false;       // aangepast sinds laden/opslaan
   let previewing = null;   // scenario bekijken: { backup, dirty, name, map } (werkkaart blijft bewaard)
@@ -74,7 +79,7 @@ const Editor = (() => {
   let hoverEdge = null;
 
   let layerCells, layerTiles, layerPiers, layerBadges, layerFx, layerCtl, ghost, ghostWater, ghostHarbor, hoverRing;
-  let layerFish, ghostFish;
+  let layerFish, ghostFish, layerTreasure, ghostTreasure;
 
   // ---------- Hulpjes ----------
   function el(name, attrs = {}) {
@@ -124,6 +129,8 @@ const Editor = (() => {
       }),
       harbors: [...harbors.values()].map(({ q, r, dir, type }) => ({ q, r, dir, type })),
       fishgrounds: [...fishgrounds.values()].map(({ q, r, dir }) => ({ q, r, dir })),
+      // Zonder gelegde schatten legt het spel er zelf een paar (veld ontbreekt dan)
+      ...(treasures.size ? { treasures: [...treasures.values()].map(({ q, r, c }) => ({ q, r, c })) } : {}),
     };
   }
 
@@ -160,6 +167,10 @@ const Editor = (() => {
     fishgrounds = new Map();
     for (const f of Array.isArray(data?.fishgrounds) ? data.fishgrounds : []) {
       if (DIRS[f.dir]) fishgrounds.set(`${f.q},${f.r},${f.dir}`, { q: f.q, r: f.r, dir: f.dir });
+    }
+    treasures = new Map();
+    for (const t of Array.isArray(data?.treasures) ? data.treasures : []) {
+      if (Number.isInteger(t.c) && t.c >= 0 && t.c < 6) treasures.set(treasureKey(t), { q: t.q, r: t.r, c: t.c });
     }
     mapName = typeof data?.name === "string" ? data.name : "";
     dirty = Boolean(data?.dirty);
@@ -224,8 +235,10 @@ const Editor = (() => {
     hoverRing.style.display = "none";
     layerFish = el("g", { class: "ed-fishgrounds" });
     ghostFish = el("g", { class: "ed-ghost-fish" });
+    layerTreasure = el("g", { class: "ed-treasures" });
+    ghostTreasure = el("g", { class: "ed-ghost-treasure" });
 
-    svg.append(layerCells, layerFish, layerTiles, ghost, ghostWater, layerPiers, layerBadges, ghostFish, ghostHarbor, layerFx, hoverRing, layerCtl);
+    svg.append(layerCells, layerFish, layerTiles, ghost, ghostWater, layerPiers, layerBadges, layerTreasure, ghostFish, ghostTreasure, ghostHarbor, layerFx, hoverRing, layerCtl);
     syncCells({ initial: true });
     for (const [key, t] of placed) {
       drawTile(key, t);
@@ -236,6 +249,8 @@ const Editor = (() => {
     validateHarbors({ quiet: true });
     for (const f of fishgrounds.values()) drawFishNode(f);
     validateFish({ quiet: true });
+    for (const t of treasures.values()) drawTreasureNode(t);
+    validateTreasures({ quiet: true });
     updateView(false);
     updateSea();
     updateCounts();
@@ -768,6 +783,101 @@ const Editor = (() => {
     return s;
   }
 
+  // ---------- Schatten: kruising in zee (js/treasures.js) ----------
+  // Regels: geen land of mist aan de kruising (een rand van de kust af), minstens één zeevak eraan, en
+  // twee schatten liggen nooit naast elkaar. In het spel verborgen tot een boot ertegen komt te liggen.
+  function treasurePoint(t) {
+    return Hex.corners(Hex.toPixel(t, SIZE), SIZE)[t.c];
+  }
+  function treasureKey(t) {
+    const p = treasurePoint(t);
+    return `${Math.round(p.x * 100) + 0},${Math.round(p.y * 100) + 0}`;
+  }
+  // De (max.) drie vakken rond het hoekpunt
+  function cornerCells(t) {
+    const p = treasurePoint(t);
+    return [{ q: t.q, r: t.r }, ...DIRS.map(([dq, dr]) => ({ q: t.q + dq, r: t.r + dr }))]
+      .filter((h) => { const c = Hex.toPixel(h, SIZE); return Math.abs(Math.hypot(c.x - p.x, c.y - p.y) - SIZE) < 0.01; });
+  }
+  const treasureValid = (t) => {
+    const around = cornerCells(t).map((h) => keyOf(h.q, h.r));
+    return around.every((k) => !isSolid(k)) && around.some((k) => placed.get(k)?.terrain === "zee");
+  };
+  function treasureClash(t) {
+    const p = treasurePoint(t), k = treasureKey(t);
+    for (const [ok, o] of treasures) {
+      if (ok === k) continue;
+      const q = treasurePoint(o);
+      if (Math.hypot(p.x - q.x, p.y - q.y) < SIZE * 1.05) return o; // buurhoekpunt
+    }
+    return null;
+  }
+  // Dichtstbijzijnde geschikte kruising bij punt p (hoeken van zeevakken)
+  function nearestTreasure(p) {
+    if (!p) return null;
+    let best = null, bestD = 0.45 * SIZE;
+    for (const [key, t] of placed) {
+      if (t.terrain !== "zee") continue;
+      const { q, r } = cells.get(key);
+      for (let c = 0; c < 6; c++) {
+        const cand = { q, r, c };
+        const pt = treasurePoint(cand);
+        const d = Math.hypot(p.x - pt.x, p.y - pt.y);
+        if (d < bestD && treasureValid(cand)) { bestD = d; best = cand; }
+      }
+    }
+    return best;
+  }
+  function treasureNode(t, cls) {
+    const p = treasurePoint(t);
+    const g = el("g", { class: cls, "data-treasure": treasureKey(t), transform: `translate(${p.x} ${p.y})` });
+    g.append(el("circle", { class: "ed-treasure-spot", r: 0.24 * SIZE }));
+    const chest = el("g", { transform: "translate(0 -0.01) scale(0.0036)" });
+    chest.innerHTML = Treasures.chestSvg(false);
+    g.append(chest);
+    return g;
+  }
+  function drawTreasureNode(t) {
+    t.node?.remove();
+    t.node = treasureNode(t, "ed-treasure");
+    layerTreasure.append(t.node);
+  }
+  function removeTreasure(k) {
+    const t = treasures.get(k);
+    if (!t) return;
+    treasures.delete(k);
+    t.node?.classList.add("lift");
+    setTimeout(() => t.node?.remove(), 350);
+    changed();
+  }
+  function toggleTreasure(t) {
+    const k = treasureKey(t);
+    if (treasures.has(k)) { removeTreasure(k); return; }
+    if (treasureClash(t)) { toast("Te dicht bij een andere schat: minstens één rand ertussen"); return; }
+    const nt = { q: t.q, r: t.r, c: t.c };
+    treasures.set(k, nt);
+    drawTreasureNode(nt);
+    nt.node.classList.add("drop");
+    changed();
+  }
+  // Schatten waar nu land/mist tegenaan ligt, of zonder zee eromheen, verdwijnen
+  function validateTreasures({ quiet = false } = {}) {
+    for (const [k, t] of treasures) {
+      if (treasureValid(t)) continue;
+      treasures.delete(k);
+      if (quiet) t.node?.remove();
+      else { t.node?.classList.add("lift"); setTimeout(() => t.node?.remove(), 350); }
+    }
+  }
+  function treasurePreview() {
+    const s = el("svg", { viewBox: "-0.62 -0.5 1.24 1", class: "ed-harbor-preview" });
+    s.append(el("polygon", { class: "ed-preview-sea", points: "-0.62,0.5 0.62,0.5 0.62,-0.5 -0.62,-0.5" }));
+    const chest = el("g", { transform: "translate(0 0.02) scale(0.0068)" });
+    chest.innerHTML = Treasures.chestSvg(false);
+    s.append(chest);
+    return s;
+  }
+
   // ---------- Havens automatisch leggen (knop "Havens leggen") ----------
   // Regels: van elke grondstof minstens één 2:1-haven, minstens vier 3:1-havens, nooit twee havens
   // op een gedeeld hoekpunt, en een 2:1-haven ligt niet aan een tegel van die grondstof.
@@ -919,6 +1029,7 @@ const Editor = (() => {
   function changed() {
     validateHarbors();
     validateFish();
+    validateTreasures();
     dirty = true;
     save();
     updateSea();
@@ -969,6 +1080,7 @@ const Editor = (() => {
           <span class="ed-swatch-count"></span>`;
         if (t.kind === "harbor") b.querySelector(".ed-swatch-img").append(harborPreview(t.type));
         if (t.kind === "fish") { b.querySelector(".ed-swatch-img").append(fishPreview()); b.title = "Visgrond (om de buitenhoek van een landtegel)"; }
+        if (t.kind === "treasure") { b.querySelector(".ed-swatch-img").append(treasurePreview()); b.title = "Schat (op een kruising in zee, verborgen tot een boot hem vindt)"; }
         b.querySelector(".ed-swatch-name").textContent = t.name;
         b.addEventListener("click", () => select(selected === t.id ? null : t.id));
         wrap.append(b);
@@ -982,9 +1094,11 @@ const Editor = (() => {
     document.body.classList.toggle("ed-has-selection", Boolean(terrain));
     document.body.classList.toggle("ed-sel-harbor", isHarborSel());
     document.body.classList.toggle("ed-sel-fish", isFishSel());
+    document.body.classList.toggle("ed-sel-treasure", isTreasureSel());
     document.body.classList.toggle("ed-sel-tile", Boolean(terrain) && !isEdgeSel());
     hoverEdge = null;
     hoverFish = null;
+    hoverTreasure = null;
     updateHover();
   }
 
@@ -993,6 +1107,7 @@ const Editor = (() => {
     for (const t of placed.values()) counts[t.terrain] = (counts[t.terrain] ?? 0) + 1;
     for (const h of harbors.values()) counts[`haven_${h.type}`] = (counts[`haven_${h.type}`] ?? 0) + 1;
     counts.visgrond = fishgrounds.size;
+    counts.schat = treasures.size;
     document.querySelectorAll(".ed-swatch").forEach((b) => {
       const n = counts[b.dataset.terrain] ?? 0;
       const c = b.querySelector(".ed-swatch-count");
@@ -1046,6 +1161,17 @@ const Editor = (() => {
     ghostWater.style.display = "none";
     ghostHarbor.replaceChildren();
     ghostFish.replaceChildren();
+    ghostTreasure.replaceChildren();
+
+    if (isTreasureSel()) {
+      hoverRing.style.display = "none";
+      if (!hoverTreasure) return;
+      const exists = treasures.has(treasureKey(hoverTreasure));
+      ghostTreasure.append(treasureNode(hoverTreasure, "ed-treasure"));
+      ghostTreasure.classList.toggle("erase", exists);
+      ghostTreasure.classList.toggle("blocked", !exists && Boolean(treasureClash(hoverTreasure)));
+      return;
+    }
 
     if (isFishSel()) {
       hoverRing.style.display = "none";
@@ -1127,6 +1253,13 @@ const Editor = (() => {
         else toast("Leg een haven op de rand van een landtegel, aan de zeekant");
         return;
       }
+      if (isTreasureSel()) {
+        e.preventDefault();
+        const t = nearestTreasure(boardPoint(e));
+        if (t) { toggleTreasure(t); updateHover(); }
+        else toast("Leg een schat op een kruising in zee: alleen zee eromheen, minstens één rand van de kust af");
+        return;
+      }
       if (isFishSel()) {
         e.preventDefault();
         const f = nearestFish(boardPoint(e));
@@ -1136,6 +1269,8 @@ const Editor = (() => {
       }
       const hb = e.target.closest?.("[data-harbor]");
       if (hb) { e.preventDefault(); removeHarbor(hb.dataset.harbor); return; }
+      const tb = e.target.closest?.(".ed-treasure[data-treasure]");
+      if (tb && !tb.closest(".ed-ghost-treasure")) { e.preventDefault(); removeTreasure(tb.dataset.treasure); return; }
       const fb = e.target.closest?.(".ed-fish[data-fish]");
       if (fb && !fb.closest(".ed-ghost-fish")) { e.preventDefault(); removeFish(fb.dataset.fish); return; }
       const key = keyFromEvent(e);
@@ -1150,6 +1285,11 @@ const Editor = (() => {
     });
 
     svg.addEventListener("pointermove", (e) => {
+      if (isTreasureSel()) {
+        const t = nearestTreasure(boardPoint(e));
+        if ((t && treasureKey(t)) !== (hoverTreasure && treasureKey(hoverTreasure))) { hoverTreasure = t; updateHover(); }
+        return;
+      }
       if (isFishSel()) {
         const f = nearestFish(boardPoint(e));
         if ((f && fishKey(f)) !== (hoverFish && fishKey(hoverFish))) { hoverFish = f; updateHover(); }
@@ -1166,7 +1306,7 @@ const Editor = (() => {
       if (drag) applyDrag(key);
     });
 
-    svg.addEventListener("pointerleave", () => { hoverKey = null; hoverEdge = null; hoverFish = null; updateHover(); });
+    svg.addEventListener("pointerleave", () => { hoverKey = null; hoverEdge = null; hoverFish = null; hoverTreasure = null; updateHover(); });
     window.addEventListener("pointerup", () => { drag = null; });
     window.addEventListener("blur", () => { drag = null; });
 
@@ -1517,6 +1657,7 @@ const Editor = (() => {
       disarm();
       for (const [hkey] of [...harbors]) removeHarbor(hkey);
       for (const [fkey] of [...fishgrounds]) removeFish(fkey);
+      for (const [k] of [...treasures]) removeTreasure(k);
       const keys = [...placed.keys()];
       keys.forEach((key, i) => setTimeout(() => erase(key), i * 18));
       setTimeout(() => { mapName = ""; dirty = false; save(); renderMapName(); }, keys.length * 18 + 20);

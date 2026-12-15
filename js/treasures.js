@@ -21,12 +21,26 @@ const Treasures = (() => {
   // (max. 2 randen); gespreid met verste-punt-keuze, nooit twee schatten naast elkaar.
   // view = zichtbaar stuk in bordeenheden ({x, y, w, h}, de viewBox van #board): schatten daarbuiten zou
   // niemand zien (het bord vult de hoogte van het scherm), dus alleen kruisingen ruim binnen dat vlak.
-  function build(model, view = null) {
+  // map.treasures = [{ q, r, c }] uit de editor (hoek c van vak q,r): dan precies die plekken
+  function build(model, view = null, map = null) {
     list = [];
     bag = [];
     clearStage();
     const sea = model.seaVertices ?? [];
     if (!sea.length) return list;
+    if (Array.isArray(map?.treasures) && map.treasures.length && model.tiles.length) {
+      // Editorcoördinaten -> bord: het eiland is verschoven naar (0,0); verschil afleiden uit een tegel
+      const t0 = model.tiles[0], c0 = Hex.toPixel(t0, model.size);
+      const off = { x: c0.x - t0.center.x, y: c0.y - t0.center.y };
+      for (const t of map.treasures) {
+        const raw = Hex.corners(Hex.toPixel(t, model.size), model.size)[t.c];
+        if (!raw) continue;
+        const p = { x: raw.x - off.x, y: raw.y - off.y };
+        const v = sea.find((s) => Math.hypot(s.x - p.x, s.y - p.y) < 0.01);
+        if (v && !list.some((x) => x.id === v.id)) list.push({ id: v.id, x: v.x, y: v.y, found: false, reward: null, seat: null });
+      }
+      return list;
+    }
     const land = new Set(model.vertices.map((v) => v.id));
     const edges = [...model.edges, ...(model.seaEdges ?? [])];
     const nb = new Map();
@@ -339,6 +353,7 @@ const Treasures = (() => {
 
   return {
     build, at, reveal, renderMarkers, clear,
+    chestSvg: chestSvgInner, // ook voor de editor (gereedschap Schat)
     get busy() { return busy; },
     get list() { return list; },
     found: () => list.filter((t) => t.found && t.shown).map((t) => ({ id: t.id, x: t.x, y: t.y, reward: t.reward })),
