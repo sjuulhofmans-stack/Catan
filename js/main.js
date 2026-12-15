@@ -120,9 +120,14 @@ function sendBoardToHost() {
     tiles: model.tiles.map((t) => ({ id: t.id, x: t.center.x, y: t.center.y, terrain: t.terrain, variant: t.variant, number: t.number ?? null, land: Board.LAND.has(t.terrain) })),
     // Host ziet ook de zee eromheen (boten): viewBox om alle hoekpunten, ook die in zee
     hostViewBox: hostViewBox(),
-    vertices: [...model.vertices.map((v) => ({ id: v.id, x: v.x, y: v.y })), ...(model.seaVertices ?? []).map((v) => ({ id: v.id, x: v.x, y: v.y, sea: true }))],
+    vertices: [...model.vertices.map((v) => ({ id: v.id, x: v.x, y: v.y,
+      ...(v.tileIds.every((id) => model.tiles.find((t) => t.id === id)?.terrain === Board.MIST) ? { sea: true } : {}) })), ...(model.seaVertices ?? []).map((v) => ({ id: v.id, x: v.x, y: v.y, sea: true }))],
     edges: [
-      ...model.edges.map((e) => ({ id: e.id, a: e.a, b: e.b, ...(e.tileIds.length === 1 ? { coast: true } : {}) })),
+      // Mist telt als zee: rand tussen land en mist = kust, rand zonder land = zee
+      ...model.edges.map((e) => {
+        const n = e.tileIds.filter((id) => model.tiles.find((t) => t.id === id)?.terrain !== Board.MIST).length;
+        return { id: e.id, a: e.a, b: e.b, ...(n === 0 ? { sea: true } : n === 1 ? { coast: true } : {}) };
+      }),
       ...(model.seaEdges ?? []).map((e) => ({ id: e.id, a: e.a, b: e.b, sea: true })),
     ],
     players: cfg ? cfg.players.map((p) => ({ seat: p.seat, name: p.name, color: p.color })) : [],
@@ -202,9 +207,14 @@ function setupPieces(kind) {
 const allEdges = () => [...model.edges, ...(model.seaEdges ?? [])];
 const edgeById = (id) => model.edges.find((e) => e.id === id) ?? model.seaEdges?.find((e) => e.id === id);
 const vertexById = (id) => model.vertices.find((v) => v.id === id) ?? model.seaVertices?.find((v) => v.id === id);
+// Mist telt als zee tot hij ontdekt is: geen land om op te bouwen, wel water voor boten
+const isMistTile = (id) => model.tiles.find((t) => t.id === id)?.terrain === Board.MIST;
+const landCount = (ids) => ids.filter((id) => !isMistTile(id)).length;
 // Waar mag wat: straat op een rand met land (ook de kust), boot op de kust of in open zee
-const isSeaEdge = (e) => Boolean(e.sea) || e.tileIds.length === 1;
-const isLandEdge = (e) => !e.sea;
+const isSeaEdge = (e) => Boolean(e.sea) || landCount(e.tileIds) < 2;
+const isLandEdge = (e) => !e.sea && landCount(e.tileIds) > 0;
+// Misttegels die tegen rand e liggen (een boot of straat daar ontdekt ze)
+const mistAt = (e) => (e.sea ? [] : e.tileIds.filter(isMistTile));
 
 // Eigen stukken van soort `kind` aan hoekpunt vid (zonder de rand `except`)
 function ownEdgesAt(vid, seat, kind, except = null) {
@@ -297,6 +307,7 @@ function handleHostMessage(msg) {
     shipMoveTurn = turnSerial;
     pingBuild(to.id, "boot", cur.color);
     showToast(`${cur.name} verzet een boot`);
+    explore(mistAt(to), cur);
   } else if (msg.type === "remove") {
     const b = builds.get(msg.id);
     if (!b) return;
@@ -304,6 +315,7 @@ function handleHostMessage(msg) {
     if (inSetup && b.setupTurn !== setupPos) { rejectHost("In de opbouw alleen stukken van deze beurt"); return; }
     // Alleen wat deze beurt gebouwd is; stukken van eerdere beurten blijven staan
     if (b.turn !== turnSerial) { rejectHost("Alleen stukken die deze beurt gebouwd zijn"); return; }
+    if (b.explored) { rejectHost(`Deze ${BUILD_NAMES[b.kind].replace(/^(een|de) /, "")} heeft mist ontdekt en blijft liggen`); return; }
     // Stad van deze beurt op een ouder dorp: weer dat dorp
     setBuild(msg.id, b.kind === "stad" && b.from ? b.from : null);
     // Dorp uit de opbouw weg: de straat die eraan vastzat ook
@@ -328,6 +340,7 @@ function handleHostMessage(msg) {
     if (isEdge && have) { rejectHost(`Daar ligt al ${BUILD_NAMES[have.kind]}`); return; }
     if (msg.kind === "boot" && !isSeaEdge(spot)) { rejectHost("Een boot komt op een rand aan of in zee"); return; }
     if (msg.kind === "straat" && !isLandEdge(spot)) { rejectHost("Een straat komt op het land (of langs de kust)"); return; }
+    if (msg.kind === "dorp" && !landCount(spot.tileIds)) { rejectHost("Onder de mist ligt nog niets: eerst ontdekken"); return; }
     if (msg.kind === "stad" && have?.kind !== "dorp") { rejectHost("Een stad komt op een eigen dorp"); return; }
     if (msg.kind === "dorp" && have?.kind === "stad") { rejectHost("Een stad kan geen dorp meer worden"); return; }
     if (have && have.kind === msg.kind) { rejectHost(`Daar staat al ${BUILD_NAMES[msg.kind]}`); return; }
@@ -390,9 +403,12 @@ function handleHostMessage(msg) {
       const last = turnOrder.length - 1;
       if (msg.kind === "dorp" && (setupPos > last || (setupPos === last && dorpen.length === 1))) value.second = true;
     }
+    const fog = isEdge ? mistAt(spot) : [];
+    if (fog.length) value.explored = true; // blijft liggen: wat ontdekt is, gaat niet terug onder de mist
     setBuild(msg.id, value);
     pingBuild(msg.id, msg.kind, cur.color);
     showToast(`${cur.name} bouwt ${BUILD_NAMES[msg.kind]}`);
+    explore(fog, cur);
   } else return;
   updatePoints();
   renderPieces();
@@ -686,14 +702,22 @@ function updateSeaShore() {
   Sea.setBoard($("board"), { size: model.size, tiles: model.tiles.filter((t) => t.terrain !== Board.MIST), fishgrounds: model.fishgrounds });
 }
 
-// ---------- Mist: klik op een misttegel = de mist trekt op ----------
-// Het bord ziet de bootjes niet: wie een boot tegen een misttegel bouwt, klikt erop (laptop/muis).
-$("board").addEventListener("click", (e) => {
-  const g = e.target.closest?.(`.tile[data-terrain="${Board.MIST}"]`);
-  if (!g || !gameStarted || Rover.choosing) return;
-  const t = Board.revealMist($("board"), $("tokens"), model, g.dataset.tile);
-  if (!t) return;
-  Mist.lift(t.id); // de mistbank boven deze tegel trekt op
+// ---------- Mist ontdekken ----------
+// Een boot (bouwen of verzetten) of straat die tegen een misttegel komt te liggen, ontdekt hem:
+// de mist trekt op en er ligt een willekeurige grondstoftegel met fiche. Ontdekken is definitief:
+// "Terug" kan daarna niet meer in deze beurt en het stuk dat ontdekte blijft liggen.
+// Klik op een misttegel (laptop/muis) werkt nog als noodknop.
+function explore(tileIds, player = null) {
+  const found = [];
+  for (const id of tileIds) {
+    const t = Board.revealMist($("board"), $("tokens"), model, id);
+    if (!t) continue;
+    Mist.lift(t.id); // de mistbank boven deze tegel trekt op
+    found.push(t);
+  }
+  if (!found.length) return;
+  buildHistory.push({ barrier: true, turn: -1 }); // niets meer terugdraaien voorbij de ontdekking
+  sendBuilds(); // canUndo is veranderd
   const NAMES = { hout: "Hout", wol: "Wol", graan: "Graan", steen: "Steen", erts: "Erts", goud: "Goud" };
   setTimeout(() => {
     if (!gameStarted) return;
@@ -701,8 +725,15 @@ $("board").addEventListener("click", (e) => {
     Glow.setModel(model); // lichtdans kent het nieuwe terrein + getal
     TileLife.refresh();   // schaapjes, vogels, glinstering op de nieuwe tegel
     sendBoardToHost();    // hosttelefoon ziet de nieuwe tegel
-    showToast(`De mist trekt op: ${NAMES[t.terrain] ?? t.terrain} (${t.number})`);
+    const what = found.map((t) => `${NAMES[t.terrain] ?? t.terrain} (${t.number})`).join(" en ");
+    showToast(player ? `${player.name} ontdekt ${what}` : `De mist trekt op: ${what}`);
   }, Board.MIST_LIFT_MS * 0.6);
+}
+
+$("board").addEventListener("click", (e) => {
+  const g = e.target.closest?.(`.tile[data-terrain="${Board.MIST}"]`);
+  if (!g || !gameStarted || Rover.choosing) return;
+  explore([g.dataset.tile]);
 });
 
 // Zee-achtergrond, met de kust langs de tegels
