@@ -597,7 +597,8 @@ function renderPieces() {
       g.setAttribute("transform", `translate(${(a.x + z.x) / 2} ${(a.y + z.y) / 2}) rotate(${ang})`);
       if (b.kind === "boot") {
         const pop = svgEl("g", { class: "piece-pop" });
-        pop.append(svgEl("use", { href: "#pc-boot", color, transform: "scale(1.25)" }));
+        // Klein: er komt een fysieke boot op te staan (gebruikerswens)
+        pop.append(svgEl("use", { href: "#pc-boot", color, transform: "scale(0.6)" }));
         g.append(pop);
       } else g.append(svgEl("use", { href: "#pc-straat", color }));
       roads.append(g);
