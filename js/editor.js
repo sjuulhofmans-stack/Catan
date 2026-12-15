@@ -1,4 +1,4 @@
-// Kaarteditor: een rooster van zeshoeken (max. 10 breed × 6 hoog) dat je vult met land en zee,
+// Kaarteditor: een rooster van zeshoeken (max. 12 breed × 11 hoog) dat je vult met land en zee,
 // met havens op de randen van het land. Volle kaarten kun je opslaan als eigen scenario en spelen.
 // Werkkaart in localStorage (STORAGE_KEY), eigen scenario's in SCENARIO_KEY; "Spelen" zet de kaart
 // in PLAY_MAP_KEY en opent index.html#spelen (main.js leest hem daar).
@@ -11,7 +11,8 @@ const Editor = (() => {
   const SQRT3 = Math.sqrt(3);
 
   // Roostergrootte: kolommen (breed) × rijen (hoog)
-  const MIN_W = 3, MAX_W = 10, MIN_H = 3, MAX_H = 6;
+  // Max. 12 × 11: past bij echte tegelmaat (9 × 7,8 cm) op een tafel van 98 cm met een 16:9-beamer
+  const MIN_W = 3, MAX_W = 12, MIN_H = 3, MAX_H = 11;
   const DEFAULT_GRID = { q0: 0, q1: 4, row0: 0, row1: 3 }; // 5 × 4
   const MAX_LAND = 64; // grens van de zee-shader
 
@@ -309,11 +310,17 @@ const Editor = (() => {
     layerFx.append(poly);
   }
 
-  // ---------- Beeld: vaste maat (ruimte voor 10 × 6), gecentreerd op het rooster ----------
+  // ---------- Beeld: ruimte voor 10 × 6, gecentreerd op het rooster; een groter rooster zoomt uit ----------
   const MARGIN = 1.25;
-  const VIEW_W = 1.5 * (MAX_W - 1) + 2 + 2 * MARGIN;
-  const VIEW_H = SQRT3 * (MAX_H + 0.5) + 2 * MARGIN;
+  const BASE_W = 1.5 * (10 - 1) + 2 + 2 * MARGIN;
+  const BASE_H = SQRT3 * (6 + 0.5) + 2 * MARGIN;
   let vb = null, vbAnim = 0;
+
+  function viewSize() {
+    const b = gridBox();
+    const k = Math.max(1, (b.maxX - b.minX + 2 * MARGIN) / BASE_W, (b.maxY - b.minY + 2 * MARGIN) / BASE_H);
+    return { w: BASE_W * k, h: BASE_H * k };
+  }
 
   function gridBox() {
     const pts = gridHexes().map((h) => Hex.toPixel(h, SIZE));
@@ -328,7 +335,8 @@ const Editor = (() => {
 
   function updateView(animate = true) {
     const c = viewCenter();
-    const target = { x: c.x - VIEW_W / 2, y: c.y - VIEW_H / 2, w: VIEW_W, h: VIEW_H };
+    const { w, h } = viewSize();
+    const target = { x: c.x - w / 2, y: c.y - h / 2, w, h };
     cancelAnimationFrame(vbAnim);
     renderControls();
     if (!vb || !animate) { vb = target; applyView(); return; }
@@ -337,7 +345,8 @@ const Editor = (() => {
     const step = (now) => {
       const k = Math.min(1, (now - t0) / 380);
       const e = 1 - (1 - k) ** 3;
-      vb = { x: from.x + (target.x - from.x) * e, y: from.y + (target.y - from.y) * e, w: VIEW_W, h: VIEW_H };
+      const lerp = (a, b) => a + (b - a) * e;
+      vb = { x: lerp(from.x, target.x), y: lerp(from.y, target.y), w: lerp(from.w, target.w), h: lerp(from.h, target.h) };
       applyView();
       if (k < 1) vbAnim = requestAnimationFrame(step);
     };
@@ -1041,7 +1050,7 @@ const Editor = (() => {
   function updateSea() {
     const tiles = [...placed].filter(([key]) => isLand(key)).map(([key]) => ({ center: cells.get(key).center }));
     const fish = [...fishgrounds.values()].map(fishGeo); // ondiep water van de visgronden (in de zee-shader)
-    Sea.setBoard(svg, { size: SIZE, tiles, fishgrounds: fish }, { exactRange: 8 });
+    Sea.setBoard(svg, { size: SIZE, tiles, fishgrounds: fish }, { exactRange: 12 }); // groot rooster (12 × 11) zoomt ver uit: verder exact, anders een cirkelnaad
     Sea.setShore(tiles.length > 0);
   }
 
