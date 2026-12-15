@@ -40,7 +40,8 @@ export class DiceRoller{
     // en het spel zonder dobbelstenen (39 worpen) gingen goed, samen crashte het GPU-proces rond worp 15 (wit scherm).
     // Daarom: geen MSAA (schermvullend canvas, 4x geheugen) maar lichte supersampling, geen schaduwkaart (de stenen
     // hebben een zachte blob-schaduw), geen preserveDrawingBuffer.
-    const r=this.renderer=new THREE.WebGLRenderer({antialias:false,alpha:true,powerPreference:'high-performance'});r.setPixelRatio(Math.min(1.5,Math.max(1.25,devicePixelRatio)));r.outputColorSpace=THREE.SRGBColorSpace;
+    // powerPreference 'default': geen wissel naar een andere GPU (laptops met twee GPU's), de stenen zijn licht genoeg
+    const r=this.renderer=new THREE.WebGLRenderer({antialias:false,alpha:true,powerPreference:'default'});r.setPixelRatio(Math.min(1.5,Math.max(1.25,devicePixelRatio)));r.outputColorSpace=THREE.SRGBColorSpace;
     // Context kwijt: niets meer tekenen en een lopende worp meteen afronden (het bord bepaalt de uitslag toch)
     // Een canvas zonder context tekent Chrome WIT over het hele scherm (bord en zee weg, alleen de spelershoeken
     // erboven bleven staan): dus meteen onzichtbaar maken, en pas weer tonen als de context terug is.
@@ -179,7 +180,7 @@ export class DiceRoller{
       r.compile(this.scene,this.cam);r.render(this.scene,this.cam);
       this.dice.forEach(d=>{d.outer.visible=false;d.blob.visible=false;});r.render(this.scene,this.cam);
       this.run(this.randomThrow({from:0,landR:3}));}catch(e){console.warn('Opwarmen dobbelstenen mislukt:',e);}}
-  loop(now){this.raf=requestAnimationFrame(this.loop);
+  loop(now){if(this.disposed)return;this.raf=requestAnimationFrame(this.loop);
     // Vangnet: niet altijd komt er een webglcontextlost-melding, en een dood canvas wordt wit getekend
     const el=this.renderer.domElement,gone=this.renderer.getContext().isContextLost();if(gone!==(el.style.visibility==='hidden'))el.style.visibility=gone?'hidden':'';
     if(gone&&!this.lost){this.lost=true;const busy=this.play||this.pending||this.fade;this.play=null;this.pending=null;this.fade=null;if(busy&&this.onResult)this.onResult({});}
@@ -203,6 +204,9 @@ export class DiceRoller{
       this.dice.forEach(d=>{if(E.kind==='sink')d.outer.scale.setScalar(1-.55*e);d.blob.material.opacity=.5*(1-e);});
       this.renderer.render(this.scene,this.cam);if(k>=1)this.exitFx=null;return;}
     if(this.dirty){this.dirty=false;this.renderer.render(this.scene,this.cam);}}
-  dispose(){cancelAnimationFrame(this.raf);this.ro.disconnect();this.renderer.dispose();this.renderer.domElement.remove();}
+  // Aanpassing: echt opruimen, ook de WebGL-context (forceContextLoss), anders houdt de GPU hem vast tot de pagina sluit
+  dispose(){this.disposed=true;this.onResult=null;this.play=this.pending=this.fade=null;cancelAnimationFrame(this.raf);this.ro.disconnect();
+    this.mats&&this.mats.forEach(m=>{m.map.dispose();m.bumpMap.dispose();m.dispose();});this.geo.dispose();
+    if(this.scene.environment)this.scene.environment.dispose();this.renderer.dispose();this.renderer.forceContextLoss();this.renderer.domElement.remove();}
 }
 window.DiceRoller=DiceRoller;window.dispatchEvent(new Event('dice-ready'));

@@ -513,6 +513,8 @@ const Sea = (() => {
   // Verandert de kust (onthulde mist, ander venster), dan neemt hij opnieuw op en vloeit de nieuwe video erin.
   const LOOP_T = 20;          // s, lengte van de lus
   const REC_FPS = 30;
+  const REC_EXTRA = 2;        // s langer opnemen dan de lus (begin valt soms weg)
+  const END_LAG = 0.07;       // s: laatste frame ligt zoveel vóór stop() (gemeten)
   const REC_BPS = 8e6;        // fijne zeestructuur: ruime bitrate (20 s ≈ 20 MB in het geheugen)
   const FADE_MS = 1500;
   const MODE_KEY = "hexbord-sea-mode";
@@ -663,7 +665,7 @@ const Sea = (() => {
     const r = rec = { scene, sig, view: viewKey(), type, stream, recorder, chunks: [], started: false, done: false, aborted: false, r0: 0, p0: 0 };
     recorder.ondataavailable = (e) => { if (e.data && e.data.size) r.chunks.push(e.data); };
     recorder.onstop = () => finishRecording(r);
-    console.info(`Zee: opname "${scene}" klaar over ±${LOOP_T} s`);
+    console.info(`Zee: opname "${scene}" klaar over ±${LOOP_T + REC_EXTRA} s`);
   }
 
   // Per frame tijdens een opname: starten zodra de kust stilstaat, stoppen na precies één lus
@@ -672,14 +674,11 @@ const Sea = (() => {
     if (!r.started) {
       if (Math.abs(sv - SCENE_SHORE[r.scene]) > 0.002) return; // kust fadet nog in/uit
       shore = SCENE_SHORE[r.scene];
-      // De encoder start met vertraging (tot ±1 s): de video begint pas bij het start-event. Pas dan de lus
-      // laten lopen, anders is de video korter dan LOOP_T en springt hij elke ronde.
-      r.recorder.onstart = () => { if (rec === r) { r.r0 = performance.now(); r.p0 = loopPhase(r.r0); } };
       r.recorder.start(1000);
       r.started = true;
+      r.r0 = now;
       return;
     }
-    if (!r.r0) return;
     // Hapering: shader en opname lopen op de wandklok, dus de lus raakt niet uit de pas; het wordt alleen een
     // stilstaand frame dat elke lus terugkomt. Kort (< 400 ms) is onzichtbaar op een kalme zee; langer = opnieuw,
     // maar na 3 pogingen nemen we hem toch (beter een kleine hik dan steeds WebGL aan).
@@ -688,7 +687,9 @@ const Sea = (() => {
       console.info(`Zee: hapering van ${gap.toFixed(0)} ms tijdens de opname, opnieuw`);
       abortRecording(); scheduleCheck(1000); return;
     }
-    if (now - r.r0 >= LOOP_T * 1000) { r.done = true; r.recorder.stop(); }
+    // Langer opnemen dan de lus: onder belasting laat de encoder het begin (tot ±1 s) vallen. Het einde klopt wel
+    // (gemeten: laatste frame ≈ moment van stop()), dus de fase wordt vanaf het einde bepaald (finishRecording).
+    if (now - r.r0 >= (LOOP_T + REC_EXTRA) * 1000) { r.done = true; r.rStop = now; r.recorder.stop(); }
   }
 
   function abortRecording() {
@@ -707,10 +708,10 @@ const Sea = (() => {
     const url = URL.createObjectURL(new Blob(r.chunks, { type: r.type }));
     const v = document.createElement("video");
     v.className = "sea-clip";
-    v.muted = true; v.loop = true; v.playsInline = true; v.preload = "auto";
+    v.muted = true; v.loop = false; v.playsInline = true; v.preload = "auto";
     v.setAttribute("aria-hidden", "true");
     v.style.opacity = "0";
-    const clip = { url, sig: r.sig, view: r.view, p0: r.p0, video: v, scene: r.scene };
+    const clip = { url, sig: r.sig, view: r.view, p0: 0, video: v, scene: r.scene };
     let settled = false;
     const fail = (why) => {
       if (settled) return; settled = true;
@@ -720,8 +721,32 @@ const Sea = (() => {
       scheduleCheck(1000);
     };
     v.addEventListener("error", () => fail(v.error && v.error.message), { once: true });
-    v.addEventListener("loadeddata", () => {
-      if (settled) return; settled = true;
+    // MediaRecorder schrijft geen duur in de WebM: helemaal naar het eind springen, dan kent de video hem
+    v.addEventListener("loadedmetadata", () => {
+      if (isFinite(v.duration)) return v.dispatchEvent(new Event("duration-known"));
+      v.addEventListener("durationchange", function once() {
+        if (!isFinite(v.duration)) return;
+        v.removeEventListener("durationchange", once);
+        v.currentTime = 0;
+        v.dispatchEvent(new Event("duration-known"));
+      });
+      v.currentTime = 1e6;
+    }, { once: true });
+    v.addEventListener("duration-known", () => {
+      if (settled) return;
+      // Minstens één hele lus nodig (encoder liet te veel van het begin vallen): opnieuw
+      if (v.duration < LOOP_T + 0.05) {
+        settled = true;
+        console.info(`Zee: video "${r.scene}" is maar ${v.duration.toFixed(2)} s, opnieuw`);
+        v.remove(); URL.revokeObjectURL(url);
+        videoFailures++;
+        scheduleCheck(500);
+        return;
+      }
+      // Fase van videotijd 0, gerekend vanaf het einde (laatste frame ≈ stop())
+      clip.p0 = ((loopPhase(r.rStop) - END_LAG - v.duration) % LOOP_T + LOOP_T) % LOOP_T;
+      loopVideo(v);
+      settled = true;
       videoFailures = 0;
       glitchRetries = 0;
       const old = clips[r.scene];
@@ -733,6 +758,28 @@ const Sea = (() => {
     setTimeout(() => fail("laden duurt te lang"), 8000);
     endMarker.parentNode.insertBefore(v, canvas); // onderop tot hij getoond wordt
     v.src = url;
+  }
+
+  // Zelf rondgaan: na precies LOOP_T s videotijd terug naar het begin (de video is langer; zo is elke ronde
+  // exact één lus, wat de encoder ook aan het begin liet vallen). Controle per beeldverversing (requestVideoFrameCallback
+  // hield na het terugspringen soms op); 'ended' als vangnet.
+  let loopRaf = 0;
+  function loopVideo(v) {
+    v.addEventListener("ended", () => { backToStart(v); v.play().catch(() => {}); });
+    v.addEventListener("play", () => { if (!loopRaf) loopRaf = requestAnimationFrame(loopTick); });
+  }
+  function backToStart(v) {
+    try { v.currentTime = Math.max(0, v.currentTime - LOOP_T); } catch (e) { /* nog aan het laden */ }
+  }
+  function loopTick() {
+    loopRaf = 0;
+    let playing = false;
+    for (const c of [...Object.values(clips), ...retired]) {
+      if (!c || c.video.paused) continue;
+      playing = true;
+      if (c.video.currentTime >= LOOP_T - 1 / 60 && !c.video.seeking) backToStart(c.video);
+    }
+    if (playing) loopRaf = requestAnimationFrame(loopTick);
   }
 
   // Schakelaar: onthouden en de pagina opnieuw laden (schoonste overgang)
