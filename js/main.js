@@ -766,7 +766,7 @@ function newBoard() {
     const w = innerWidth / k, h = innerHeight / k;
     view = { x: vx + vw / 2 - w / 2, y: vy + vh / 2 - h / 2, w, h };
   }
-  Treasures.build(model, view);
+  Treasures.build(model, view, playMap); // editorkaart met gelegde schatten: precies die plekken
   updateSeaShore();
   Glow.setModel(model);
   resetBuilds();
