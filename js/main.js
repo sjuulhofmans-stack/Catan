@@ -1747,14 +1747,9 @@ function handleMessage(side, msg) {
   if (msg.type === "endTurn") endTurn();
 }
 
-let toastTimer;
-function showToast(text) {
-  const toast = $("toast");
-  toast.textContent = text;
-  toast.classList.add("visible");
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toast.classList.remove("visible"), 3000);
-}
+// Meldingen bovenaan het bord staan uit (gebruikerswens 2026-12-15: dubbelop met de animaties).
+// De aanroepen blijven staan, zodat ze makkelijk terug te zetten zijn; nieuwe meldingen zijn niet nodig.
+function showToast() {}
 
 // ---------- Fullscreen ----------
 function toggleFullscreen() {

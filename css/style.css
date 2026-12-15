@@ -849,7 +849,7 @@ body.game-started .player-panel.turn-arrive .pc-hex { animation: turn-arrive 0.9
 .modal-actions button.danger { background: #e63946; border-color: #e63946; color: #fff; }
 .modal-actions button.danger:hover { background: #f05561; }
 
-/* ---------- Melding (tijdelijk: dobbeluitslag) ---------- */
+/* ---------- Melding (alleen nog in de editor; op het bord staan meldingen uit) ---------- */
 .toast {
   position: absolute;
   left: 50%;
