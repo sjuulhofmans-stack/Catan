@@ -505,29 +505,45 @@ body.game-started .player-panel.turn-arrive .pc-hex { animation: turn-arrive 0.9
   100% { transform: scale(1); }
 }
 
-/* Banier "<naam> is aan de beurt" aan de kant van de speler */
+/* Banier "<naam> is aan de beurt" aan de kant van de speler: mahonie plaquette met gouden inlegrand,
+   zeshoekje in de spelerskleur (gekozen uit https://claude.ai/artifact/VUmookmVdBcTagUE1Na5nB, variant 1) */
 .turn-banner {
   position: absolute;
   z-index: 7;
   left: 50%;
   bottom: 9vmin;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 0.4vmin;
-  padding: 1.6vmin 5vmin 1.8vmin;
-  background: #0d1512;
-  border: 0.35vmin solid var(--c, #fff);
-  border-radius: 2vmin;
-  box-shadow: 0 0 6vmin color-mix(in srgb, var(--c, #fff) 45%, transparent), 0 1.5vmin 4vmin rgba(0, 0, 0, 0.6);
+  gap: 2vmin;
+  padding: 1.6vmin 4vmin 1.8vmin 2.8vmin;
+  background: linear-gradient(170deg, #8a3a26, #521b11 75%);
+  border: 0.3vmin solid #d9ae48;
+  border-radius: 1.5vmin;
+  box-shadow: inset 0 0 0 0.3vmin #521b11, inset 0 0 0 0.5vmin rgba(243, 210, 122, 0.45),
+    0 0 5vmin color-mix(in srgb, var(--c, #fff) 55%, transparent), 0 1.5vmin 4vmin rgba(0, 0, 0, 0.75);
+  font-family: Cinzel, Georgia, serif;
+  font-weight: 800;
   pointer-events: none;
   opacity: 0;
-  transform: translateX(-50%) translateY(3vmin) scale(0.9);
-  transition: opacity 0.5s ease, transform 0.6s cubic-bezier(0.2, 1.4, 0.4, 1);
+  transform: translateX(-50%) translateY(3vmin) scale(0.85);
+  transition: opacity 0.45s ease, transform 0.6s cubic-bezier(0.2, 1.4, 0.4, 1);
 }
 .turn-banner.show { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
-.turn-banner-name { font-size: 5vmin; font-weight: 800; letter-spacing: 0.03em; color: var(--c, #fff); line-height: 1.05; }
-.turn-banner-sub { font-size: 2.2vmin; letter-spacing: 0.25em; text-transform: uppercase; color: var(--muted); }
+.turn-banner-chip {
+  flex-shrink: 0;
+  display: grid; place-items: center;
+  width: 4.8vmin; height: 4.2vmin;
+  background: linear-gradient(180deg, #f3d27a, #b8861f);
+  clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
+}
+.turn-banner-chip span {
+  width: 3.5vmin; height: 3vmin;
+  background: var(--c, #fff);
+  clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
+}
+.turn-banner-texts { display: flex; flex-direction: column; }
+.turn-banner-name { font-size: 4.8vmin; line-height: 1; color: #f3d27a; text-shadow: 0 0.2vmin 0 #3a1408; white-space: nowrap; }
+.turn-banner-sub { margin-top: 0.6vmin; font-size: 1.8vmin; color: #e3cfa0; }
 
 /* Links of rechts van het midden, aan de kant van de speler */
 .turn-banner.seat-bl, .turn-banner.seat-tl { left: 33%; }

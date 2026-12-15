@@ -6,6 +6,7 @@ const TurnFx = (() => {
   const FLIGHT = 1.15;     // s
   const RING = 0.9;        // s
   const BANNER_MS = 2600;
+  const GOLD = [243, 210, 122]; // staart, vonken en ring in goud; de kern van de komeet in de spelerskleur
 
   let canvas, ctx, banner, raf = 0, last = 0;
   let comet = null;        // { from, to, ctrl, t, color, rgb, onArrive }
@@ -18,7 +19,8 @@ const TurnFx = (() => {
     ctx = canvas.getContext("2d");
     banner = document.createElement("div");
     banner.className = "turn-banner";
-    banner.innerHTML = `<span class="turn-banner-name"></span><span class="turn-banner-sub">is aan de beurt</span>`;
+    // Mahonie plaquette met gouden inlegrand (gekozen uit https://claude.ai/artifact/VUmookmVdBcTagUE1Na5nB, variant 1)
+    banner.innerHTML = `<span class="turn-banner-chip"><span></span></span><span class="turn-banner-texts"><span class="turn-banner-name"></span><span class="turn-banner-sub">is aan de beurt</span></span>`;
     canvas.after(banner);
     window.addEventListener("resize", resize);
     resize();
@@ -53,8 +55,10 @@ const TurnFx = (() => {
     const rgb = rgbOf(color);
     const from = fromSeat && fromSeat !== toSeat ? panelCenter(fromSeat) : null;
     const arrive = () => {
-      rings.push({ x: to.x, y: to.y, t: 0, rgb });
-      burst(to.x, to.y, rgb, 46);
+      rings.push({ x: to.x, y: to.y, t: 0, rgb: GOLD, max: 210 });
+      rings.push({ x: to.x, y: to.y, t: -0.1, rgb, max: 150 });
+      burst(to.x, to.y, GOLD, 40);
+      burst(to.x, to.y, rgb, 16);
       to.panel.classList.remove("turn-arrive");
       void to.panel.offsetWidth;
       to.panel.classList.add("turn-arrive");
@@ -117,30 +121,30 @@ const TurnFx = (() => {
       while (comet.emit >= 1) {
         comet.emit--;
         const a = Math.random() * Math.PI * 2, sp = 10 + Math.random() * 40;
-        sparks.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.4 + Math.random() * 0.6, age: 0, size: 1 + Math.random() * 2.6, rgb });
+        sparks.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.4 + Math.random() * 0.6, age: 0, size: 1 + Math.random() * 2.6, rgb: Math.random() < 0.5 ? GOLD : rgb });
       }
-      // Staart: gloeiende lijn langs de laatste posities, smal en doorzichtig naar achteren
+      // Staart: gouden gloeiende lijn langs de laatste posities, smal en doorzichtig naar achteren
       comet.trail = comet.trail || [];
       comet.trail.push({ x, y });
-      if (comet.trail.length > 26) comet.trail.shift();
+      if (comet.trail.length > 30) comet.trail.shift();
       const tr = comet.trail;
       ctx.lineCap = "round";
       for (let i = 1; i < tr.length; i++) {
         const k = i / tr.length;
-        ctx.strokeStyle = `rgba(${rgb},${(k * 0.55).toFixed(3)})`;
-        ctx.lineWidth = 3 + k * 22;
+        ctx.strokeStyle = `rgba(${GOLD},${(k * 0.6).toFixed(3)})`;
+        ctx.lineWidth = 3 + k * 24;
         ctx.beginPath();
         ctx.moveTo(tr[i - 1].x, tr[i - 1].y);
         ctx.lineTo(tr[i].x, tr[i].y);
         ctx.stroke();
       }
-      // Kop: zachte gloed + witte kern
-      const R = 60;
+      // Kop: witte kern, spelerskleur, gouden gloed
+      const R = 64;
       const g = ctx.createRadialGradient(x, y, 0, x, y, R);
       g.addColorStop(0, `rgba(255,255,255,1)`);
-      g.addColorStop(0.12, `rgba(255,255,255,0.9)`);
-      g.addColorStop(0.3, `rgba(${rgb},0.75)`);
-      g.addColorStop(1, `rgba(${rgb},0)`);
+      g.addColorStop(0.15, `rgba(${rgb},0.95)`);
+      g.addColorStop(0.4, `rgba(${GOLD},0.55)`);
+      g.addColorStop(1, `rgba(${GOLD},0)`);
       ctx.fillStyle = g;
       ctx.beginPath();
       ctx.arc(x, y, R, 0, Math.PI * 2);
@@ -169,11 +173,12 @@ const TurnFx = (() => {
     // Lichtringen bij aankomst
     rings = rings.filter((r) => (r.t += dt / RING) < 1);
     for (const r of rings) {
+      if (r.t < 0) continue; // tweede ring start iets later
       const k = 1 - r.t;
       ctx.strokeStyle = `rgba(${r.rgb},${(k * 0.9).toFixed(3)})`;
       ctx.lineWidth = 2 + 10 * k;
       ctx.beginPath();
-      ctx.arc(r.x, r.y, 30 + ease(r.t) * 190, 0, Math.PI * 2);
+      ctx.arc(r.x, r.y, 30 + ease(r.t) * (r.max ?? 190), 0, Math.PI * 2);
       ctx.stroke();
     }
 
