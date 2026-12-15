@@ -129,7 +129,7 @@ const Editor = (() => {
         return { q, r, terrain: t.terrain, variant: t.variant, ...(ROTATES(t.terrain) && !t.auto ? { auto: false } : {}) };
       }),
       harbors: [...harbors.values()].map(({ q, r, dir, type }) => ({ q, r, dir, type })),
-      fishgrounds: [...fishgrounds.values()].map(({ q, r, dir }) => ({ q, r, dir })),
+      fishgrounds: [...fishgrounds.values()].map(({ q, r, dir, inner }) => ({ q, r, dir, ...(inner ? { inner: true } : {}) })),
       // Zonder gelegde schatten legt het spel er zelf een paar (veld ontbreekt dan)
       ...(treasures.size ? { treasures: [...treasures.values()].map(({ q, r, c }) => ({ q, r, c })) } : {}),
     };
@@ -167,7 +167,7 @@ const Editor = (() => {
     harbors = new Map();
     fishgrounds = new Map();
     for (const f of Array.isArray(data?.fishgrounds) ? data.fishgrounds : []) {
-      if (DIRS[f.dir]) fishgrounds.set(`${f.q},${f.r},${f.dir}`, { q: f.q, r: f.r, dir: f.dir });
+      if (DIRS[f.dir]) { const nf = { q: f.q, r: f.r, dir: f.dir, ...(f.inner ? { inner: true } : {}) }; fishgrounds.set(fishKey(nf), nf); }
     }
     treasures = new Map();
     for (const t of Array.isArray(data?.treasures) ? data.treasures : []) {
@@ -687,21 +687,51 @@ const Editor = (() => {
   // ---------- Visgronden: haak in zee om de buitenhoek van een landtegel (twee kustranden) ----------
   // Regels: beide randen aan zee (of een leeg vak), geen haven op die randen (wel ernaast), en twee
   // visgronden delen nooit een hoekpunt.
-  const fishKey = (f) => `${f.q},${f.r},${f.dir}`;
-  const fishEdges = (f) => [`${f.q},${f.r},${f.dir}`, `${f.q},${f.r},${(f.dir + 1) % 6}`]; // zelfde sleutels als havens
+  // Binnenhoek (inner, 180° gedraaid): zelfde hoekpunt van (q, r), maar aan één kant ligt een landtegel L;
+  // de haak ligt dan in het zeevak S ertussen, langs de kustrand van (q, r) en die van L.
+  const ptKey = (p) => `${Math.round(p.x * 100) + 0},${Math.round(p.y * 100) + 0}`;
+  function fishCornerPt(f) {
+    const pts = Hex.corners(Hex.toPixel(f, SIZE), SIZE);
+    return pts[(FishGrounds.edgeIndex(f.dir, SIZE) + 1) % 6];
+  }
+  function innerParts(f) {
+    const d1 = f.dir, d2 = (f.dir + 1) % 6;
+    const n1 = { q: f.q + DIRS[d1][0], r: f.r + DIRS[d1][1] }, n2 = { q: f.q + DIRS[d2][0], r: f.r + DIRS[d2][1] };
+    const l1 = isLand(keyOf(n1.q, n1.r)), l2 = isLand(keyOf(n2.q, n2.r));
+    if (l1 === l2) return null;
+    const [seaDir, L, S] = l1 ? [d2, n1, n2] : [d1, n2, n1];
+    if (isSolid(keyOf(S.q, S.r))) return null;
+    const lsDir = DIRS.findIndex(([dq, dr]) => L.q + dq === S.q && L.r + dr === S.r);
+    return { seaDir, L, S, lsDir };
+  }
+  const fishKey = (f) => (f.inner ? `i:${ptKey(fishCornerPt(f))}` : `${f.q},${f.r},${f.dir}`);
+  const fishEdges = (f) => { // zelfde sleutels als havens
+    if (!f.inner) return [`${f.q},${f.r},${f.dir}`, `${f.q},${f.r},${(f.dir + 1) % 6}`];
+    const ip = innerParts(f);
+    return ip ? [`${f.q},${f.r},${ip.seaDir}`, `${ip.L.q},${ip.L.r},${ip.lsDir}`] : [];
+  };
 
   function fishGeo(f) {
     const center = Hex.toPixel(f, SIZE);
     const pts = Hex.corners(center, SIZE);
     const i = FishGrounds.edgeIndex(f.dir, SIZE);
+    const ip = f.inner && innerParts(f);
+    if (ip) {
+      const V = pts[(i + 1) % 6];
+      const P0 = ip.seaDir === f.dir ? pts[i] : pts[(i + 2) % 6];
+      const lp = Hex.corners(Hex.toPixel(ip.L, SIZE), SIZE), j = FishGrounds.edgeIndex(ip.lsDir, SIZE);
+      const P2 = ptKey(lp[j]) === ptKey(V) ? lp[(j + 1) % 6] : lp[j];
+      const P = [P0, V, P2];
+      return { P, ...FishGrounds.shape(P, center, SIZE, Hex.toPixel(ip.S, SIZE)) };
+    }
     const P = [pts[i], pts[(i + 1) % 6], pts[(i + 2) % 6]];
     return { P, ...FishGrounds.shape(P, center, SIZE) };
   }
 
-  const fishCorners = (f) => fishGeo(f).P.map((p) => `${Math.round(p.x * 100)},${Math.round(p.y * 100)}`);
+  const fishCorners = (f) => fishGeo(f).P.map(ptKey);
 
-  const fishValid = (f) => isLand(keyOf(f.q, f.r))
-    && [f.dir, (f.dir + 1) % 6].every((d) => !isSolid(keyOf(f.q + DIRS[d][0], f.r + DIRS[d][1])));
+  const fishValid = (f) => isLand(keyOf(f.q, f.r)) && (f.inner ? Boolean(innerParts(f))
+    : [f.dir, (f.dir + 1) % 6].every((d) => !isSolid(keyOf(f.q + DIRS[d][0], f.r + DIRS[d][1]))));
 
   const fishOnHarbor = (f) => fishEdges(f).some((k) => harbors.has(k));
   const harborOnFish = (h) => [...fishgrounds.values()].some((f) => fishEdges(f).includes(`${h.q},${h.r},${h.dir}`));
@@ -722,11 +752,12 @@ const Editor = (() => {
       if (!isLand(key)) continue;
       const { q, r } = cells.get(key);
       for (let dir = 0; dir < 6; dir++) {
-        const f = { q, r, dir };
-        if (!fishValid(f)) continue;
-        const g = fishGeo(f);
-        const d = Math.hypot(p.x - g.token.x, p.y - g.token.y);
-        if (d < bestD) { bestD = d; best = f; }
+        for (const f of [{ q, r, dir }, { q, r, dir, inner: true }]) { // buitenhoek en binnenhoek
+          if (!fishValid(f)) continue;
+          const g = fishGeo(f);
+          const d = Math.hypot(p.x - g.token.x, p.y - g.token.y);
+          if (d < bestD) { bestD = d; best = f; }
+        }
       }
     }
     return best;
@@ -764,7 +795,7 @@ const Editor = (() => {
     if (fishgrounds.has(fkey)) { removeFish(fkey); return; }
     if (fishOnHarbor(f)) { toast("Hier ligt een haven: een visgrond mag wel tegen een haven aan liggen, niet erop"); return; }
     if (fishClash(f)) { toast("Te dicht bij een andere visgrond: ze mogen geen hoekpunt delen"); return; }
-    const nf = { q: f.q, r: f.r, dir: f.dir };
+    const nf = { q: f.q, r: f.r, dir: f.dir, ...(f.inner ? { inner: true } : {}) };
     fishgrounds.set(fkey, nf);
     drawFishNode(nf);
     nf.node.classList.add("drop");
@@ -1088,7 +1119,7 @@ const Editor = (() => {
           ${hot ? `<span class="ed-swatch-key">${hot}</span>` : ""}
           <span class="ed-swatch-count"></span>`;
         if (t.kind === "harbor") b.querySelector(".ed-swatch-img").append(harborPreview(t.type));
-        if (t.kind === "fish") { b.querySelector(".ed-swatch-img").append(fishPreview()); b.title = "Visgrond (om de buitenhoek van een landtegel)"; }
+        if (t.kind === "fish") { b.querySelector(".ed-swatch-img").append(fishPreview()); b.title = "Visgrond (om een buitenhoek of in een inham van de kust)"; }
         if (t.kind === "treasure") { b.querySelector(".ed-swatch-img").append(treasurePreview()); b.title = "Schat (op een kruising in zee, verborgen tot een boot hem vindt)"; }
         b.querySelector(".ed-swatch-name").textContent = t.name;
         b.addEventListener("click", () => select(selected === t.id ? null : t.id));
@@ -1273,7 +1304,7 @@ const Editor = (() => {
         e.preventDefault();
         const f = nearestFish(boardPoint(e));
         if (f) { toggleFish(f); updateHover(); }
-        else toast("Leg een visgrond om de buitenhoek van een landtegel: twee randen naast elkaar aan zee");
+        else toast("Leg een visgrond in een hoek van de kust: om een buitenhoek of in een inham, langs twee kustranden");
         return;
       }
       const hb = e.target.closest?.("[data-harbor]");
