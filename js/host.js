@@ -514,11 +514,24 @@ function renderTurn() {
 
 function renderPlayers() {
   const box = $("players");
-  box.replaceChildren();
-  for (const p of board?.players ?? []) {
-    // Geen knop meer: er wordt altijd gebouwd voor de speler aan de beurt (die heeft de gekleurde rand)
+  // Gouden schuif: blijft staan zodat hij naar de nieuwe speler glijdt (css/host.css)
+  let slide = box.querySelector(".players-slide");
+  if (!slide) { slide = document.createElement("div"); slide.className = "players-slide"; }
+  const list = board?.players ?? [];
+  const i = list.findIndex((p) => p.seat === current?.seat);
+  box.replaceChildren(slide);
+  box.style.setProperty("--n", Math.max(1, list.length));
+  if (i >= 0) {
+    box.style.setProperty("--i", i);
+    box.style.setProperty("--c2", i % 2);
+    box.style.setProperty("--r2", Math.floor(i / 2));
+    box.style.setProperty("--cur", list[i].color);
+  }
+  slide.hidden = i < 0;
+  for (const p of list) {
+    // Geen knop: er wordt altijd gebouwd voor de speler aan de beurt (daar ligt de gouden schuif)
     const b = document.createElement("div");
-    b.className = `player${p.seat === buildSeat ? " selected" : ""}${p.seat === current?.seat ? " at-turn" : ""}`;
+    b.className = `player${p.seat === current?.seat ? " at-turn" : ""}`;
     b.style.setProperty("--c", p.color);
     b.style.setProperty("--t", outlineOf(p.color));
     b.innerHTML = `<span class="pname"></span><span class="ppoints">${points[p.seat] ?? 0}</span>`;
