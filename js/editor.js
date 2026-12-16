@@ -925,6 +925,7 @@ const Editor = (() => {
   const RESOURCES = ["hout", "wol", "graan", "steen", "erts"];
   const RES_NAME = { hout: "hout", wol: "wol", graan: "graan", steen: "steen", erts: "erts" };
   const MIN_GENERIC = 4;
+  const MAX_HARBORS = 12; // ook op heel grote kaarten nooit meer
 
   // Landtegels die aan een hoekpunt van de havenrand liggen (de tegel zelf + de buren langs de rand)
   function harborTouchTerrains(h) {
@@ -974,7 +975,7 @@ const Editor = (() => {
     // gewone kaart (19 landtegels) krijgt er 9, grotere kaarten naar verhouding meer
     let land = 0;
     for (const key of placed.keys()) if (isLand(key)) land++;
-    const target = Math.max(5 + MIN_GENERIC, Math.round(land * 9 / 19));
+    const target = Math.min(MAX_HARBORS, Math.max(5 + MIN_GENERIC, Math.round(land * 9 / 19)));
     const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
     let best = null;
 
