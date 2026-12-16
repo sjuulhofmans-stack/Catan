@@ -2,11 +2,12 @@
 // Elk scenario is een rooster van rijen (tekst): één teken per kolom, van links naar rechts.
 // Flat-top: kolommen met een oneven index liggen een halve tegel lager dan de even kolommen.
 //   . = open zee      # = land uit de mix (vast geschud per scenario)
-//   H hout  W wol  G graan  S steen  E erts  O goud  D woestijn  M meer  V vulkaan
-// Havens worden gelijkmatig langs de kust verdeeld (types in de volgorde van `harbors`, geschud).
+//   H hout  W wol  G graan  S steen  E erts  O goud  D woestijn  M meer  V vulkaan  X mist
+// Havens worden gelijkmatig langs de kust verdeeld (types in de volgorde van `harbors`, geschud);
+// nooit op of naar een misttegel. De mix moet precies evenveel tegels hebben als er # staan.
 // Uitkomst: kaarten in hetzelfde formaat als de editor (version 2).
 const Scenarios = (() => {
-  const LETTERS = { H: "hout", W: "wol", G: "graan", S: "steen", E: "erts", O: "goud", D: "woestijn", M: "meer", V: "vulkaan" };
+  const LETTERS = { H: "hout", W: "wol", G: "graan", S: "steen", E: "erts", O: "goud", D: "woestijn", M: "meer", V: "vulkaan", X: "mist" };
   const DIRS = [[0, -1], [1, -1], [1, 0], [0, 1], [-1, 1], [-1, 0]];
   const SQRT3 = Math.sqrt(3);
   const RES = ["hout", "wol", "graan", "steen", "erts"];
@@ -89,6 +90,113 @@ const Scenarios = (() => {
       mix: { hout: 5, wol: 5, graan: 5, steen: 4, erts: 4, goud: 2, woestijn: 1, meer: 1 },
       harbors: ["algemeen", "algemeen", "algemeen", "algemeen", ...RES, "graan"],
     },
+    {
+      id: "delta",
+      name: "Rivierdelta",
+      description: "Twee rivieren die samenvloeien en het land in stukken snijden.",
+      seed: 89,
+      rows: [
+        "..######..",
+        ".###.#####",
+        "####..####",
+        "###..#.###",
+        "###.##..##",
+        ".##.###.#.",
+        "..#..##...",
+      ],
+      mix: { hout: 9, wol: 9, graan: 9, steen: 7, erts: 7, goud: 2, woestijn: 2 },
+      harbors: ["algemeen", "algemeen", "algemeen", "algemeen", "algemeen", ...RES, "hout"],
+    },
+    {
+      id: "nevel",
+      name: "Nevelzee",
+      description: "Een klein eiland met een vulkaan, omringd door mist. Wat ligt erachter?",
+      seed: 97,
+      rows: [
+        "...XX.XX...",
+        ".XX.....XX.",
+        "X...###...X",
+        "X..#####..X",
+        "...##V##...",
+        "X..#####..X",
+        "X...###...X",
+        ".XX.....XX.",
+        "...XX.XX...",
+      ],
+      mix: { hout: 4, wol: 4, graan: 4, steen: 3, erts: 3, goud: 1, woestijn: 1 },
+      harbors: ["algemeen", "algemeen", ...RES],
+    },
+    {
+      id: "ring",
+      name: "Ring van vuur",
+      description: "Een atol rond een lagune, met een vulkaan en kratermeer in het midden.",
+      seed: 103,
+      rows: [
+        "..#####..",
+        ".##...##.",
+        "##..V..##",
+        "#...M...#",
+        "#.......#",
+        "##.....##",
+        ".###.###.",
+        "...###...",
+      ],
+      mix: { hout: 6, wol: 6, graan: 6, steen: 4, erts: 4, goud: 2, woestijn: 2 },
+      harbors: ["algemeen", "algemeen", "algemeen", "algemeen", ...RES],
+    },
+    {
+      id: "goudkust",
+      name: "Goudkust",
+      description: "Een smalle halvemaan met rijke goudvelden en veel havens.",
+      seed: 113,
+      rows: [
+        "#..........#",
+        "##........##",
+        ".###....###.",
+        "..########..",
+        "....####....",
+      ],
+      mix: { hout: 4, wol: 4, graan: 4, steen: 3, erts: 3, goud: 4, woestijn: 2 },
+      harbors: ["algemeen", "algemeen", "algemeen", "algemeen", ...RES],
+    },
+    {
+      id: "meren",
+      name: "Merenland",
+      description: "Groot eiland vol meren: wie aan het water woont, vangt vis.",
+      seed: 127,
+      rows: [
+        "..#####..",
+        ".#######.",
+        "###M#M###",
+        "####M####",
+        "###M##M##",
+        ".#######.",
+        "...###...",
+      ],
+      mix: { hout: 9, wol: 9, graan: 9, steen: 7, erts: 7, vulkaan: 1, woestijn: 2 },
+      harbors: ["algemeen", "algemeen", "algemeen", "algemeen", "algemeen", ...RES],
+    },
+    {
+      id: "wereld",
+      name: "Wereldzee",
+      description: "Het grootste bord: eilanden verspreid over de hele tafel, met mist op de verre zeeën.",
+      seed: 131,
+      rows: [
+        "##.......###",
+        "###..##..##.",
+        ".#..####....",
+        "....###..X..",
+        ".X.......XX.",
+        "##..##......",
+        "###.###..###",
+        ".#...#...###",
+        "...X....##..",
+        "..XXX..###..",
+        "...X........",
+      ],
+      mix: { hout: 8, wol: 8, graan: 8, steen: 7, erts: 7, goud: 3, woestijn: 2 },
+      harbors: ["algemeen", "algemeen", "algemeen", "algemeen", "algemeen", "algemeen", ...RES, "wol"],
+    },
   ];
 
   // Vaste "willekeur" per scenario, zodat een scenario er altijd hetzelfde uitziet
@@ -127,19 +235,21 @@ const Scenarios = (() => {
         let terrain = "zee";
         if (ch === "#") terrain = bag[k++ % bag.length];
         else if (LETTERS[ch]) terrain = LETTERS[ch];
-        tiles.push({ q, r, terrain, variant: terrain === "zee" ? 1 : 1 + Math.floor(rand() * 6) });
+        tiles.push({ q, r, terrain, variant: terrain === "zee" || terrain === "mist" ? 1 : 1 + Math.floor(rand() * 6) });
       }
     }
 
-    // Kustranden: rand van een landtegel naar een niet-landvak; gesorteerd op hoek rond het midden
-    const land = new Map(tiles.filter((t) => t.terrain !== "zee").map((t) => [`${t.q},${t.r}`, t]));
+    // Kustranden: rand van een landtegel naar een zeevak (niet naar mist: dat wordt later land);
+    // gesorteerd op hoek rond het midden
+    const land = new Map(tiles.filter((t) => t.terrain !== "zee" && t.terrain !== "mist").map((t) => [`${t.q},${t.r}`, t]));
+    const mist = new Set(tiles.filter((t) => t.terrain === "mist").map((t) => `${t.q},${t.r}`));
     const cs = [...land.values()].map((t) => pixel(t.q, t.r));
     const mid = { x: cs.reduce((a, c) => a + c.x, 0) / cs.length, y: cs.reduce((a, c) => a + c.y, 0) / cs.length };
     const coast = [];
     for (const t of land.values()) {
       const c = pixel(t.q, t.r);
       DIRS.forEach(([dq, dr], dir) => {
-        if (land.has(`${t.q + dq},${t.r + dr}`)) return;
+        if (land.has(`${t.q + dq},${t.r + dr}`) || mist.has(`${t.q + dq},${t.r + dr}`)) return;
         const n = pixel(t.q + dq, t.r + dr);
         const mx = (c.x + n.x) / 2, my = (c.y + n.y) / 2;
         const len = Math.hypot(n.x - c.x, n.y - c.y), tx = -(n.y - c.y) / len, ty = (n.x - c.x) / len;
