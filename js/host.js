@@ -28,6 +28,7 @@ let tool = "dorp";
 let rotated = null;        // 180° gedraaid (bovenste spelers kijken van de andere kant)
 let shipMoved = false;     // deze beurt al een boot verzet (max. 1 per beurt)
 let treasures = [];        // gevonden schatten (open kistjes) [{ id, x, y, reward }]
+let hiddenTreasures = [];  // nog niet gevonden: verzonken kist onder water [{ id, x, y }]
 let treasureRoads = 0;     // schat: zoveel straten moet de speler aan de beurt nog bouwen
 let movePick = null;       // Verzetten: gekozen boot (rand-id), wacht op de nieuwe plek
 const EDGE_KINDS = new Set(["straat", "boot"]);
@@ -119,6 +120,7 @@ function onMessage(msg) {
       if (msg.max) buildMax = msg.max;
       shipMoved = Boolean(msg.shipMoved);
       treasures = msg.treasures || [];
+      hiddenTreasures = msg.hiddenTreasures || [];
       if (movePick && !builds.some((b) => b.id === movePick && b.kind === "boot")) movePick = null;
       $("btn-undo").disabled = !msg.canUndo;
       renderTools();
@@ -455,6 +457,18 @@ function renderBuilds() {
     if (!e.sea && !e.coast) continue;
     const a = vById.get(e.a), z = vById.get(e.b);
     seaLayer.append(el("line", { class: "h-sea-edge", x1: a.x, y1: a.y, x2: z.x, y2: z.y }));
+  }
+  // Nog niet gevonden: dichte kist onder water (getint, doorschijnend) met een fonkelend sterretje
+  for (const t of hiddenTreasures) {
+    const g = el("g", { class: "h-treasure-sunk", transform: `translate(${t.x} ${t.y}) rotate(${rotated ? 180 : 0}) scale(1.35)` });
+    g.append(el("circle", { class: "h-sunk-water", r: 0.26 }));
+    const chest = el("g", { class: "h-sunk-chest" });
+    chest.append(el("rect", { x: -0.17, y: -0.04, width: 0.34, height: 0.18, rx: 0.025, fill: "#7a4a22", stroke: "#3a210d", "stroke-width": 0.02 }));
+    chest.append(el("path", { d: "M-0.18 -0.04 V-0.08 Q0 -0.17 0.18 -0.08 V-0.04 Z", fill: "#8a5428", stroke: "#3a210d", "stroke-width": 0.02 }));
+    chest.append(el("rect", { x: -0.035, y: -0.05, width: 0.07, height: 0.08, rx: 0.012, fill: "#f0c95a" }));
+    g.append(chest);
+    g.append(el("path", { class: "h-sunk-spark", d: "M0.13 -0.24 Q0.136 -0.186 0.19 -0.18 Q0.136 -0.174 0.13 -0.12 Q0.124 -0.174 0.07 -0.18 Q0.124 -0.186 0.13 -0.24 Z" }));
+    roads.append(g);
   }
   // Gevonden schatten: open kistje op de kruising
   for (const t of treasures) {
