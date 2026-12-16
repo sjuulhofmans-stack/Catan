@@ -30,6 +30,7 @@ const THUMB_COLORS = {
   hout: "#2f6b3a", wol: "#8fc25a", graan: "#e2b93b", steen: "#c4622d", erts: "#7d7f8c",
   goud: "#f2c94c", woestijn: "#d9c08c", meer: "#4aa3c9", vulkaan: "#6b2a22", mist: "#dfe6ea",
 };
+const THUMB_SEA = "#1f5577"; // donkerder dan een meer, zodat zee en meer niet door elkaar lopen
 function renderMapThumb() {
   const svg = $("map-thumb");
   const NS = "http://www.w3.org/2000/svg";
@@ -39,10 +40,18 @@ function renderMapThumb() {
     svg.append(n);
   };
   svg.replaceChildren();
+  const isSea = (t) => t.terrain === "zee" || t.terrain === "kust";
   const tiles = playMap
-    ? playMap.tiles.filter((t) => t.terrain !== "zee" && t.terrain !== "kust")
+    ? playMap.tiles.filter((t) => !isSea(t))
     : Hex.generateHexagon(2).map((h) => ({ ...h, terrain: null }));
   if (!tiles.length) return;
+  // Zeevakken donkerblauw eronder (standaardbord: een ring zee eromheen), zodat de vorm van de kaart leesbaar is
+  const sea = playMap
+    ? playMap.tiles.filter(isSea)
+    : Hex.generateHexagon(3).filter((h) => Math.max(Math.abs(h.q), Math.abs(h.r), Math.abs(-h.q - h.r)) === 3);
+  for (const t of sea) {
+    add("polygon", { points: Hex.corners(Hex.toPixel(t, 1), 0.94).map((c) => `${c.x},${c.y}`).join(" "), fill: THUMB_SEA });
+  }
   const pts = tiles.map((t) => Hex.toPixel(t, 1));
   tiles.forEach((t, i) => add("polygon", {
     points: Hex.corners(pts[i], 0.94).map((c) => `${c.x},${c.y}`).join(" "),
@@ -54,9 +63,10 @@ function renderMapThumb() {
     const a = Hex.toPixel(h, 1), b = Hex.toPixel({ q: h.q + d[0], r: h.r + d[1] }, 1);
     add("circle", { cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, r: 0.28, fill: "#f3e6c4", stroke: "#5a3d1f", "stroke-width": 0.1 });
   }
-  const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
-  const x0 = Math.min(...xs) - 1.2, y0 = Math.min(...ys) - 1.1;
-  svg.setAttribute("viewBox", `${x0} ${y0} ${Math.max(...xs) - x0 + 1.2} ${Math.max(...ys) - y0 + 1.1}`);
+  const all = [...pts, ...sea.map((t) => Hex.toPixel(t, 1))];
+  const xs = all.map((p) => p.x), ys = all.map((p) => p.y);
+  const x0 = Math.min(...xs) - 1.1, y0 = Math.min(...ys) - 1;
+  svg.setAttribute("viewBox", `${x0} ${y0} ${Math.max(...xs) - x0 + 1.1} ${Math.max(...ys) - y0 + 1}`);
 }
 
 // ---------- Bord (wordt meteen getekend, maar blijft verborgen tot de start) ----------
