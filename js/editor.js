@@ -970,8 +970,11 @@ const Editor = (() => {
   function generateHarbors() {
     const cand = harborCandidates();
     if (!cand.length) return { list: [], issues: ["Er is geen kustrand waar een haven kan liggen."] };
-    // Gewone kaart (30 kustranden) krijgt er 9; grotere kusten naar verhouding meer
-    const target = Math.max(5 + MIN_GENERIC, Math.round(cand.length * 0.3));
+    // Aantal naar de hoeveelheid land (niet de kust: losse eilandjes hebben veel meer kust):
+    // gewone kaart (19 landtegels) krijgt er 9, grotere kaarten naar verhouding meer
+    let land = 0;
+    for (const key of placed.keys()) if (isLand(key)) land++;
+    const target = Math.max(5 + MIN_GENERIC, Math.round(land * 9 / 19));
     const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
     let best = null;
 
