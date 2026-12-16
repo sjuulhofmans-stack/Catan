@@ -783,6 +783,7 @@ function newBoard() {
     view = { x: vx + vw / 2 - w / 2, y: vy + vh / 2 - h / 2, w, h };
   }
   Treasures.build(model, view, playMap); // editorkaart met gelegde schatten: precies die plekken
+  Treasures.renderSunk(); // verzonken kisten zichtbaar onder water (fonkelen zachtjes)
   updateSeaShore();
   Glow.setModel(model);
   resetBuilds();
