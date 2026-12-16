@@ -1,4 +1,5 @@
-// Schatten (eigen mechaniek): verborgen op kruisingen in zee, een rand van de kust af.
+// Schatten (eigen mechaniek): op kruisingen in zee, een rand van de kust af. Zichtbaar als dichte kist
+// onder water die zachtjes fonkelt (renderSunk, in #board).
 // Komt er een boot (bouwen of verzetten) tegen zo'n kruising te liggen, dan duikt de schat op:
 // belletjes, de kist komt boven, gaat open, en de beloning zweeft naar het midden en dan naar de speler.
 // Beloningen (uit een geschudde zak, zodat ze eerlijk verdeeld zijn):
@@ -80,6 +81,54 @@ const Treasures = (() => {
     }
     list = pick.map((v) => ({ id: v.id, x: v.x, y: v.y, found: false, reward: null, seat: null }));
     return list;
+  }
+
+  // ---------- Verzonken kist (nog niet gevonden): onder water, fonkelt zachtjes ----------
+  // In #board (boven de zee, onder de tegels), dus build() moet na Board.render; de vondst haalt hem weg.
+  function renderSunk() {
+    const svg = $("board");
+    if (!svg) return;
+    svg.querySelector("#layer-treasures-sunk")?.remove();
+    const layer = document.createElementNS(NS, "g");
+    layer.id = "layer-treasures-sunk";
+    layer.innerHTML = `
+      <defs>
+        <filter id="tr-underwater" x="-30%" y="-30%" width="160%" height="160%">
+          <feGaussianBlur stdDeviation="0.9"/>
+          <feColorMatrix type="matrix" values="
+            0.62 0.10 0.04 0 0
+            0.12 0.66 0.12 0 0.05
+            0.08 0.22 0.60 0 0.10
+            0    0    0    0.82 0"/>
+        </filter>
+        <radialGradient id="tr-glow-grad">
+          <stop offset="0" stop-color="#ffe08a" stop-opacity="0.32"/>
+          <stop offset="1" stop-color="#ffe08a" stop-opacity="0"/>
+        </radialGradient>
+      </defs>`;
+    const after = svg.querySelector("#layer-sea-grid");
+    if (after) after.after(layer); else svg.prepend(layer);
+    list.forEach((t, i) => {
+      if (t.found) return;
+      t.sunkRot ??= Math.round(Math.random() * 360);
+      const g = document.createElementNS(NS, "g");
+      g.setAttribute("class", "treasure-sunk");
+      g.dataset.id = t.id;
+      g.setAttribute("transform", `translate(${t.x} ${t.y})`);
+      // Fonkels: kleine sterretjes op willekeurige plekken boven de kist, elk op een eigen ritme
+      const sparks = [0, 1, 2].map((k) => {
+        const a = (t.sunkRot + k * 137) * Math.PI / 180, r = 0.06 + 0.06 * k;
+        const x = Math.cos(a) * r * 1.3, y = Math.sin(a) * r;
+        const dur = 3.4 + ((i * 7 + k * 3) % 5) * 0.55, delay = -((i * 1.3 + k * 1.9) % dur);
+        return `<g transform="translate(${x.toFixed(3)} ${y.toFixed(3)})"><path class="tr-spark" style="animation-duration:${dur.toFixed(2)}s;animation-delay:${delay.toFixed(2)}s"
+          d="M0 -0.07 Q0.008 -0.008 0.07 0 Q0.008 0.008 0 0.07 Q-0.008 0.008 -0.07 0 Q-0.008 -0.008 0 -0.07 Z"/></g>`;
+      }).join("");
+      g.innerHTML = `
+        <g class="tr-sunk-sway"><g transform="rotate(${t.sunkRot}) scale(0.0046)" filter="url(#tr-underwater)">${chestSvgInner(false)}</g></g>
+        <circle class="tr-sunk-glow" r="0.3"/>
+        ${sparks}`;
+      layer.append(g);
+    });
   }
 
   // Onontdekte schatten op deze hoekpunten
@@ -193,6 +242,7 @@ const Treasures = (() => {
   // De schat duikt op. onReward(reward) als de beloning naar de speler gaat, onDone() aan het eind.
   function reveal(model, t, player, { info = {}, onReward, onDone } = {}) {
     t.found = true;
+    $("board")?.querySelector(`.treasure-sunk[data-id="${t.id}"]`)?.remove(); // de verzonken kist duikt nu op
     t.seat = player.seat;
     t.reward = draw();
     t.rot = isTop(player.seat) ? 180 : 0;
@@ -352,7 +402,7 @@ const Treasures = (() => {
   }
 
   return {
-    build, at, reveal, renderMarkers, clear,
+    build, at, reveal, renderMarkers, renderSunk, clear,
     chestSvg: chestSvgInner, // ook voor de editor (gereedschap Schat)
     get busy() { return busy; },
     get list() { return list; },
