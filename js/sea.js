@@ -560,8 +560,10 @@ const Sea = (() => {
     if (clip && clip.sig === sig) {
       showLayer(clip.video, scene);
     } else {
-      // Oude video die nog op dezelfde plek past (bijv. alleen een tegel onthuld): laten staan tot de nieuwe klaar is
-      if (clip && clip.view === viewKey()) showLayer(clip.video, scene);
+      // Oude video die nog op dezelfde plek past (bijv. alleen een tegel onthuld): laten staan tot de nieuwe klaar is.
+      // Tijdens het spel (kust) ook als het bord verschoven is: liever ±22 s een iets verschoven kust dan een live
+      // shader naast de 3D-dobbelstenen (stresstest 2026-12-15: precies die worp gaf geen uitslag).
+      if (clip && (clip.view === viewKey() || (scene === "shore" && front === clip.video))) showLayer(clip.video, scene);
       else { if (!ensureGL()) return; showLayer(canvas, scene); }
       startRecording(scene, sig);
       return;
@@ -665,7 +667,9 @@ const Sea = (() => {
     const r = rec = { scene, sig, view: viewKey(), type, stream, recorder, chunks: [], started: false, done: false, aborted: false, r0: 0, p0: 0 };
     recorder.ondataavailable = (e) => { if (e.data && e.data.size) r.chunks.push(e.data); };
     recorder.onstop = () => finishRecording(r);
-    console.info(`Zee: opname "${scene}" klaar over ±${LOOP_T + REC_EXTRA} s`);
+    const old = clips[scene];
+    const why = !old ? "nieuw" : old.view !== r.view ? `bord verschoven (${old.view} → ${r.view})` : "kust/visgronden veranderd";
+    console.info(`Zee: opname "${scene}" (${why}), klaar over ±${LOOP_T + REC_EXTRA} s`);
   }
 
   // Per frame tijdens een opname: starten zodra de kust stilstaat, stoppen na precies één lus

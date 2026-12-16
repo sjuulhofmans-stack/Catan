@@ -1,0 +1,175 @@
+// Stresstest: n worpen achter elkaar met de echte spelflow (dobbelen → stenen → lichtdans → kaarten → beurt eindigen
+// → beurtwissel) en meten of de GPU het volhoudt. Bedoeld voor de beamerlaptop (Intel Iris Xe crashte vroeger bij
+// zee + 3D-dobbelstenen samen).
+//
+// Starten:  index.html?zee=video&stresstest=100   (of in de console: StressTest.run(100))
+// Stoppen:  StressTest.stop()
+// Uitslag:  StressTest.report()  — ook na een crash/herladen, want elke worp wordt in localStorage bewaard.
+//
+// Zonder lopend spel start de test zelf een testbord (geen telefoons nodig). Bij de videozee wacht hij eerst in het
+// menu tot beide zeevideo's klaar zijn, zodat het spel draait zoals bedoeld (zee = video, alleen de stenen in WebGL).
+// Voortgang staat in de tabtitel ("Stresstest 37/100") en in de console; op het bord zelf komt geen tekst.
+const StressTest = (() => {
+  const KEY = "hexbord-stresstest";
+  let running = false, stopAsked = false;
+  let losses = [];       // webglcontextlost/-restored-meldingen
+  let gaps = [];         // frametijden (ms) sinds de vorige meting
+  let rafId = 0, lastFrame = 0;
+  let diceResults = 0;
+  let title = "";
+
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function until(test, maxMs, step = 100) {
+    const t0 = performance.now();
+    while (!test()) {
+      if (stopAsked || performance.now() - t0 > maxMs) return false;
+      await sleep(step);
+    }
+    return true;
+  }
+
+  // ---------- Meten ----------
+  function canvasName(el) {
+    if (el.id === "sea") return "zee";
+    if (el.closest && el.closest("#dice-layer")) return "dobbelstenen";
+    return el.id || "canvas";
+  }
+  function onLost(e) {
+    const name = canvasName(e.target);
+    // Bewust: de videozee geeft zijn context zelf vrij, de dobbelaar bij terug naar het menu
+    const meant = (name === "zee" && Sea.debug.info().released) || (name === "dobbelstenen" && !gameStarted);
+    losses.push({ t: Date.now(), canvas: name, type: e.type, meant });
+    if (!meant) console.warn(`Stresstest: WebGL ${e.type === "webglcontextlost" ? "KWIJT" : "terug"} (${name})`);
+  }
+  function watchFrames(now) {
+    if (lastFrame) gaps.push(now - lastFrame);
+    lastFrame = now;
+    rafId = requestAnimationFrame(watchFrames);
+  }
+  function frameStats() {
+    const g = gaps; gaps = [];
+    if (!g.length) return { fps: 0, maxMs: 0, hitches: 0 };
+    const total = g.reduce((a, b) => a + b, 0);
+    return { fps: Math.round((g.length * 1000) / total), maxMs: Math.round(Math.max(...g)), hitches: g.filter((x) => x > 100).length };
+  }
+  function gpuState() {
+    const sea = Sea.debug.info();
+    return {
+      zee: sea.front === "video" ? "video" : document.body.classList.contains("sea-fallback") ? "WEG" : "live",
+      zeeWebGL: sea.gl,
+      stenen: !diceRoller ? "geen" : diceRoller.lost ? "KWIJT" : "ok",
+    };
+  }
+
+  // ---------- Bewaren ----------
+  function save(data) { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { /* vol */ } }
+  function load() { try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; } }
+
+  // ---------- Spel klaarzetten ----------
+  async function ensureGame() {
+    if (gameStarted) return true;
+    if (Sea.mode === "video") {
+      console.info("Stresstest: wachten tot de zeevideo's klaar zijn (max. 3 min)…");
+      const ready = () => { const s = Sea.debug.info(); return s.clips.open?.valid && s.clips.shore?.valid && !s.recording; };
+      if (!(await until(ready, 180000, 500))) console.warn("Stresstest: zeevideo's niet op tijd klaar, toch beginnen");
+    }
+    withPhones = false; // testbord: startposities automatisch, dobbelknop op het bord
+    applyConfig(Settings.getConfig());
+    startGame();
+    await until(() => phase === "roll", 15000);
+    await sleep(5000); // intro (tegels, rover, eerste beurt) laten uitspelen
+    return gameStarted;
+  }
+
+  // ---------- Eén worp ----------
+  async function oneThrow() {
+    const t0 = performance.now();
+    const results0 = diceResults;
+    const glow = $("glow");
+    roll();
+    // stenen landen (dice-result) of de 12 s-vangnet in throwDice
+    const landed = await until(() => diceResults > results0, 13000);
+    // lichtdans: canvas gaat aan en weer uit (0×0 als hij klaar is)
+    await until(() => glow.width > 0, 4000);
+    await until(() => glow.width === 0, 12000);
+    await sleep(1500); // kaarten vliegen
+    if (Rover.choosing) Rover.cancel(); // na een 7 niet blijven hangen
+    await until(() => Date.now() >= lockUntil, 6000);
+    endTurn();
+    await sleep(3200); // komeet + banier van de beurtwissel
+    return { landed, ms: Math.round(performance.now() - t0) };
+  }
+
+  // ---------- Hoofdlus ----------
+  async function run(n = 100) {
+    if (running) { console.warn("Stresstest loopt al"); return; }
+    running = true; stopAsked = false; losses = []; gaps = [];
+    title = document.title;
+    addEventListener("webglcontextlost", onLost, true);
+    addEventListener("webglcontextrestored", onLost, true);
+    addEventListener("dice-result", countResult);
+    const data = { start: new Date().toISOString(), n, done: 0, ua: navigator.userAgent, seaMode: Sea.mode, rows: [], finished: false };
+    save(data);
+    try {
+      if (!(await ensureGame())) { console.warn("Stresstest: spel startte niet"); return; }
+      lastFrame = 0; rafId = requestAnimationFrame(watchFrames);
+      console.info(`Stresstest: ${n} worpen, zee = ${Sea.mode} (±12 s per worp, ≈ ${Math.round((n * 12) / 60)} min)`);
+      for (let i = 1; i <= n && !stopAsked; i++) {
+        document.title = `Stresstest ${i}/${n}`;
+        if (!gameStarted) { console.warn("Stresstest: spel gestopt"); break; }
+        await until(() => phase === "roll" && !Rover.choosing && !DevCards.busy, 15000);
+        const lostBefore = losses.filter((l) => !l.meant).length;
+        const r = await oneThrow();
+        const row = { worp: i, ...r, ...frameStats(), ...gpuState(), webglKwijt: losses.filter((l) => !l.meant).length - lostBefore };
+        data.rows.push(row);
+        data.done = i;
+        save(data);
+        if (!r.landed || row.webglKwijt || row.zee === "WEG" || row.stenen === "KWIJT") console.warn("Stresstest: probleem bij worp", row);
+        else if (i % 10 === 0) console.info(`Stresstest: ${i}/${n} goed (${row.fps} fps, langste frame ${row.maxMs} ms)`);
+      }
+      data.finished = !stopAsked;
+      data.losses = losses;
+      save(data);
+    } finally {
+      cancelAnimationFrame(rafId);
+      removeEventListener("webglcontextlost", onLost, true);
+      removeEventListener("webglcontextrestored", onLost, true);
+      removeEventListener("dice-result", countResult);
+      document.title = title;
+      running = false;
+    }
+    report();
+  }
+  function countResult() { diceResults++; }
+
+  function stop() { stopAsked = true; }
+
+  // Samenvatting van de laatste test (ook na een crash: wat er tot dan toe bewaard is)
+  function report() {
+    const d = load();
+    if (!d) { console.info("Nog geen stresstest gedaan"); return null; }
+    const rows = d.rows || [];
+    const bad = rows.filter((r) => !r.landed || r.webglKwijt || r.zee === "WEG" || r.stenen === "KWIJT");
+    const sum = {
+      gestart: d.start,
+      zee: d.seaMode,
+      worpen: `${rows.length}/${d.n}`,
+      afgemaakt: d.finished ? "ja" : "NEE (gestopt, of de pagina liep vast/crashte)",
+      problemen: bad.length,
+      webglKwijt: rows.reduce((a, r) => a + (r.webglKwijt || 0), 0),
+      stenenZonderUitslag: rows.filter((r) => !r.landed).length,
+      gemFps: rows.length ? Math.round(rows.reduce((a, r) => a + r.fps, 0) / rows.length) : 0,
+      langsteFrameMs: rows.length ? Math.max(...rows.map((r) => r.maxMs)) : 0,
+      haperingen: rows.reduce((a, r) => a + r.hitches, 0),
+    };
+    console.info("Stresstest:", sum);
+    if (bad.length) console.table(bad);
+    return sum;
+  }
+
+  // ?stresstest=100 in de adresbalk: na het laden vanzelf beginnen
+  const q = new URLSearchParams(location.search).get("stresstest");
+  if (q) setTimeout(() => run(Math.max(1, parseInt(q, 10) || 100)), 1500);
+
+  return { run, stop, report, get running() { return running; }, rows: () => load()?.rows || [] };
+})();
