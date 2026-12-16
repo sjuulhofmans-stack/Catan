@@ -197,7 +197,8 @@ function canUndo() {
 
 function sendBuilds() {
   const points = Object.fromEntries((window.gameConfig?.players ?? []).map((p) => [p.seat, pointsOf(p.seat)]));
-  Lobby.send("host", { type: "builds", builds: buildList(), points, canUndo: canUndo(), turn: turnSerial, max: BUILD_MAX, shipMoved: shipMoveTurn === turnSerial, treasures: Treasures.found() });
+  Lobby.send("host", { type: "builds", builds: buildList(), points, canUndo: canUndo(), turn: turnSerial, max: BUILD_MAX, shipMoved: shipMoveTurn === turnSerial, treasures: Treasures.found(),
+    hiddenTreasures: Treasures.list.filter((t) => !t.found).map((t) => ({ id: t.id, x: t.x, y: t.y })) });
 }
 
 function setBuild(id, value) {
