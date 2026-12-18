@@ -7,17 +7,20 @@
 // viskaart = klein vierkant kaartje (assets/cards/vis.svg), de speler pakt zelf een echt kaartje van de stapel.
 const Cards = (() => {
   const IMG = { hout: "hout", wol: "wol", graan: "graan", steen: "steen", erts: "erts", goud: "achterkant" };
-  const ORDER = ["hout", "wol", "graan", "steen", "erts", "goud", "vis"];
+  // Handelsgoederen (Burchten en Barbaren): doeken (uit wol), munten (uit erts), papier (uit hout), eigen SVG-ontwerp
+  const COMMODITIES = ["doeken", "munten", "papier"];
+  const ORDER = ["hout", "wol", "graan", "steen", "erts", "goud", ...COMMODITIES, "vis"];
   const SQUARE = new Set(["vis"]); // vierkante kaartjes: even breed, minder hoog, onderkant gelijk
+  const SVG = new Set(["vis", ...COMMODITIES]);
   const PER_BUILD = { dorp: 1, stad: 2 };
   const FLY_MS = 1800;
   const STAGGER_MS = 200;
-  const src = (type) => (type === "vis" ? "assets/cards/vis.svg" : `assets/cards/${IMG[type]}.webp`);
+  const src = (type) => (SVG.has(type) ? `assets/cards/${type}.svg` : `assets/cards/${IMG[type]}.webp`);
   // Welk kaartje levert een tegel bij deze worp? (null = niets)
   const yieldOf = (t, sum) => (t.terrain === "meer" ? (Board.hits(t, sum) ? "vis" : null) : (t.number === sum && IMG[t.terrain] ? t.terrain : null));
 
   // Plaatjes alvast laden, zodat de eerste vlucht niet hapert
-  [...Object.keys(IMG), "vis"].forEach((t) => { new Image().src = src(t); });
+  [...Object.keys(IMG), ...SVG].forEach((t) => { new Image().src = src(t); });
 
   let layer = null;          // #cards: vliegende kaarten
   let current = [];          // wat nu in de handen ligt (of nog aanvliegt)

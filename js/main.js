@@ -294,7 +294,6 @@ function handleHostMessage(msg) {
   if (msg.type === "dev") { playDevCard(msg.card); return; }
   const cur = currentPlayer();
   const inSetup = phase === "setup";
-  const q = setupQueue[setupPos];
 
   if (msg.type === "undo") {
     if (!canUndo()) { rejectHost("Niets meer ongedaan te maken in deze beurt"); return; }
@@ -337,10 +336,10 @@ function handleHostMessage(msg) {
     if (b.free) treasureRoads++; // gratis straat van een schat: weer open
     // Stad van deze beurt op een ouder dorp: weer dat dorp
     setBuild(msg.id, b.kind === "stad" && b.from ? b.from : null);
-    // Dorp uit de opbouw weg: de straat die eraan vastzat ook
-    if (inSetup && b.kind === "dorp") {
+    // Dorp of stad uit de opbouw weg: de straat die eraan vastzat ook
+    if (inSetup && (b.kind === "dorp" || b.kind === "stad")) {
       for (const sid of setupWays()) {
-        const stillAttached = setupPieces("dorp").some((d) => edgeTouches(sid, d));
+        const stillAttached = [...setupPieces("dorp"), ...setupPieces("stad")].some((d) => edgeTouches(sid, d));
         if (edgeTouches(sid, msg.id) && !stillAttached) setBuild(sid, null);
       }
     }
@@ -351,6 +350,7 @@ function handleHostMessage(msg) {
     const spot = isEdge ? edgeById(msg.id) : model.vertices.find((v) => v.id === msg.id);
     if (!spot || !(msg.kind in BUILD_POINTS)) return;
     const have = builds.get(msg.id);
+    const setupCity = inSetup && msg.kind === "stad"; // Burchten en Barbaren: stad uit de opbouw komt op een lege plek
     if (have && have.seat !== cur.seat) {
       rejectHost(`Daar staat al iets van ${cfg.players.find((x) => x.seat === have.seat)?.name}`);
       return;
@@ -359,8 +359,8 @@ function handleHostMessage(msg) {
     if (isEdge && have) { rejectHost(`Daar ligt al ${BUILD_NAMES[have.kind]}`); return; }
     if (msg.kind === "boot" && !isSeaEdge(spot)) { rejectHost("Een boot komt op een rand aan of in zee"); return; }
     if (msg.kind === "straat" && !isLandEdge(spot)) { rejectHost("Een straat komt op het land (of langs de kust)"); return; }
-    if (msg.kind === "dorp" && !landCount(spot.tileIds)) { rejectHost("Onder de mist ligt nog niets: eerst ontdekken"); return; }
-    if (msg.kind === "stad" && have?.kind !== "dorp") { rejectHost("Een stad komt op een eigen dorp"); return; }
+    if ((msg.kind === "dorp" || setupCity) && !landCount(spot.tileIds)) { rejectHost("Onder de mist ligt nog niets: eerst ontdekken"); return; }
+    if (msg.kind === "stad" && !setupCity && have?.kind !== "dorp") { rejectHost("Een stad komt op een eigen dorp"); return; }
     if (msg.kind === "dorp" && have?.kind === "stad") { rejectHost("Een stad kan geen dorp meer worden"); return; }
     if (have && have.kind === msg.kind) { rejectHost(`Daar staat al ${BUILD_NAMES[msg.kind]}`); return; }
     // Voorraad: max. 5 dorpen, 4 steden, 13 straten tegelijk op het bord
@@ -370,7 +370,7 @@ function handleHostMessage(msg) {
       return;
     }
     // Afstandsregel: geen dorp direct naast een ander dorp of een stad (van wie dan ook)
-    if (msg.kind === "dorp" && !have) {
+    if ((msg.kind === "dorp" || setupCity) && !have) {
       const close = model.edges
         .filter((e) => e.a === msg.id || e.b === msg.id)
         .map((e) => builds.get(e.a === msg.id ? e.b : e.a))
@@ -382,7 +382,7 @@ function handleHostMessage(msg) {
       }
     }
     const value = { kind: msg.kind, seat: cur.seat, turn: turnSerial }; // turn: weghalen kan alleen in deze beurt
-    if (msg.kind === "stad" && have.turn !== turnSerial) value.from = have; // ouder dorp: bij weghalen komt het terug
+    if (msg.kind === "stad" && have && have.turn !== turnSerial) value.from = have; // ouder dorp: bij weghalen komt het terug
     if (have?.second) value.second = true;
     // Gewoon spel: alles moet aansluiten op het eigen wegennet
     //   straat: een van de twee hoekpunten heeft een eigen dorp/stad, of een eigen straat zonder dat daar
@@ -404,25 +404,32 @@ function handleHostMessage(msg) {
       }
     }
     if (inSetup) {
-      if (msg.kind === "stad") { rejectHost("In de opbouw alleen dorpen, straten en boten"); return; }
+      // Basis: alleen dorpen. Burchten en Barbaren: heen een dorp, terug een stad (setupNeed)
+      const need = setupNeed();
+      if (msg.kind === "stad" && !need.stad) { rejectHost(isBB() ? "Deze opbouwbeurt zet je een dorp" : "In de opbouw alleen dorpen, straten en boten"); return; }
+      if (msg.kind === "dorp" && !need.dorp) { rejectHost("Deze opbouwbeurt zet je een stad (kies Stad)"); return; }
       if (have) { rejectHost("Daar staat al iets"); return; }
-      // Per dorp een straat óf een boot (boot alleen als het dorp aan zee staat)
-      const dorpen = setupPieces("dorp"), straten = setupWays();
-      if (msg.kind === "dorp" && dorpen.length >= q.n) { rejectHost(q.n === 1 ? "Het dorp staat er al" : "Beide dorpen staan er al"); return; }
+      // Per dorp/stad een straat óf een boot (boot alleen als het aan zee staat)
+      const dorpen = setupPieces("dorp"), steden = setupPieces("stad"), towns = [...dorpen, ...steden], straten = setupWays();
+      if (msg.kind === "dorp" && dorpen.length >= need.dorp) { rejectHost(need.dorp === 1 ? "Het dorp staat er al" : "Beide dorpen staan er al"); return; }
+      if (msg.kind === "stad" && steden.length >= need.stad) { rejectHost("De stad staat er al"); return; }
       if (isEdge) {
         const wat = msg.kind === "boot" ? "boot" : "straat";
-        if (straten.length >= q.n) { rejectHost(q.n === 1 ? "De straat of boot ligt er al" : "Beide straten/boten liggen er al"); return; }
-        // Aan een dorp van deze beurt dat nog geen straat of boot heeft
-        const free = dorpen.filter((d) => !straten.some((s) => edgeTouches(s, d)));
+        if (straten.length >= need.ways) { rejectHost(need.ways === 1 ? "De straat of boot ligt er al" : "Beide straten/boten liggen er al"); return; }
+        // Aan een dorp of stad van deze beurt dat nog geen straat of boot heeft
+        const free = towns.filter((d) => !straten.some((s) => edgeTouches(s, d)));
         if (!free.some((d) => edgeTouches(msg.id, d))) {
-          rejectHost(dorpen.length ? `De ${wat} moet aan het nieuwe dorp liggen` : "Zet eerst het dorp");
+          const nieuw = need.dorp && need.stad ? "het nieuwe dorp of de nieuwe stad" : need.dorp ? "het nieuwe dorp" : "de nieuwe stad";
+          rejectHost(towns.length ? `De ${wat} moet aan ${nieuw} liggen` : need.dorp ? "Zet eerst het dorp" : "Zet eerst de stad");
           return;
         }
       }
       value.setupTurn = setupPos;
-      // Tweede dorp (terugweg, of het tweede van de laatste speler): levert straks de startgrondstoffen
+      // Wat straks de startgrondstoffen levert: bij Burchten en Barbaren de stad, anders het tweede dorp
+      // (terugweg, of het tweede van de laatste speler)
       const last = turnOrder.length - 1;
-      if (msg.kind === "dorp" && (setupPos > last || (setupPos === last && dorpen.length === 1))) value.second = true;
+      if (isBB()) { if (msg.kind === "stad") value.second = true; }
+      else if (msg.kind === "dorp" && (setupPos > last || (setupPos === last && dorpen.length === 1))) value.second = true;
     }
     const fog = isEdge ? mistAt(spot) : [];
     if (fog.length) value.explored = true; // blijft liggen: wat ontdekt is, gaat niet terug onder de mist
@@ -513,6 +520,7 @@ function checkSpecials() {
   if (!gameStarted || !gameConfig) return;
   const seats = gameConfig.players.map((p) => p.seat);
   for (const rule of SPECIAL_RULES) {
+    if (rule.id === "riddermacht" && isBB()) continue; // geen ontwikkelingskaarten, dus geen riddermacht
     const cur = DevCards.holderOf(rule.id);
     const sc = Object.fromEntries(seats.map((s) => [s, rule.score(s)]));
     const best = Math.max(...seats.map((s) => sc[s]));
@@ -873,6 +881,8 @@ Mist.init($("mist"), $("board"), model);
 
 // ---------- Spelinstellingen ----------
 let gameConfig = null;
+// Uitbreiding Burchten en Barbaren (instelling in stap 1): opbouw met een stad, geen ontwikkelingskaarten
+const isBB = () => gameConfig?.expansion === "bb";
 
 function formatTime(seconds) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
@@ -951,7 +961,7 @@ function startGame() {
   $("test-controls").hidden = playDiceMode() !== "none"; // testbord of zonder dobbeltelefoons: knop onderin
   resetTurns();
   initDice(); // nu pas de 3D-dobbelstenen (WebGL), zie initDice
-  DevCards.newGame(model); // stapel ontwikkelingskaarten volgens het menu, nog niets gespeeld
+  DevCards.newGame(model, { enabled: !isBB() }); // stapel ontwikkelingskaarten volgens het menu (niet bij Burchten en Barbaren)
   sendDev();
   if (!withPhones) quickStart(); // testbord: startposities staan al, meteen dobbelen
   Lobby.markStarted();
@@ -1287,11 +1297,30 @@ function currentPlayer() {
 function setupStatus() {
   const q = setupQueue[setupPos];
   if (phase !== "setup" || !q) return null;
-  let dorp = 0, straat = 0;
-  for (const b of builds.values()) if (b.setupTurn === setupPos) b.kind === "dorp" ? dorp++ : straat++;
+  const need = setupNeed();
+  let dorp = 0, stad = 0, straat = 0; // straat = straten én boten
+  for (const b of builds.values()) if (b.setupTurn === setupPos) b.kind === "dorp" ? dorp++ : b.kind === "stad" ? stad++ : straat++;
   // Zonder hosttelefoon (testbord) kan niemand bouwen: dan mag de beurt toch door
-  const ready = (dorp >= q.n && straat >= q.n) || !Lobby.getSlots().host;
-  return { need: q.n, dorp, straat, ready };
+  const ready = (dorp >= need.dorp && stad >= need.stad && straat >= need.ways) || !Lobby.getSlots().host;
+  return { need: need.ways, needDorp: need.dorp, needStad: need.stad, dorp, stad, straat, ready };
+}
+
+// Wat moet er in opbouwbeurt `pos` komen? Basis: n dorpen + n straten/boten. Burchten en Barbaren: heen een
+// dorp, terug een stad (de laatste speler zet ze allebei in één beurt), steeds met een straat of boot eraan.
+function setupNeed(pos = setupPos) {
+  const q = setupQueue[pos];
+  if (!q) return null;
+  if (!isBB()) return { dorp: q.n, stad: 0, ways: q.n };
+  const last = turnOrder.length - 1;
+  if (pos < last) return { dorp: 1, stad: 0, ways: 1 };
+  if (pos === last) return { dorp: 1, stad: 1, ways: 2 };
+  return { dorp: 0, stad: 1, ways: 1 };
+}
+
+// "een dorp en een straat", "een dorp, een stad en twee straten", ...
+function setupTodo(need) {
+  const parts = [need.dorp && (need.dorp === 2 ? "twee dorpen" : "een dorp"), need.stad && "een stad", need.ways === 2 ? "twee straten" : "een straat"];
+  return new Intl.ListFormat("nl").format(parts.filter(Boolean));
 }
 
 function highlightTurn() {
@@ -1346,7 +1375,7 @@ function renderTestControls() {
     setButtonText(btn, "Dobbelen", "…");
     btn.disabled = true;
   } else if (st) {
-    setButtonText(btn, "Beurt eindigen", st.ready ? "" : `host zet ${st.need} dorp + ${st.need} straat`);
+    setButtonText(btn, "Beurt eindigen", st.ready ? "" : `host zet ${[st.needDorp && `${st.needDorp} dorp`, st.needStad && `${st.needStad} stad`, `${st.need} straat`].filter(Boolean).join(" + ")}`);
     btn.disabled = !st.ready;
   } else if (treasureRoads > 0 && Lobby.getSlots().host) {
     setButtonText(btn, "Beurt eindigen", `eerst ${treasureRoads === 2 ? "2 straten" : "1 straat"} van de schat`);
@@ -1543,7 +1572,8 @@ function quickStart() {
     }
     if (!best.length) return;
     const { v } = best[Math.floor(Math.random() * best.length)];
-    builds.set(v.id, second ? { kind: "dorp", seat, second: true } : { kind: "dorp", seat });
+    // Burchten en Barbaren: de tweede ronde is een stad
+    builds.set(v.id, second ? { kind: isBB() ? "stad" : "dorp", seat, second: true } : { kind: "dorp", seat });
     // Straat naar de sterkste vrije buurhoek
     const roads = neighbours(v.id).filter((e) => !builds.has(e.id))
       .sort((a, b) => score(model.vertices.find((x) => x.id === other(b, v.id))) - score(model.vertices.find((x) => x.id === other(a, v.id))));
@@ -1565,10 +1595,10 @@ function quickStart() {
   }, 4200);
 }
 
-// Startgrondstoffen: 1 kaart per grondstoftegel naast het tweede dorp van elke speler.
-// Ze blijven bij de spelersvakken liggen tot de eerste worp.
+// Startgrondstoffen: 1 kaart per grondstoftegel naast het tweede dorp van elke speler (Burchten en
+// Barbaren: naast de stad uit de opbouw). Ze blijven bij de spelersvakken liggen tot de eerste worp.
 function giveStartResources() {
-  const seconds = [...builds].filter(([, b]) => b.kind === "dorp" && b.second).map(([id]) => id);
+  const seconds = [...builds].filter(([, b]) => (b.kind === "dorp" || b.kind === "stad") && b.second).map(([id]) => id);
   if (seconds.length) Cards.show(model, Cards.startGains(model, builds, seconds));
 }
 
@@ -1601,8 +1631,7 @@ function endSetupTurn() {
     return;
   }
   nextTurn(prevSeat);
-  const q = setupQueue[setupPos];
-  showToast(`${currentPlayer()?.name} zet ${q.n === 2 ? "twee dorpen en twee straten" : "een dorp en een straat"}`);
+  showToast(`${currentPlayer()?.name} zet ${setupTodo(setupNeed())}`);
 }
 
 function startTimer() {

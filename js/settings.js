@@ -39,8 +39,10 @@ const Settings = (() => {
       timer: { enabled: false, seconds: 120 },
       targetPoints: POINTS_MIN,
       scale: { real: false, cm: CM_DEFAULT },
+      expansion: "basis", // "basis" of "bb" (Burchten en Barbaren: steden, ridders, Noormannen)
     };
   }
+  const EXP_POINTS = { basis: 10, bb: 13 }; // puntendoel springt hierheen bij het wisselen van uitbreiding
 
   // Tegelmaat: "Passend" = eiland vult de schermhoogte; "9 cm" = echte tegelmaat, waarvoor het bord
   // moet weten hoe hoog het beeld op tafel is (fullscreen gemeten, in cm)
@@ -69,6 +71,7 @@ const Settings = (() => {
         s.targetPoints = clamp(Number(s.targetPoints) || POINTS_MIN, POINTS_MIN, POINTS_MAX);
         fixHost(s);
         fixScale(s);
+        s.expansion = s.expansion === "bb" ? "bb" : "basis";
         return s;
       }
     } catch { /* geen of kapotte opslag */ }
@@ -167,6 +170,18 @@ const Settings = (() => {
     $("cm-down").disabled = !state.scale.real || state.scale.cm <= CM_MIN;
     $("cm-up").disabled = !state.scale.real || state.scale.cm >= CM_MAX;
     $("scale-stepper").classList.toggle("off", !state.scale.real);
+    // Uitbreiding: bij Burchten en Barbaren doen de ontwikkelingskaarten niet mee
+    document.querySelectorAll("#expansion button").forEach((b) => b.classList.toggle("selected", b.dataset.exp === state.expansion));
+    $("screen-settings").classList.toggle("exp-bb", state.expansion === "bb");
+    $("btn-devcards").disabled = state.expansion === "bb";
+  }
+
+  function setExpansion(exp) {
+    if (exp === state.expansion || !(exp in EXP_POINTS)) return;
+    state.expansion = exp;
+    state.targetPoints = EXP_POINTS[exp];
+    render();
+    save();
   }
 
   // ---------- Koppelen ----------
@@ -200,6 +215,10 @@ const Settings = (() => {
       state.timer.enabled = sec > 0;
       if (sec > 0) state.timer.seconds = sec;
       render();
+    });
+    $("expansion").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-exp]");
+      if (b) setExpansion(b.dataset.exp);
     });
     const step = (d) => { state.targetPoints = clamp(state.targetPoints + d, POINTS_MIN, POINTS_MAX); render(); };
     $("points-down").addEventListener("click", () => step(-1));
@@ -244,6 +263,7 @@ const Settings = (() => {
       }),
       timer: { ...state.timer },
       targetPoints: clamp(state.targetPoints, POINTS_MIN, POINTS_MAX),
+      expansion: state.expansion,
     };
   }
 

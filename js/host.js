@@ -143,12 +143,14 @@ function onMessage(msg) {
       if ((msg.treasureRoads || 0) > treasureRoads && tool !== "straat") selectTool("straat");
       treasureRoads = msg.treasureRoads || 0;
       if (current?.seat !== devSeat) { devSeat = current?.seat ?? null; devOpen = false; devPick = null; }
-      // Opbouw: na het dorp meteen door naar de straat (en bij 2 + 2 weer terug naar het dorp)
+      // Opbouw: na het dorp (of de stad) meteen door naar de straat, daarna het volgende stuk.
+      // Burchten en Barbaren: heen een dorp, terug een stad, de laatste speler allebei.
       if (setup) {
-        const next = setup.dorp > setup.straat ? "straat" : setup.dorp < setup.need ? "dorp" : null;
-        const changed = !prevSetup || prevSetup.dorp !== setup.dorp || prevSetup.straat !== setup.straat || prevSetup.need !== setup.need;
+        const needDorp = setup.needDorp ?? setup.need, needStad = setup.needStad ?? 0, stad = setup.stad ?? 0;
+        const next = setup.dorp + stad > setup.straat ? "straat" : setup.dorp < needDorp ? "dorp" : stad < needStad ? "stad" : null;
+        const changed = !prevSetup || prevSetup.dorp !== setup.dorp || (prevSetup.stad ?? 0) !== stad || prevSetup.straat !== setup.straat || prevSetup.need !== setup.need;
         // Straat of boot: wie zelf Boot gekozen heeft, houdt Boot
-        if (next && (changed || tool === "stad") && !(next === "straat" && tool === "boot")) selectTool(next);
+        if (next && (changed || (tool === "stad" && !needStad)) && !(next === "straat" && tool === "boot")) selectTool(next);
       } else if (tool === "stad" && phase === "setup") selectTool("dorp");
       renderTurn();
       renderPlayers();
@@ -246,14 +248,19 @@ function selectTool(name) {
   renderBuilds(); // bij Stad: eigen dorpen oplichten; bij Verzetten: verzetbare boten
 }
 
-// Wie begint: nog niet bouwen. Opbouw: geen stad en geen boten. Verzetten: één keer per beurt.
+// Opbouw in Burchten en Barbaren: deze beurt moet er een stad komen (op een lege plek)
+function setupCity() { return phase === "setup" && (setup?.needStad ?? 0) > 0; }
+
+// Wie begint: nog niet bouwen. Opbouw: niet verzetten, stad alleen als die deze beurt moet komen
+// (Burchten en Barbaren), dorp niet als er alleen een stad hoort. Verzetten: één keer per beurt.
 function renderTools() {
   const noBuild = !started || phase === "startroll" || phase === "busy";
+  const noDorp = phase === "setup" && setup && (setup.needDorp ?? setup.need) === 0;
   document.querySelectorAll("#tools [data-tool]").forEach((b) => {
     const t = b.dataset.tool;
-    b.disabled = noBuild || (phase === "setup" && ["stad", "verzet"].includes(t)) || (t === "verzet" && shipMoved);
+    b.disabled = noBuild || (phase === "setup" && (t === "verzet" || (t === "stad" && !setupCity()) || (t === "dorp" && noDorp))) || (t === "verzet" && shipMoved);
   });
-  if (document.querySelector(`#tools [data-tool="${tool}"]`)?.disabled && !noBuild) selectTool("dorp");
+  if (document.querySelector(`#tools [data-tool="${tool}"]`)?.disabled && !noBuild) selectTool(noDorp ? "stad" : "dorp");
   if (noBuild) $("btn-undo").disabled = true;
   $("btn-dev").disabled = !canPlayDev();
   renderStock();
@@ -509,7 +516,7 @@ function renderBuilds() {
         ? "M-0.9,0.7 V-0.1 L-0.45,-0.55 L0,-0.1 V-0.25 H0.9 V0.7 Z"
         : "M-0.7,0.65 V-0.05 L0,-0.7 L0.7,-0.05 V0.65 Z";
       // Stad gekozen: de eigen dorpen van de speler aan de beurt lichten op (daar kan een stad komen)
-      if (tool === "stad" && b.kind === "dorp" && b.seat === buildSeat) {
+      if (tool === "stad" && !setupCity() && b.kind === "dorp" && b.seat === buildSeat) {
         towns.append(el("circle", { class: "h-target", cx: v.x, cy: v.y, r: 0.3 * board.size }));
       }
       g.append(el("path", { class: "h-town", d, fill: c, stroke: o }));
@@ -525,11 +532,11 @@ function renderTurn() {
     let text = `${current.name} is aan de beurt`, sub = "";
     if (phase === "startroll" || phase === "busy") { text = `${current.name} gooit`; sub = "Wie begint? Hoogste worp"; }
     else if (setup) {
-      const n = setup.need;
+      const n = setup.need, nd = setup.needDorp ?? n, ns = setup.needStad ?? 0, st = setup.stad ?? 0;
       text = `Opbouw: ${current.name}`;
-      sub = setup.dorp >= n && setup.straat >= n
+      sub = setup.dorp >= nd && st >= ns && setup.straat >= n
         ? "Klaar: speler eindigt de beurt"
-        : `Dorp ${Math.min(setup.dorp, n)}/${n} · straat/boot ${Math.min(setup.straat, n)}/${n}`;
+        : [nd && `Dorp ${Math.min(setup.dorp, nd)}/${nd}`, ns && `stad ${Math.min(st, ns)}/${ns}`, `straat/boot ${Math.min(setup.straat, n)}/${n}`].filter(Boolean).join(" · ").replace(/^./, (c) => c.toUpperCase());
     } else if (treasureRoads > 0) {
       sub = `Schat! Bouw nog ${treasureRoads === 2 ? "2 straten" : "1 straat"}`;
     } else if (rover.choosing) {
@@ -666,7 +673,8 @@ function onTap(e) {
     return;
   }
   // Stad: alleen op een eigen dorp (de tik springt naar het dichtstbijzijnde eigen dorp)
-  if (tool === "stad") {
+  // (Burchten en Barbaren: de stad uit de opbouw komt op een lege plek, die gaat zoals een dorp)
+  if (tool === "stad" && !setupCity()) {
     let best = null, bd = SNAP * 1.3 * board.size;
     for (const b of builds) {
       if (b.kind !== "dorp" || b.seat !== buildSeat) continue;

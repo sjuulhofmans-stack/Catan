@@ -1194,6 +1194,9 @@ body.game-started .player-panel.turn-arrive .pc-hex { animation: turn-arrive 0.9
 /* Vaste hoogte (2 regels): een langere uitleg mag het paneel niet laten groeien, anders verspringt alles (fit.js) */
 #dice-mode-hint { margin-top: calc(-2 * var(--m)); height: calc(2 * 1.35 * 14 * var(--m)); line-height: 1.35; overflow: hidden; }
 .mm-test .mm-row-dice { display: none; }
+/* Uitbreiding Burchten en Barbaren (settings.js zet .exp-bb op het instellingenscherm) */
+#screen-settings .mm-bb-only, #screen-settings.exp-bb .mm-basis-only { display: none; }
+#screen-settings.exp-bb .mm-bb-only { display: block; }
 /* Tegelmaat: beeldhoogte op tafel ("98 cm"), alleen bij 9 cm te bedienen */
 .mm-stepper-cm output { width: calc(78 * var(--m)); font-size: calc(17 * var(--m)); white-space: nowrap; }
 .mm-stepper-cm button { width: calc(var(--mm-h) * 0.8); }

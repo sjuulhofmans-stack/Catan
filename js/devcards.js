@@ -109,9 +109,12 @@ const DevCards = (() => {
   let target = {};   // speciale kaart -> stoel die hem krijgt (al bij het toekennen, ook als hij nog vliegt)
   let queue = [];    // wacht tot de lopende kaart klaar is
 
-  function newGame(boardModel) {
+  let active = true; // false = dit potje zonder ontwikkelingskaarten (uitbreiding Burchten en Barbaren)
+
+  function newGame(boardModel, opts = {}) {
     model = boardModel;
-    deck = { ...config };
+    active = opts.enabled !== false;
+    deck = active ? { ...config } : {};
     played = {};
     holder = {};
     target = {};
@@ -130,6 +133,7 @@ const DevCards = (() => {
   function check(id) {
     const d = BY_ID[id];
     if (!d) return "Onbekende kaart";
+    if (!active) return "In dit spel doen geen ontwikkelingskaarten mee";
     if (!deck[id]) return d.vp ? `${d.name} is al gespeeld` : `${d.name}: alle kaarten zijn al gespeeld`;
     if (busy) return "Er wordt al een kaart gespeeld";
     return null;
@@ -144,6 +148,7 @@ const DevCards = (() => {
 
   // Voor de hosttelefoon
   function info() {
+    if (!active) return []; // host: knop Kaart blijft uit
     return DEFS.filter((d) => config[d.id] > 0).map((d) => ({ id: d.id, name: d.name, vp: Boolean(d.vp), left: deck[d.id] ?? 0, total: config[d.id] }));
   }
 
