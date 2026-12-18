@@ -1017,3 +1017,41 @@ body.editor .ed-scen-tab.active {
   box-shadow: inset 0 -3px 0 #8f6c2c;
   cursor: default;
 }
+
+/* ---------- Online kaarten: derde tab, zoekveld, delen in het opslagvenster ---------- */
+body.editor .ed-scen-tabs { grid-template-columns: repeat(3, 1fr); }
+body.editor .ed-card:has(.ed-card-del) .ed-card-body { padding-right: calc(34 * var(--u)); }
+body.editor .ed-scen-tab { padding: 0 calc(4 * var(--u)); font-size: calc(13 * var(--u)); white-space: nowrap; }
+.ed-online-search { flex-shrink: 0; display: block; }
+.ed-online-search[hidden] { display: none; }
+body.editor .ed-online-search input {
+  width: 100%;
+  height: calc(var(--ed-btn-h) * 0.85);
+  padding: 0 calc(12 * var(--u));
+  font-family: Georgia, serif;
+  font-size: calc(15 * var(--u));
+  color: var(--text);
+  background: #1e0c07;
+  border: 1px solid #8f6c2c;
+  border-radius: calc(9 * var(--u));
+  outline: none;
+}
+body.editor .ed-online-search input:focus { border-color: var(--ed-gold); }
+body.editor .ed-online-search input::placeholder { color: var(--muted); }
+body.editor .ed-online-uid { margin-top: calc(6 * var(--u)); font-size: calc(11 * var(--u)); word-break: break-all; opacity: 1; }
+body.editor .ed-online-retry {
+  height: var(--ed-btn-h);
+  font-family: "Cinzel", Georgia, serif;
+  font-size: calc(14 * var(--u));
+  font-weight: 700;
+  color: var(--text);
+  background: #4a1f13;
+  border: 2px solid #c9a24a;
+  border-radius: calc(9 * var(--u));
+  cursor: pointer;
+}
+body.editor .ed-online-retry:hover { background: #5e2a1a; }
+.ed-share { display: flex; flex-direction: column; gap: 12px; margin: 0 0 16px; }
+.ed-share[hidden], .ed-share .ed-field[hidden] { display: none; }
+.ed-share-check { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--text); cursor: pointer; }
+.ed-share-check input { width: 18px; height: 18px; margin: 0; accent-color: #d9b25a; cursor: pointer; }

@@ -1574,7 +1574,7 @@ const Editor = (() => {
     main.querySelector(".ed-card-thumb").append(thumbnail(map));
     main.querySelector(".ed-card-name").textContent = name;
     main.querySelector(".ed-card-meta").textContent =
-      `${kind === "own" && meta ? `${meta} · ` : ""}${land} land · ${(map.harbors ?? []).length} havens · ${span.w} × ${span.h}`;
+      `${kind !== "builtin" && meta ? `${meta} · ` : ""}${land} land · ${(map.harbors ?? []).length} havens · ${span.w} × ${span.h}`;
     if (kind === "builtin" && meta) main.title = meta;
     main.addEventListener("click", () => previewScenario(card, name, map));
     if (previewing?.name === name && previewing?.map === map) card.classList.add("selected");
@@ -1612,8 +1612,101 @@ const Editor = (() => {
       b.setAttribute("aria-selected", String(on));
     });
     document.querySelectorAll(".ed-list[data-list]").forEach((l) => { l.hidden = l.dataset.list !== tab; });
+    document.querySelector(".ed-online-search").hidden = tab !== "online";
     const scroll = document.querySelector(".ed-scen-scroll");
     if (scroll) scroll.scrollTop = 0;
+    if (tab === "online") loadOnline();
+  }
+
+  // ---------- Online kaarten (openbare lijst, js/online-maps.js) ----------
+  const MAKER_KEY = "hexbord-maker";
+  let onlineMaps = null;     // laatst opgehaalde lijst (null = nog ophalen)
+  let onlineState = "idle";  // idle | loading | error
+  const dateText = (t) => (t ? new Date(t).toLocaleDateString("nl-NL", { day: "numeric", month: "short", year: "numeric" }) : "");
+
+  function onlineNote(text) {
+    const p = document.createElement("p");
+    p.className = "ed-empty";
+    p.textContent = text;
+    return p;
+  }
+
+  async function loadOnline(force = false) {
+    if (!OnlineMaps.available()) { renderOnline(); return; }
+    if (onlineState === "loading" || (onlineMaps && !force)) { renderOnline(); return; }
+    onlineState = "loading";
+    renderOnline();
+    try {
+      onlineMaps = await OnlineMaps.list();
+      onlineState = "idle";
+    } catch (err) {
+      console.warn("Online kaarten:", err);
+      onlineState = "error";
+    }
+    renderOnline();
+  }
+
+  function renderOnline() {
+    const box = $("ed-list-online");
+    if (!OnlineMaps.available()) {
+      box.replaceChildren(onlineNote("Online kaarten zijn nog niet ingesteld (js/firebase-config.js)."));
+      return;
+    }
+    if (onlineState === "loading" && !onlineMaps) { box.replaceChildren(onlineNote("Online kaarten laden…")); return; }
+    if (onlineState === "error") {
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "ed-online-retry";
+      retry.textContent = "Opnieuw proberen";
+      retry.addEventListener("click", () => loadOnline(true));
+      box.replaceChildren(onlineNote("Kon de online kaarten niet laden. Heb je internet?"), retry);
+      return;
+    }
+    const q = $("ed-online-q").value.trim().toLowerCase();
+    const list = (onlineMaps ?? []).filter((s) => !q || s.name.toLowerCase().includes(q) || s.author.toLowerCase().includes(q));
+    const cards = list.map((s) => scenarioCard({
+      name: s.name,
+      map: s.map,
+      meta: `door ${s.author}${s.mine ? " (jij)" : ""} · ${dateText(s.updated || s.created)}`,
+      kind: "online",
+      onDelete: (s.mine || OnlineMaps.isAdmin) ? async () => {
+        try {
+          await OnlineMaps.remove(s.id);
+          onlineMaps = onlineMaps.filter((x) => x.id !== s.id);
+          renderOnline();
+          toast(`"${s.name}" offline gehaald`);
+        } catch (err) {
+          console.warn(err);
+          toast("Verwijderen lukte niet");
+        }
+      } : null,
+    }));
+    const empty = !onlineMaps?.length
+      ? "Nog geen online kaarten. Zet er een online via Opslaan → Ook online delen."
+      : `Geen kaarten gevonden voor "${q}".`;
+    const nodes = cards.length ? cards : [onlineNote(empty)];
+    // Je eigen ID (anonieme login van deze browser): nodig om jezelf beheerder te maken
+    if (OnlineMaps.uid) {
+      const id = onlineNote(`${OnlineMaps.isAdmin ? "Beheerder · " : ""}Jouw ID: ${OnlineMaps.uid}`);
+      id.classList.add("ed-online-uid");
+      nodes.push(id);
+    }
+    box.replaceChildren(...nodes);
+  }
+
+  async function publishOnline(name, author) {
+    const map = serialize();
+    const land = (map.tiles ?? []).filter((t) => Board.LAND.has(t.terrain)).length;
+    const span = spanOf(cellHexes());
+    toast("Online zetten…");
+    try {
+      const res = await OnlineMaps.upload({ name, author, map: { ...map, name }, land, w: span.w, h: span.h });
+      onlineMaps = null; // lijst opnieuw ophalen
+      toast(res.updated ? `"${name}" online bijgewerkt` : `"${name}" staat online`);
+    } catch (err) {
+      console.warn("Online zetten:", err);
+      toast("Online zetten lukte niet");
+    }
   }
 
   function renderScenarios() {
@@ -1752,6 +1845,11 @@ const Editor = (() => {
     const input = $("ed-name");
     input.value = mapName;
     updateNameHint();
+    // Online delen: alleen bij Opslaan en als Firebase is ingesteld
+    $("ed-share").hidden = !(mode === "save" && OnlineMaps.available());
+    $("ed-share-on").checked = false;
+    $("ed-author-field").hidden = true;
+    try { $("ed-author").value = localStorage.getItem(MAKER_KEY) || ""; } catch { /* privémodus */ }
     $("ed-modal").classList.remove("hidden");
     setTimeout(() => { input.focus(); input.select(); }, 50);
   }
@@ -1762,6 +1860,7 @@ const Editor = (() => {
     modalMode = "confirm";
     confirmFn = onOk;
     $("ed-modal-form").classList.add("ed-confirm");
+    $("ed-share").hidden = true;
     $("ed-modal-title").textContent = title;
     const p = $("ed-modal-text");
     p.textContent = text;
@@ -1809,7 +1908,21 @@ const Editor = (() => {
       input.focus();
       return;
     }
+    const share = modalMode === "save" && !$("ed-share").hidden && $("ed-share-on").checked;
+    const author = $("ed-author").value.trim();
+    if (share && !author) {
+      const a = $("ed-author");
+      a.classList.remove("shake");
+      void a.offsetWidth;
+      a.classList.add("shake");
+      a.focus();
+      return;
+    }
     if (!saveScenario(name)) return;
+    if (share) {
+      try { localStorage.setItem(MAKER_KEY, author); } catch { /* privémodus */ }
+      publishOnline(name, author);
+    }
     const mode = modalMode;
     closeModal();
     if (mode === "play") play();
@@ -1860,6 +1973,11 @@ const Editor = (() => {
     $("ed-harbors").addEventListener("click", autoHarbors);
     $("ed-modal-form").addEventListener("submit", (e) => { e.preventDefault(); submitModal(); });
     $("ed-name").addEventListener("input", updateNameHint);
+    $("ed-share-on").addEventListener("change", (e) => {
+      $("ed-author-field").hidden = !e.target.checked;
+      if (e.target.checked && !$("ed-author").value.trim()) $("ed-author").focus();
+    });
+    $("ed-online-q").addEventListener("input", renderOnline);
     $("ed-modal").addEventListener("click", (e) => { if (e.target === $("ed-modal")) closeModal(); });
 
     $("ed-open-scenarios").addEventListener("click", () => showScenarios(true));
