@@ -268,13 +268,14 @@ const Sea = (() => {
 
   function init(el, opts = {}) {
     attach(el);
-    // Videozee alleen op het bord (de editor wijzigt de kust voortdurend). Schakelaar: Sea.setMode("video"/"live")
-    // of ?zee=video / ?zee=live in de adresbalk; onthouden in localStorage.
-    if (opts.video) {
-      const q = new URLSearchParams(location.search).get("zee");
-      if (q === "video" || q === "live") localStorage.setItem(MODE_KEY, q);
-      if (localStorage.getItem(MODE_KEY) === "video" && window.MediaRecorder && canvas.captureStream) mode = "video";
-    }
+    // Standaard de lichte zee (geen WebGL). Schakelaar: Sea.setMode("lite"/"live"/"video") of ?zee=lite / live / video
+    // in de adresbalk; onthouden in localStorage. Videozee alleen op het bord (de editor wijzigt de kust voortdurend).
+    const q = new URLSearchParams(location.search).get("zee");
+    if (q === "lite" || q === "live" || q === "video") localStorage.setItem(MODE_KEY, q);
+    const want = localStorage.getItem(MODE_KEY) || "lite";
+    if (want === "lite") mode = "lite";
+    else if (want === "video" && opts.video && window.MediaRecorder && canvas.captureStream) mode = "video";
+    if (mode === "lite") { buildLite(); return; }
     endMarker = document.createComment("einde zee-lagen");
     canvas.after(endMarker);
     front = canvas;
@@ -358,6 +359,7 @@ const Sea = (() => {
   // crashen; na een paar crashes zet Chrome WebGL helemaal uit. Tijdens de pauze blijft het laatste beeld staan.
   // Vangnet: na maxMs gaat de zee altijd weer verder.
   function pause(on, maxMs = 15000) {
+    if (mode === "lite") return; // CSS-animaties: geen WebGL, dus niets te pauzeren
     paused = on;
     clearTimeout(pauseTimer);
     if (on) pauseTimer = setTimeout(() => { paused = false; scheduleCheck(); }, maxMs);
@@ -414,6 +416,7 @@ const Sea = (() => {
     boardSvg = svg;
     boardModel = model;
     farCut = exactRange;
+    if (mode === "lite") { liteShore(model); return; }
     tileCount = Math.min(model.tiles.length, MAX_TILES);
     boundR = 0;
     model.tiles.slice(0, tileCount).forEach((t, i) => {
@@ -429,6 +432,7 @@ const Sea = (() => {
 
   // Visgronden (js/fishgrounds.js): ingekrompen haak per stuk, afstand − ronding geeft afgeronde hoeken
   function setFishgrounds(list, size = 1) {
+    if (mode === "lite") { if (boardModel) liteShore({ ...boardModel, fishgrounds: list }); return; }
     fishCount = Math.min(list.length, MAX_FISH);
     fishData.fill(0);
     list.slice(0, fishCount).forEach((f, i) => {
@@ -440,6 +444,7 @@ const Sea = (() => {
 
   function updateBoard() {
     if (!boardSvg) return;
+    if (mode === "lite") { litePlace(); return; }
     const m = boardSvg.getScreenCTM();
     if (!m) return;
     origin = [m.e * renderScale, (innerHeight - m.f) * renderScale];
@@ -447,7 +452,11 @@ const Sea = (() => {
     scheduleCheck();
   }
 
-  function setShore(on) { shoreTarget = on ? 1 : 0; scheduleCheck(50); }
+  function setShore(on) {
+    shoreTarget = on ? 1 : 0;
+    if (lite) lite.shore.classList.toggle("on", !!on);
+    scheduleCheck(50);
+  }
 
   function frame(now) {
     if (!running || !gl) { running = false; return; }
@@ -504,6 +513,224 @@ const Sea = (() => {
     }
   }
 
+  // ---------- Lichte zee (standaard sinds 2026-12-18; Sea.setMode("lite")) ----------
+  // Geen WebGL: de shader kostte ±7,6 ms per frame en liet samen met de 3D-dobbelstenen de GPU crashen.
+  // - Water: twee naadloze plaatjes (één keer bij het laden berekend, zelfde licht als de shader) die met een
+  //   CSS-transform langzaam in verschillende richtingen schuiven; dat doet de compositor, bijna gratis.
+  //   Samen geven ze een steeds wisselend patroon (andere tegelmaat, andere richting).
+  // - Kust: SVG's ter grootte van het eiland, onder het bord. Eén stilstaande laag (lagune, zandbanken,
+  //   visgronden; één keer getekend) en dunne golflijnen op vaste afstanden van de kust waarvan alleen de
+  //   dekking animeert (WAAPI, ook op de compositor): de oplichtende lijn loopt in ±5 s naar de kust.
+  const LITE_TILE_A = 512, LITE_TILE_B = 666; // css-px, moeten kloppen met .sl-a / .sl-b in style.css
+  const WAVE_PERIOD = 5000, WAVE_SPACING = 0.22; // ms; afstand tussen golflijnen in tegelstralen (zoals de shader)
+  const FOAM = "rgb(232,246,255)";
+  let lite = null;   // { root, shore, box, anims }
+  let liteSeq = 0;   // unieke id's voor filters/maskers bij elke herbouw
+
+  function buildLite() {
+    canvas.style.display = "none";
+    const root = document.createElement("div");
+    root.className = "sea-lite";
+    root.setAttribute("aria-hidden", "true");
+    root.innerHTML = '<div class="sl-water sl-a"></div><div class="sl-water sl-b"></div><div class="sl-shore"></div><div class="sl-light"></div>';
+    canvas.after(root);
+    lite = { root, shore: root.querySelector(".sl-shore"), box: null, anims: [] };
+    const t0 = performance.now();
+    root.querySelector(".sl-a").style.backgroundImage = `url(${waterTexture(11)})`;
+    root.querySelector(".sl-b").style.backgroundImage = `url(${waterTexture(29)})`;
+    console.info(`Zee: lichte zee (geen WebGL), water in ${(performance.now() - t0).toFixed(0)} ms berekend`);
+    window.addEventListener("resize", updateBoard);
+  }
+
+  // Naadloos waterplaatje (512 px): deining + fijne structuur, belicht zoals de shader (diffuus, hemel, glans)
+  // Eén keer berekenen en bewaren (±1 s rekenwerk); TEX_VER ophogen als het recept verandert
+  const TEX_VER = 1;
+  function waterTexture(seed) {
+    const key = `hexbord-zee-water-${TEX_VER}-${seed}`;
+    try { const c = localStorage.getItem(key); if (c) return c; } catch (e) { /* geen opslag */ }
+    const url = makeWaterTexture(seed);
+    try { localStorage.setItem(key, url); } catch (e) { /* vol: dan elke keer opnieuw */ }
+    return url;
+  }
+
+  function makeWaterTexture(seed) {
+    const N = 512, F = 12, PX = 1 / 110; // F = noisecellen per plaatje; PX = één pixel in tegelstralen (±1080p)
+    let s = seed >>> 0;
+    const rnd = () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const table = (P) => { const g = new Float32Array(P * P * 2); for (let i = 0; i < P * P; i++) { const a = rnd() * 6.2831853; g[2 * i] = Math.cos(a); g[2 * i + 1] = Math.sin(a); } return { P, g }; };
+    const noise = (nz, x, y) => { // periodieke gradient noise, x/y in cellen
+      const P = nz.P, g = nz.g;
+      const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi;
+      const x0 = ((xi % P) + P) % P, y0 = ((yi % P) + P) % P, x1 = (x0 + 1) % P, y1 = (y0 + 1) % P;
+      const k00 = (y0 * P + x0) * 2, k10 = (y0 * P + x1) * 2, k01 = (y1 * P + x0) * 2, k11 = (y1 * P + x1) * 2;
+      const a = g[k00] * fx + g[k00 + 1] * fy, b = g[k10] * (fx - 1) + g[k10 + 1] * fy;
+      const c = g[k01] * fx + g[k01 + 1] * (fy - 1), d = g[k11] * (fx - 1) + g[k11 + 1] * (fy - 1);
+      const ux = fx * fx * fx * (fx * (fx * 6 - 15) + 10), uy = fy * fy * fy * (fy * (fy * 6 - 15) + 10);
+      const ab = a + (b - a) * ux, cd = c + (d - c) * ux;
+      return ab + (cd - ab) * uy;
+    };
+    const oct = [table(F), table(2 * F), table(4 * F), table(8 * F)], amp = [0.3, 0.15, 0.075, 0.0375];
+    const patchT = table(2), patchT2 = table(4), gustT = table(3);
+    const TAU = 6.2831853;
+    const h = new Float32Array(N * N);
+    for (let y = 0; y < N; y++) {
+      const v = y / N;
+      for (let x = 0; x < N; x++) {
+        const u = x / N;
+        let hh = 0.24 * Math.sin(TAU * (u + v)) + 0.15 * Math.sin(TAU * (2 * v - u) + 1.3) + 0.06 * Math.sin(TAU * (3 * u - v) + 2.1);
+        for (let o = 0; o < 4; o++) hh += amp[o] * noise(oct[o], u * oct[o].P, v * oct[o].P);
+        h[y * N + x] = hh;
+      }
+    }
+    const cv = document.createElement("canvas");
+    cv.width = cv.height = N;
+    const ctx = cv.getContext("2d");
+    const img = ctx.createImageData(N, N), px = img.data;
+    const L = [-0.45, -0.55, 0.70], Ll = Math.hypot(...L); L[0] /= Ll; L[1] /= Ll; L[2] /= Ll;
+    const H = [L[0], L[1], L[2] + 1], Hl = Math.hypot(...H); H[0] /= Hl; H[1] /= Hl; H[2] /= Hl;
+    const base = [0.012, 0.157, 0.285]; // tussen "mid" en "deep" van de shader (open zee)
+    const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    for (let y = 0; y < N; y++) {
+      const v = y / N, yu = ((y + N - 1) % N) * N, yd = ((y + 1) % N) * N;
+      for (let x = 0; x < N; x++) {
+        const u = x / N, xl = (x + N - 1) % N, xr = (x + 1) % N;
+        const dx = (h[y * N + xr] - h[y * N + xl]) / (2 * PX), dy = (h[yd + x] - h[yu + x]) / (2 * PX);
+        const gust = smooth(-0.25, 0.45, noise(gustT, u * 3, v * 3));
+        const str = 0.11 * (0.75 + 0.7 * gust);
+        let nx = -dx * str, ny = -dy * str, nz = 1;
+        const nl = 1 / Math.sqrt(nx * nx + ny * ny + 1); nx *= nl; ny *= nl; nz = nl;
+        const diff = Math.max(0, nx * L[0] + ny * L[1] + nz * L[2]);
+        const f1 = 1 - nz, fres = f1 * f1 * f1;
+        let sp = Math.max(0, nx * H[0] + ny * H[1] + nz * H[2]); // sp^64 ≈ sp^60, zonder pow
+        sp *= sp; sp *= sp; sp *= sp; sp *= sp; sp *= sp; sp *= sp;
+        const spec = sp;
+        const patch = noise(patchT, u * 2, v * 2) + 0.5 * noise(patchT2, u * 4, v * 4);
+        const k = (0.92 + 0.3 * patch) * (0.75 + 0.35 * diff);
+        const i = (y * N + x) * 4;
+        px[i]     = 255 * Math.min(1, base[0] * k + 0.45 * fres + 0.95 * spec * 0.12);
+        px[i + 1] = 255 * Math.min(1, base[1] * k + 0.62 * fres + 0.92 * spec * 0.12);
+        px[i + 2] = 255 * Math.min(1, base[2] * k + 0.75 * fres + 0.85 * spec * 0.12);
+        px[i + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    return cv.toDataURL("image/jpeg", 0.9);
+  }
+
+  // Kustlijn(en) van de tegels: randen zonder buurtegel, aan elkaar geregen tot gesloten lussen (svg-eenheden)
+  function coastLoops(model) {
+    const S = model.size;
+    const key = (p) => `${Math.round((p.x / S) * 100)},${Math.round((p.y / S) * 100)}`;
+    const centers = new Set(model.tiles.map((t) => key(t.center)));
+    const next = new Map();
+    for (const t of model.tiles) {
+      const c = t.center, pts = Hex.corners(c, S);
+      for (let i = 0; i < 6; i++) {
+        const a = pts[i], b = pts[(i + 1) % 6];
+        if (centers.has(key({ x: a.x + b.x - c.x, y: a.y + b.y - c.y }))) continue; // buurmidden = c + 2·(randmidden − c)
+        next.set(key(a), { a, b });
+      }
+    }
+    const loops = [];
+    while (next.size) {
+      const [k0, e0] = next.entries().next().value;
+      next.delete(k0);
+      const pts = [e0.a];
+      let e = e0;
+      for (let guard = 0; guard < 100000; guard++) {
+        const kb = key(e.b);
+        if (kb === k0) break;
+        pts.push(e.b);
+        e = next.get(kb);
+        if (!e) break;
+        next.delete(kb);
+      }
+      loops.push(pts);
+    }
+    return loops;
+  }
+
+  function liteShore(model) {
+    if (!lite) return;
+    lite.anims.forEach((a) => a.cancel());
+    lite.anims = [];
+    lite.shore.textContent = "";
+    lite.box = null;
+    const tiles = model.tiles || [];
+    if (!tiles.length) return;
+    const S = model.size;
+    const loops = coastLoops(model);
+    const f2 = (n) => n.toFixed(2);
+    const d = loops.map((l) => "M" + l.map((p) => `${f2(p.x)} ${f2(p.y)}`).join("L") + "Z").join("");
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const l of loops) for (const p of l) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
+    const M = 3.4 * S;
+    x0 -= M; y0 -= M; x1 += M; y1 += M;
+    const w = x1 - x0, h = y1 - y0;
+    lite.box = { x0, y0, w, h };
+    const id = `sl${++liteSeq}`;
+    const region = `filterUnits="userSpaceOnUse" x="${f2(x0)}" y="${f2(y0)}" width="${f2(w)}" height="${f2(h)}"`;
+    const mregion = `maskUnits="userSpaceOnUse" x="${f2(x0)}" y="${f2(y0)}" width="${f2(w)}" height="${f2(h)}"`;
+    const blur = (name, sd) => `<filter id="${id}-${name}" ${region}><feGaussianBlur stdDeviation="${(sd * S).toFixed(3)}"/></filter>`;
+    const stroke = (width, color, op, extra = "") => `<path d="${d}" fill="none" stroke="${color}" stroke-opacity="${op}" stroke-width="${(width * S).toFixed(3)}" stroke-linejoin="round" ${extra}/>`;
+    const rect = `x="${f2(x0)}" y="${f2(y0)}" width="${f2(w)}" height="${f2(h)}"`;
+    const svg = (cls, inner) => `<svg class="sl-layer ${cls}" viewBox="${f2(x0)} ${f2(y0)} ${f2(w)} ${f2(h)}" preserveAspectRatio="none">${inner}</svg>`;
+
+    // Stilstaand: lagune (lichter water naar de kust toe), zandbanken, visgronden
+    const fish = typeof FishGrounds !== "undefined" ? (model.fishgrounds || []).map((f) => FishGrounds.roundPath(f.band, f.r)).join("") : "";
+    let html = svg("sl-static", `<defs>${blur("lag", 0.32)}${blur("near", 0.25)}${blur("fish", 0.07)}
+        <filter id="${id}-sand" ${region}><feTurbulence type="fractalNoise" baseFrequency="${(1.1 / S).toFixed(5)}" numOctaves="3" seed="7"/>
+          <feColorMatrix type="matrix" values="0 0 0 0 0.62  0 0 0 0 0.80  0 0 0 0 0.70  0 0 0 1.8 -0.8"/></filter>
+        <mask id="${id}-nearm" ${mregion}>${stroke(1.7, "#fff", 1, `filter="url(#${id}-near)"`)}</mask></defs>
+      <g filter="url(#${id}-lag)">
+        ${stroke(6.2, "rgb(4,62,100)", 0.4)}${stroke(3.8, "rgb(4,70,108)", 0.5)}${stroke(2.2, "rgb(10,108,130)", 0.55)}
+        ${stroke(1.1, "rgb(22,150,150)", 0.65)}${stroke(0.42, "rgb(95,180,165)", 0.6)}
+      </g>
+      <rect ${rect} filter="url(#${id}-sand)" mask="url(#${id}-nearm)" opacity="0.4"/>
+      ${fish ? `<path d="${fish}" fill="rgb(5,42,78)" fill-opacity="0.6" filter="url(#${id}-fish)"/>
+        <path d="${fish}" fill="none" stroke="${FOAM}" stroke-opacity="0.5" stroke-width="${(0.012 * S).toFixed(3)}" stroke-dasharray="${(0.08 * S).toFixed(3)} ${(0.05 * S).toFixed(3)}"/>` : ""}`);
+
+    // Branding: vaste schuimrand + een bredere die in het golfritme op en neer spoelt
+    html += svg("sl-foam", `<defs>${blur("foam", 0.012)}</defs>${stroke(0.085, FOAM, 0.8, `filter="url(#${id}-foam)"`)}`);
+    html += svg("sl-anim sl-swash", `<defs>${blur("swash", 0.02)}</defs>${stroke(0.17, FOAM, 0.75, `filter="url(#${id}-swash)"`)}`);
+
+    // Golflijnen: smalle ring op afstand r van de kust (masker: brede streep min iets minder brede), onderbroken
+    const rings = [];
+    for (let i = 0; i < 6; i++) {
+      const r = 0.1 + i * (WAVE_SPACING / 3), lw = 0.024;
+      const dash = Array.from({ length: 6 }, () => ((0.1 + Math.random() * 0.6) * S).toFixed(3)).join(" ");
+      html += svg("sl-anim sl-ring", `<defs>${blur(`r${i}`, 0.008)}<mask id="${id}-m${i}" ${mregion}>
+          ${stroke(2 * (r + lw / 2), "#fff", 1, `stroke-dasharray="${dash}" stroke-dashoffset="${(Math.random() * 2 * S).toFixed(3)}"`)}
+          ${stroke(2 * (r - lw / 2), "#000", 1)}</mask></defs>
+        <rect ${rect} fill="${FOAM}" mask="url(#${id}-m${i})" filter="url(#${id}-r${i})"/>`);
+      const t = Math.min(1, Math.max(0, (0.6 - r) / 0.56));
+      rings.push({ r, amp: 0.7 * Math.pow(t * t * (3 - 2 * t), 1.4) });
+    }
+    lite.shore.innerHTML = html;
+
+    // Animaties: piek op 50 % van de periode; fase zo dat verre lijnen eerder oplichten (golf loopt naar de kust)
+    // (negatieve vertraging = verder in de cyclus beginnen; lijn op afstand r piekt (r / WAVE_SPACING) periode eerder)
+    const run = (el, frames, r) => lite.anims.push(el.animate(frames, { duration: WAVE_PERIOD, iterations: Infinity, delay: -((r / WAVE_SPACING) % 1) * WAVE_PERIOD, easing: "linear" }));
+    run(lite.shore.querySelector(".sl-swash"), [{ opacity: 0.05, offset: 0 }, { opacity: 0.05, offset: 0.4 }, { opacity: 0.75, offset: 0.62, easing: "ease-out" }, { opacity: 0.05, offset: 1 }], 0);
+    lite.shore.querySelectorAll(".sl-ring").forEach((el, i) => {
+      const a = rings[i].amp;
+      run(el, [{ opacity: 0, offset: 0 }, { opacity: 0, offset: 0.25 }, { opacity: a, offset: 0.5, easing: "ease-in-out" }, { opacity: 0, offset: 0.8 }, { opacity: 0, offset: 1 }], rings[i].r);
+    });
+    litePlace();
+  }
+
+  // Kustlagen op de plek van het bord leggen (scherm-px uit de schermmatrix van de bord-SVG)
+  function litePlace() {
+    if (!lite || !lite.box || !boardSvg) return;
+    const m = boardSvg.getScreenCTM();
+    if (!m) return;
+    const b = lite.box, st = lite.shore.style;
+    st.left = `${m.a * b.x0 + m.e}px`;
+    st.top = `${m.d * b.y0 + m.f}px`;
+    st.width = `${m.a * b.w}px`;
+    st.height = `${m.d * b.h}px`;
+  }
+
   // ---------- Videozee (proef; Sea.setMode("video")) ----------
   // De live shader + de 3D-dobbelstenen samen lieten de GPU op de Iris Xe crashen (zee weg, wit scherm).
   // Daarom neemt de zee zichzelf één keer op als naadloze lus van LOOP_T s (uLoop in de shader) en speelt die
@@ -517,7 +744,7 @@ const Sea = (() => {
   const END_LAG = 0.07;       // s: laatste frame ligt zoveel vóór stop() (gemeten)
   const REC_BPS = 8e6;        // fijne zeestructuur: ruime bitrate (20 s ≈ 20 MB in het geheugen)
   const FADE_MS = 1500;
-  const MODE_KEY = "hexbord-sea-mode";
+  const MODE_KEY = "hexbord-zee"; // nieuwe sleutel (2026-12-18): een oude "live" uit proeven blijft niet hangen
   const SCENE_SHORE = { open: 0, shore: 1 };
   const loopEpoch = performance.now();
   let mode = "live";
@@ -788,12 +1015,12 @@ const Sea = (() => {
 
   // Schakelaar: onthouden en de pagina opnieuw laden (schoonste overgang)
   function setMode(m) {
-    localStorage.setItem(MODE_KEY, m === "video" ? "video" : "live");
+    localStorage.setItem(MODE_KEY, m === "video" || m === "live" ? m : "lite");
     location.reload();
   }
 
   const debug = {
-    info: () => ({ mode, front: front === canvas ? "canvas" : "video", frontScene, gl: !!gl, released,
+    info: () => mode === "lite" ? { mode, front: "lite", frontScene: targetScene(), gl: false, released: false, clips: {} } : ({ mode, front: front === canvas ? "canvas" : "video", frontScene, gl: !!gl, released,
       recording: rec && { scene: rec.scene, started: rec.started, seconds: rec.r0 ? ((performance.now() - rec.r0) / 1000).toFixed(1) : 0 },
       clips: Object.fromEntries(Object.entries(clips).map(([k, c]) => [k, c && { valid: c.sig === sigOf(k), p0: c.p0.toFixed(2), duration: c.video.duration }])) }),
   };
