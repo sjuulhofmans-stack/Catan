@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dobbelstenen: zwaar en licht vergeleken</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #0b2c45; color: #f3e6c4; font: 15px/1.4 system-ui, sans-serif; overflow: hidden; }
+    .wrap { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr auto; height: 100%; gap: 0 12px; padding: 12px; box-sizing: border-box; }
+    h1 { grid-column: 1 / 3; margin: 0 0 8px; font-size: 20px; display: flex; gap: 16px; align-items: center; }
+    h2 { margin: 0 0 6px; font-size: 17px; }
+    .side { display: flex; flex-direction: column; min-height: 0; }
+    .host { position: relative; flex: 1; min-height: 0; border: 2px solid #b8913a; border-radius: 8px; background: radial-gradient(ellipse at center, #3f7a3a, #24502a 70%, #183b20); overflow: hidden; }
+    table { border-collapse: collapse; margin-top: 8px; width: 100%; }
+    td { padding: 2px 6px; border-bottom: 1px solid rgba(243, 230, 196, 0.15); }
+    td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+    button { font: inherit; padding: 6px 16px; border-radius: 6px; border: 1px solid #b8913a; background: #5a2412; color: #f3e6c4; cursor: pointer; }
+    button:disabled { background: #555; color: #aaa; }
+    .note { grid-column: 1 / 3; margin-top: 8px; opacity: 0.8; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Dobbelstenen vergelijken <button id="roll" disabled>Gooi (allebei)</button> <button id="bench" disabled>Meet rekentijd</button></h1>
+    <div class="side"><h2>Zwaar (oud)</h2><div class="host" id="h-zwaar"></div><table id="t-zwaar"></table></div>
+    <div class="side"><h2>Licht (nieuw)</h2><div class="host" id="h-licht"></div><table id="t-licht"></table></div>
+    <p class="note">Rekentijd = gemiddelde tijd om één beeld te tekenen met de stenen in beeld (GPU wacht mee), 200 beelden achter elkaar. Pixels en texturegeheugen gelden voor dit vak; op het bord is het canvas schermvullend.</p>
+  </div>
+  <script type="module">
+    import "./js/dice-roller.js?v=142";
+    const R = {};
+    const rows = (k, data) => { document.getElementById("t-" + k).innerHTML = Object.entries(data).map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join(""); };
+    const stats = {};
+    for (const k of ["zwaar", "licht"]) {
+      const host = document.getElementById("h-" + k);
+      const t0 = performance.now();
+      const d = R[k] = new window.DiceRoller(host, { quality: k });
+      d.setView(10);
+      const t1 = performance.now();
+      d.warmup();
+      const t2 = performance.now();
+      const r = d.renderer, c = r.domElement;
+      const texPx = d.mats.reduce((s, m) => s + m.map.image.width * m.map.image.height * 2, 0); // kaart + bump
+      const env = d.scene.environment ? 256 * 256 * 6 * 2 : 0; // PMREM (cubeUV, ruw)
+      stats[k] = {
+        "Opstarten (ms)": (t1 - t0).toFixed(0),
+        "Opwarmen / shaders (ms)": (t2 - t1).toFixed(0),
+        "Canvaspixels": `${c.width} × ${c.height} (${(c.width * c.height / 1e6).toFixed(2)} MPx)`,
+        "Texturegeheugen (±MB)": ((texPx * 4 * 1.33 + env * 8) / 1e6).toFixed(1),
+        "Shaderprogramma's": r.info.programs.length,
+        "Driehoeken per steen": d.geo.index.count / 3,
+        "Rekentijd per beeld (ms)": "—",
+      };
+      rows(k, stats[k]);
+    }
+    const btnRoll = document.getElementById("roll"), btnBench = document.getElementById("bench");
+    btnRoll.disabled = btnBench.disabled = false;
+    btnRoll.onclick = () => { for (const k in R) R[k].roll([], { from: Math.PI / 2, landR: 3.2 }); };
+    btnBench.onclick = async () => {
+      btnBench.disabled = true;
+      for (const k in R) {
+        const d = R[k], r = d.renderer, gl = r.getContext(), px = new Uint8Array(4);
+        d.hide();
+        d.dice.forEach((x, i) => { x.outer.visible = true; x.blob.visible = true; x.outer.position.set(i ? 1.2 : -1.2, 0.5, 0); x.outer.quaternion.set(0, 0, 0, 1); });
+        const once = () => { d.dice.forEach((x) => x.outer.rotation.y += 0.05); r.render(d.scene, d.cam); };
+        const sync = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        for (let i = 0; i < 10; i++) once();
+        sync();
+        let best = Infinity;
+        for (let rep = 0; rep < 3; rep++) { // 3 keer 200 beelden achter elkaar, één keer wachten; snelste telt
+          const t0 = performance.now();
+          for (let i = 0; i < 200; i++) once();
+          sync();
+          best = Math.min(best, (performance.now() - t0) / 200);
+          await new Promise((res) => setTimeout(res, 30));
+        }
+        stats[k]["Rekentijd per beeld (ms)"] = best.toFixed(2);
+        rows(k, stats[k]);
+        await new Promise((res) => setTimeout(res, 50));
+      }
+      btnBench.disabled = false;
+    };
+  </script>
+</body>
+</html>
