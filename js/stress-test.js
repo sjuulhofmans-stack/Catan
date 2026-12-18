@@ -55,7 +55,7 @@ const StressTest = (() => {
   function gpuState() {
     const sea = Sea.debug.info();
     return {
-      zee: sea.front === "video" ? "video" : document.body.classList.contains("sea-fallback") ? "WEG" : "live",
+      zee: sea.front === "lite" ? "licht" : sea.front === "video" ? "video" : document.body.classList.contains("sea-fallback") ? "WEG" : "live",
       zeeWebGL: sea.gl,
       stenen: !diceRoller ? "geen" : diceRoller.lost ? "KWIJT" : "ok",
     };

@@ -47,6 +47,24 @@ button {
 #sea.lost { opacity: 0; }
 /* Videozee (sea.js, Sea.setMode("video")): opgenomen lus van de zee, op dezelfde plek als het canvas */
 .sea-clip { position: fixed; inset: 0; width: 100%; height: 100%; display: block; object-fit: fill; pointer-events: none; }
+/* Lichte zee (sea.js, standaard): twee waterplaatjes die schuiven (compositor) + kust-SVG's onder het bord.
+   Tegelmaten 512/666 px moeten kloppen met LITE_TILE_A/B in sea.js. */
+.sea-lite { position: fixed; inset: 0; overflow: hidden; pointer-events: none; background: #04233c; }
+.sl-water { position: absolute; background-repeat: repeat; will-change: transform; }
+.sl-a { left: 0; top: 0; width: calc(100% + 512px); height: calc(100% + 512px); background-size: 512px 512px; animation: sl-a 90s linear infinite; }
+.sl-b { left: -666px; top: 0; width: calc(100% + 666px); height: calc(100% + 666px); background-size: 666px 666px; opacity: 0.5; animation: sl-b 62s linear infinite; }
+@keyframes sl-a { to { transform: translate3d(-512px, -512px, 0); } }
+@keyframes sl-b { to { transform: translate3d(666px, -666px, 0); } }
+.sl-shore { position: absolute; opacity: 0; transition: opacity 1.4s ease; }
+.sl-shore.on { opacity: 1; }
+.sl-layer { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.sl-anim { will-change: opacity; }
+.sl-light {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(circle at 18% 18%, rgba(255, 242, 220, 0.11), rgba(255, 242, 220, 0) 45vmax),
+    radial-gradient(ellipse farthest-corner at 50% 50%, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.075) 50%, rgba(0, 0, 0, 0.17) 75%, rgba(0, 0, 0, 0.3) 100%);
+}
 body.sea-fallback { background: radial-gradient(ellipse at center, #0b3a52 0%, #04182a 70%, #020b14 100%) fixed; }
 
 /* ---------- Schermen (menu, lobby) ---------- */
