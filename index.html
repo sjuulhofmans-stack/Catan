@@ -6,7 +6,7 @@
   <title>De kolonisten van Gennep</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800;900&display=swap">
-  <link rel="stylesheet" href="css/style.css?v=144">
+  <link rel="stylesheet" href="css/style.css?v=148">
   <link rel="stylesheet" href="css/cards.css?v=134">
   <link rel="stylesheet" href="css/devcards.css?v=134">
   <link rel="stylesheet" href="css/treasures.css?v=140">
@@ -64,6 +64,13 @@
           <button id="btn-map-edit" type="button" class="mm-btn mm-btn-row">Kiezen</button>
         </div>
         <div class="mm-row">
+          <span class="mm-label">Uitbreiding</span>
+          <div id="expansion" class="mm-seg mm-seg-fill">
+            <button type="button" data-exp="basis">Basis</button>
+            <button type="button" data-exp="bb" title="Steden, ridders, Noormannen en zeerovers">Burchten en Barbaren</button>
+          </div>
+        </div>
+        <div class="mm-row">
           <span class="mm-label">Timer per beurt</span>
           <div id="timer-mode" class="mm-seg mm-seg-fill">
             <button type="button" data-sec="0">Uit</button>
@@ -95,7 +102,8 @@
         </div>
         <div class="mm-row">
           <span class="mm-label">Ontwikkelings&shy;kaarten</span>
-          <span id="dev-short" class="mm-val"></span>
+          <span id="dev-short" class="mm-val mm-basis-only"></span>
+          <span class="mm-val mm-bb-only" title="Bij Burchten en Barbaren komen er voortgangskaarten voor in de plaats">Doen niet mee</span>
           <button id="btn-devcards" type="button" class="mm-btn mm-btn-row">Aanpassen</button>
         </div>
         <div class="mm-row mm-row-dice">
@@ -286,14 +294,14 @@
   <script src="js/weather.js?v=134"></script>
   <script src="js/tile-life.js?v=134"></script>
   <script src="js/mist.js?v=134"></script>
-  <script src="js/cards.js?v=134"></script>
-  <script src="js/devcards.js?v=134"></script>
+  <script src="js/cards.js?v=148"></script>
+  <script src="js/devcards.js?v=148"></script>
   <script src="js/treasures.js?v=140"></script>
   <script src="js/lobby.js?v=134"></script>
-  <script src="js/settings.js?v=134"></script>
+  <script src="js/settings.js?v=148"></script>
   <script src="js/dice-fx.js?v=134"></script>
   <script src="js/start-fx.js?v=134"></script>
-<script src="js/main.js?v=143"></script>
+<script src="js/main.js?v=148"></script>
   <script src="js/stress-test.js?v=142"></script>
   <script src="js/fit.js?v=134"></script>
   <script type="module" src="js/dice-roller.js?v=142"></script>

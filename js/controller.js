@@ -182,7 +182,8 @@ function renderButton() {
   } else if (ui.phase === "setup") {
     // Opbouw: de host zet dorp + straat; pas daarna de beurt doorgeven
     const s = ui.setup;
-    const what = s?.need === 2 ? "2 dorpen + 2 straten" : "dorp + straat";
+    const nd = s?.needDorp ?? s?.need ?? 1, ns = s?.needStad ?? 0, n = s?.need ?? 1;
+    const what = [nd && (nd === 2 ? "2 dorpen" : "dorp"), ns && "stad", n === 2 ? "2 straten" : "straat"].filter(Boolean).join(" + ");
     setButtonText(btn, "Beurt eindigen", s?.ready ? "klaar? geef de beurt door" : `host zet ${what}`);
     btn.disabled = !s?.ready;
   } else if (ui.phase === "rolled") {
