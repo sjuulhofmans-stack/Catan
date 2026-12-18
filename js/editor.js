@@ -1618,8 +1618,16 @@ const Editor = (() => {
 
   function renderScenarios() {
     const builtin = $("ed-list-builtin");
-    builtin.replaceChildren(...Scenarios.builtin.map((s) =>
-      scenarioCard({ name: s.name, map: s.map, meta: s.description, kind: "builtin" })));
+    // Per niveau een tussenkopje (klassiek, makkelijk, gevorderd, extreem, gek)
+    const levels = Scenarios.LEVELS ?? [{ id: "klassiek", name: "Klassiek" }];
+    builtin.replaceChildren(...levels.flatMap((lv) => {
+      const list = Scenarios.builtin.filter((s) => (s.level ?? "klassiek") === lv.id);
+      if (!list.length) return [];
+      const head = document.createElement("h3");
+      head.className = `ed-level ed-level-${lv.id}`;
+      head.textContent = `${lv.name} (${list.length})`;
+      return [head, ...list.map((s) => scenarioCard({ name: s.name, map: s.map, meta: s.description, kind: "builtin" }))];
+    }));
 
     const own = $("ed-list-own");
     const list = loadOwn().sort((a, b) => (b.saved ?? 0) - (a.saved ?? 0));

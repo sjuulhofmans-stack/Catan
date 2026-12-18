@@ -974,6 +974,23 @@ body.editor .ed-empty { font-size: calc(14 * var(--u)); }
 .ed-view-scenarios > .ed-head,
 .ed-scen-tabs { flex-shrink: 0; }
 .ed-list[hidden] { display: none; }
+/* Tussenkopjes per niveau in de lijst kant-en-klaar */
+body.editor .ed-level {
+  margin: calc(8 * var(--u)) 0 calc(1 * var(--u));
+  font-family: "Cinzel", Georgia, serif;
+  font-size: calc(13 * var(--u));
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #e2c06c;
+  border-bottom: 1px solid #7a5a26;
+  padding-bottom: calc(3 * var(--u));
+}
+body.editor .ed-level:first-child { margin-top: 0; }
+body.editor .ed-level-makkelijk { color: #9fd38a; }
+body.editor .ed-level-gevorderd { color: #e8c35a; }
+body.editor .ed-level-extreem { color: #f08a6c; }
+body.editor .ed-level-gek { color: #c9a0f0; }
 body.editor .ed-scen-tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;

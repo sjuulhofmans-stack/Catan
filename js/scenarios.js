@@ -199,6 +199,140 @@ const Scenarios = (() => {
     },
   ];
 
+  // ---------- 40 extra scenario's: makkelijk, gevorderd, extreem, gek ----------
+  // Bij deze scenario's is `mix` een verhouding: hij wordt vanzelf geschaald naar het aantal # (fitMix),
+  // en zonder `harbors` komen er automatisch havens bij het aantal landtegels (autoHarbors).
+  const STD = { hout: 4, wol: 4, graan: 4, steen: 3, erts: 3, woestijn: 1 };
+  const EXTRA = [
+    // ----- Makkelijk: één compact eiland, alles ruim aanwezig -----
+    { level: "makkelijk", id: "m-baai", name: "De baai", description: "Eén eiland met een beschutte baai aan de zuidkant.", seed: 201,
+      rows: [".#####.", "#######", "###.###", "##...##", ".#...#."], mix: STD },
+    { level: "makkelijk", id: "m-lang", name: "Lange kust", description: "Een langgerekt eiland: overal dichtbij de zee.", seed: 202,
+      rows: [".##########.", "############", ".##########."], mix: STD },
+    { level: "makkelijk", id: "m-meer", name: "Rond het meer", description: "Een rond eiland met een visrijk meer in het midden.", seed: 203,
+      rows: ["..###..", ".#####.", "###M###", ".#####.", "..###.."], mix: STD },
+    { level: "makkelijk", id: "m-graan", name: "Graanschuur", description: "Klein en vruchtbaar: veel graan en wol.", seed: 204,
+      rows: [".####.", "######", "######", ".####."], mix: { hout: 3, wol: 5, graan: 5, steen: 3, erts: 3, woestijn: 1 } },
+    { level: "makkelijk", id: "m-bos", name: "Het grote bos", description: "Een bosrijk eiland: hout genoeg voor iedereen.", seed: 205,
+      rows: ["..####..", ".######.", "########", ".######.", "..####.."], mix: { hout: 6, wol: 4, graan: 4, steen: 3, erts: 3, woestijn: 1 } },
+    { level: "makkelijk", id: "m-buren", name: "Goede buren", description: "Twee eilanden met maar één vak zee ertussen.", seed: 206,
+      rows: ["###.###", "###.###", "###.###", ".#...#."], mix: STD },
+    { level: "makkelijk", id: "m-haven", name: "Havenstad", description: "Een gekarteld eiland met extra veel havens.", seed: 207,
+      rows: [".#.#.#.", "#######", ".#####.", "#######", ".#.#.#."], mix: STD,
+      harbors: ["algemeen", "algemeen", "algemeen", "algemeen", "algemeen", ...RES, "graan", "wol"] },
+    { level: "makkelijk", id: "m-schier", name: "Schiereiland", description: "Een groot eiland met een lange landtong.", seed: 208,
+      rows: ["#####...", "######..", "#######.", "....####", ".....###"], mix: STD },
+    { level: "makkelijk", id: "m-goud", name: "Gouden hart", description: "Een ruitvormig eiland met drie goudvelden in het midden.", seed: 209,
+      rows: ["...#...", ".#####.", "###O###", "##O#O##", ".#####.", "...#..."], mix: STD },
+    { level: "makkelijk", id: "m-polder", name: "De polder", description: "Plat en rechthoekig, met twee meren tussen de weilanden.", seed: 210,
+      rows: ["########", "#M####M#", "########", "########"], mix: { hout: 4, wol: 5, graan: 5, steen: 3, erts: 3, woestijn: 1 } },
+
+    // ----- Gevorderd: meerdere eilanden, mist, minder van iets -----
+    { level: "gevorderd", id: "g-zusters", name: "Drie zusters", description: "Drie eilanden: wie wil uitbreiden, moet de zee op.", seed: 301,
+      rows: [".##.....##.", "####...####", ".##.....##.", "....###....", "...#####...", "....###...."], mix: STD },
+    { level: "gevorderd", id: "g-straat", name: "De zeestraat", description: "Twee kusten met een smalle zeestraat ertussen.", seed: 302,
+      rows: ["####..####", "####..####", "###....###", "####..####", "####..####"], mix: STD },
+    { level: "gevorderd", id: "g-mistbank", name: "Mistbank", description: "Links het eiland, rechts een dikke mistbank vol verrassingen.", seed: 303,
+      rows: [".###..XX.", "#####.XXX", "#####..XX", "#####.XXX", ".###..XX."], mix: STD },
+    { level: "gevorderd", id: "g-vulkaan", name: "Vulkaaneiland", description: "Drie vulkanen en weinig steen.", seed: 304,
+      rows: ["..####..", ".##V###.", "###V#V##", ".######.", "..####.."], mix: { hout: 4, wol: 4, graan: 4, steen: 1, erts: 3, goud: 1, woestijn: 1 } },
+    { level: "gevorderd", id: "g-rotsen", name: "Kale rotsen", description: "Rotsachtig land: hout is schaars.", seed: 305,
+      rows: [".#.###.#.", "#########", ".#######.", "..#####.."], mix: { hout: 1, wol: 4, graan: 4, steen: 5, erts: 5, woestijn: 1 } },
+    { level: "gevorderd", id: "g-zand", name: "Zandbanken", description: "Losse eilandjes met veel woestijn.", seed: 306,
+      rows: ["##..##..##", "###.##.###", ".#..##..#.", "....##....", ".###..###."], mix: { hout: 4, wol: 4, graan: 4, steen: 3, erts: 3, woestijn: 3 } },
+    { level: "gevorderd", id: "g-kruis", name: "Kruispunt", description: "Vier eilanden, gescheiden door een kruis van zee.", seed: 307,
+      rows: ["###.###", "###.###", ".......", "###.###", "###.###"], mix: STD },
+    { level: "gevorderd", id: "g-fjord", name: "Fjorden", description: "Smalle zeearmen snijden diep in het land.", seed: 308,
+      rows: ["#.#.#.#.#", "#.#.#.#.#", "#########", "#########"], mix: STD },
+    { level: "gevorderd", id: "g-rijk", name: "Eilandenrijk", description: "Zes kleine eilanden van vier tegels.", seed: 309,
+      rows: ["##...##...##", "##...##...##", "............", ".##...##..##", ".##...##..##"], mix: STD },
+    { level: "gevorderd", id: "g-verre", name: "Verre kust", description: "Je thuiseiland, en ver weg in de mist een onbekende kust.", seed: 310,
+      rows: [".###.....XXX", "#####....XXX", "#####.....XX", ".###.....XXX"], mix: STD },
+
+    // ----- Extreem: schaarste, versnipperd, veel mist -----
+    { level: "extreem", id: "x-woest", name: "Woestenij", description: "Zeven woestijnen: elke goede plek is goud waard.", seed: 401,
+      rows: ["..#####..", ".#######.", "#########", ".#######.", "..#####.."], mix: { hout: 4, wol: 4, graan: 4, steen: 3, erts: 3, woestijn: 5 } },
+    { level: "extreem", id: "x-schaars", name: "Schaarste", description: "Maar één erts- en één steentegel op het hele eiland.", seed: 402,
+      rows: [".######.", "########", ".######."], mix: { hout: 6, wol: 6, graan: 6, steen: 1, erts: 1, woestijn: 1 } },
+    { level: "extreem", id: "x-gebroken", name: "Gebroken land", description: "Het land is in tientallen stukjes gebroken.", seed: 403,
+      rows: ["##.##.##.##", "#..#..#..#.", ".##.##.##.#", "..#..#..#..", "##.##.##.##"], mix: STD },
+    { level: "extreem", id: "x-vuur", name: "Vuurgordel", description: "Acht vulkanen rond en op het eiland.", seed: 404,
+      rows: [".V####V.", "########", "V##VV##V", "########", ".V####V."], mix: STD },
+    { level: "extreem", id: "x-mist", name: "Eindeloze mist", description: "Negen tegels land, de rest is mist. Ontdekken of verliezen.", seed: 405,
+      rows: ["XXXXXXXXX", "XXXXXXXXX", "XXX###XXX", "XXX###XXX", "XXX###XXX", "XXXXXXXXX", "XXXXXXXXX"],
+      mix: { hout: 2, wol: 2, graan: 2, steen: 1, erts: 1, woestijn: 1 }, harbors: [] },
+    { level: "extreem", id: "x-splinters", name: "Splinters", description: "Alleen losse tegels in zee: zonder boten kom je nergens.", seed: 406,
+      rows: ["#.#.#.#.#.#", "...........", ".#.#.#.#.#.", "...........", "#.#.#.#.#.#", "...........", ".#.#.#.#.#."], mix: STD },
+    { level: "extreem", id: "x-goud", name: "Goudkoorts", description: "Overal goud, maar nauwelijks gewone grondstoffen.", seed: 407,
+      rows: ["..####..", ".######.", "########", ".######.", "..####.."], mix: { hout: 2, wol: 2, graan: 2, steen: 2, erts: 2, goud: 8, woestijn: 2 } },
+    { level: "extreem", id: "x-slang", name: "Smalle passage", description: "Eén lange kronkelende strook land.", seed: 408,
+      rows: ["############", "...........#", "############", "#...........", "############"], mix: STD },
+    { level: "extreem", id: "x-kraters", name: "Maanlandschap", description: "Meren en vulkanen tussen een handvol akkers.", seed: 409,
+      rows: [".#M#V#M#.", "#V##M##V#", "M##V#V##M", "#V##M##V#", ".#M#V#M#."], mix: STD },
+    { level: "extreem", id: "x-wereld", name: "Wereldeinde", description: "Het hele bord: verspreide eilandjes en mist tot aan de rand.", seed: 410,
+      rows: ["#....X....##", "##..XXX..#..", "....X.X.....", ".##.......X.", ".##..##..XXX", ".....##...X.",
+        "X..........#", "XX..###...##", "X...###.....", "....#....XX.", ".##.....XXX."], mix: STD },
+
+    // ----- Gek: rare vormen -----
+    { level: "gek", id: "k-smiley", name: "Smiley", description: "Een lachend gezicht van land.", seed: 501,
+      rows: ["..#####..", ".#.....#.", "#..#.#..#", "#.......#", "#.#...#.#", "#..###..#", ".#.....#.", "..#####.."], mix: STD },
+    { level: "gek", id: "k-hart", name: "Hart", description: "Een eiland in de vorm van een hart.", seed: 502,
+      rows: [".##...##.", "####.####", "#########", ".#######.", "..#####..", "...###...", "....#...."], mix: STD },
+    { level: "gek", id: "k-kaas", name: "Gatenkaas", description: "Vol gaten: overal binnenzeeën.", seed: 503,
+      rows: ["##########", "#.###.####", "###.###.##", "#.####.###", "####.###.#", "##########"], mix: STD },
+    { level: "gek", id: "k-schaak", name: "Schaakbord", description: "Land en zee om en om.", seed: 504,
+      rows: ["#.#.#.#.#.", ".#.#.#.#.#", "#.#.#.#.#.", ".#.#.#.#.#", "#.#.#.#.#."], mix: STD },
+    { level: "gek", id: "k-slang", name: "Zeeslang", description: "Een slang die door de zee kronkelt.", seed: 505,
+      rows: ["....##......", "...#..#.....", "..#....#...#", ".#......#.##", "#........##."], mix: STD },
+    { level: "gek", id: "k-g", name: "De G van Gennep", description: "Een eiland in de vorm van een G.", seed: 506,
+      rows: [".#####.", "#.....#", "#......", "#..####", "#.....#", ".#####."], mix: STD },
+    { level: "gek", id: "k-pijl", name: "Pijl", description: "Een pijl die naar boven wijst.", seed: 507,
+      rows: ["....#....", "...###...", "..#####..", ".#######.", "...###...", "...###...", "...###..."], mix: STD },
+    { level: "gek", id: "k-spiraal", name: "Spiraal", description: "Een spiraal van land om een binnenzee.", seed: 508,
+      rows: ["##########", ".........#", ".######..#", ".#....#..#", ".#..#.#..#", ".#..###..#", ".#.......#", ".#########"], mix: STD },
+    { level: "gek", id: "k-ster", name: "Zeester", description: "Een zeester met vijf armen.", seed: 509,
+      rows: ["....#....", "....#....", "##.###.##", ".#######.", "..#####..", ".##...##.", "##.....##"], mix: STD },
+    { level: "gek", id: "k-molen", name: "Molenwieken", description: "De wieken van een molen, met een vulkaan als as.", seed: 510,
+      rows: ["##.....##", ".##...##.", "..##.##..", "...#V#...", "..##.##..", ".##...##.", "##.....##"], mix: STD },
+  ];
+  DEFS.push(...EXTRA);
+
+  // Mix (verhouding) schalen naar precies n tegels; elke soort uit de mix blijft minstens één keer,
+  // en er is altijd een woestijn (zonder woestijn kun je in de editor niet spelen)
+  function fitMix(mix, n, hasDesertLetter) {
+    const entries = Object.entries(mix).filter(([, v]) => v > 0);
+    const total = entries.reduce((a, [, v]) => a + v, 0);
+    if (total === n) return mix;
+    const out = {};
+    let left = n;
+    const rest = [];
+    for (const [t, v] of entries) {
+      const exact = (v / total) * n;
+      out[t] = Math.max(n >= entries.length ? 1 : 0, Math.floor(exact));
+      left -= out[t];
+      rest.push([t, exact - Math.floor(exact)]);
+    }
+    rest.sort((a, b) => b[1] - a[1]);
+    for (let i = 0; left > 0; i++, left--) out[rest[i % rest.length][0]]++;
+    // Te veel door de minimumregel: haal weg bij de grootste
+    while (left < 0) {
+      const [t] = Object.entries(out).sort((a, b) => b[1] - a[1])[0];
+      out[t]--; left++;
+    }
+    if (!hasDesertLetter && !out.woestijn && n > 0) {
+      const [t] = Object.entries(out).sort((a, b) => b[1] - a[1])[0];
+      out[t]--; out.woestijn = 1;
+    }
+    return out;
+  }
+
+  // Havens naar het aantal landtegels (zoals "Havens leggen" in de editor): 5–12, ±4/9 daarvan 3:1
+  function autoHarbors(land) {
+    const n = Math.max(5, Math.min(12, Math.round(land * 9 / 19)));
+    const alg = Math.max(n >= 9 ? 4 : 1, Math.round(n * 4 / 9));
+    return [...Array(alg).fill("algemeen"), ...Array.from({ length: n - alg }, (_, i) => RES[i % RES.length])];
+  }
+
   // Vaste "willekeur" per scenario, zodat een scenario er altijd hetzelfde uitziet
   function rng(seed) {
     let a = seed >>> 0;
@@ -225,7 +359,9 @@ const Scenarios = (() => {
     const rand = rng(def.seed);
     const height = def.rows.length;
     const width = Math.max(...def.rows.map((r) => r.length));
-    const bag = shuffle(Object.entries(def.mix).flatMap(([t, n]) => Array(n).fill(t)), rand);
+    const hashes = def.rows.join("").split("").filter((c) => c === "#").length;
+    const mix = fitMix(def.mix, hashes, def.rows.join("").includes("D"));
+    const bag = shuffle(Object.entries(mix).flatMap(([t, n]) => Array(n).fill(t)), rand);
     const tiles = [];
     let k = 0;
     for (let row = 0; row < height; row++) {
@@ -258,7 +394,8 @@ const Scenarios = (() => {
       });
     }
     coast.sort((a, b) => a.angle - b.angle);
-    const types = shuffle([...def.harbors], rand);
+    const types = shuffle([...(def.harbors ?? autoHarbors(land.size))], rand);
+    if (!types.length || !coast.length) return { version: 2, name: def.name, grid: { q0: 0, q1: width - 1, row0: 0, row1: height - 1 }, tiles, harbors: [] };
     const step = coast.length / types.length;
     const usedCorners = new Set(); // twee havens delen nooit een hoekpunt
     const usedTiles = new Set();
@@ -291,7 +428,14 @@ const Scenarios = (() => {
     };
   }
 
-  const builtin = DEFS.map((def) => ({ id: def.id, name: def.name, description: def.description, map: build(def) }));
+  const LEVELS = [
+    { id: "klassiek", name: "Klassiek" },
+    { id: "makkelijk", name: "Makkelijk" },
+    { id: "gevorderd", name: "Gevorderd" },
+    { id: "extreem", name: "Extreem" },
+    { id: "gek", name: "Gek" },
+  ];
+  const builtin = DEFS.map((def) => ({ id: def.id, name: def.name, description: def.description, level: def.level ?? "klassiek", map: build(def) }));
 
-  return { builtin };
+  return { builtin, LEVELS };
 })();
