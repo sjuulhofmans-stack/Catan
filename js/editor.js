@@ -64,6 +64,7 @@ const Editor = (() => {
   const svg = $("ed-board");
 
   let grid = { ...DEFAULT_GRID };
+  let extra = new Set();   // losse vakken buiten het rooster ("q,r")
   let cells = new Map();   // key -> { q, r, key, center, g, tile }
   let placed = new Map();  // key -> { terrain, variant, auto }
   let harbors = new Map(); // "q,r,dir" -> { q, r, dir, type, nodes }
@@ -80,7 +81,7 @@ const Editor = (() => {
   let hoverEdge = null;
 
   let layerCells, layerTiles, layerPiers, layerBadges, layerFx, layerCtl, ghost, ghostWater, ghostHarbor, hoverRing;
-  let layerFish, ghostFish, layerTreasure, ghostTreasure;
+  let layerFish, ghostFish, layerTreasure, ghostTreasure, layerAdd;
 
   // ---------- Hulpjes ----------
   function el(name, attrs = {}) {
@@ -113,6 +114,38 @@ const Editor = (() => {
     return out;
   }
 
+  // Alle vakken: het rechthoekige rooster plus losse vakken (extra). De max. 12 × 11 geldt voor alles samen.
+  const parseKey = (key) => { const [q, r] = key.split(",").map(Number); return { q, r }; };
+  function cellHexes(g = grid, ex = extra) {
+    const out = gridHexes(g);
+    for (const key of ex) { const h = parseKey(key); if (!inGrid(h.q, h.r, g)) out.push(h); }
+    return out;
+  }
+  function spanOf(hexes) {
+    const qs = hexes.map((h) => h.q), rows = hexes.map((h) => rowOf(h.q, h.r));
+    return { w: Math.max(...qs) - Math.min(...qs) + 1, h: Math.max(...rows) - Math.min(...rows) + 1 };
+  }
+  const fitsMax = (hexes) => { const s = spanOf(hexes); return s.w <= MAX_W && s.h <= MAX_H; };
+
+  // Vrije plekken naast een vak waar een los vak bij kan (binnen de 12 × 11)
+  function addSlots(hexes = cellHexes()) {
+    const have = new Set(hexes.map((h) => keyOf(h.q, h.r)));
+    const qs = hexes.map((h) => h.q), rows = hexes.map((h) => rowOf(h.q, h.r));
+    const qMin = Math.min(...qs), qMax = Math.max(...qs), rMin = Math.min(...rows), rMax = Math.max(...rows);
+    const out = new Map();
+    for (const h of hexes) {
+      for (const [dq, dr] of DIRS) {
+        const q = h.q + dq, r = h.r + dr, key = keyOf(q, r);
+        if (have.has(key) || out.has(key)) continue;
+        const row = rowOf(q, r);
+        if (Math.max(qMax, q) - Math.min(qMin, q) + 1 > MAX_W) continue;
+        if (Math.max(rMax, row) - Math.min(rMin, row) + 1 > MAX_H) continue;
+        out.set(key, { q, r });
+      }
+    }
+    return [...out.values()];
+  }
+
   const isComplete = () => cells.size > 0 && placed.size === cells.size;
   const hasDesert = () => [...placed.values()].some((t) => t.terrain === "woestijn");
   const DESERT_MSG = "Leg minstens één woestijn: zonder woestijn kun je niet opslaan of spelen";
@@ -124,6 +157,7 @@ const Editor = (() => {
       version: 2,
       name: mapName || undefined,
       grid: { ...grid },
+      ...(extra.size ? { extra: [...extra].map(parseKey) } : {}),
       tiles: [...placed].map(([key, t]) => {
         const [q, r] = key.split(",").map(Number);
         return { q, r, terrain: t.terrain, variant: t.variant, ...(ROTATES(t.terrain) && !t.auto ? { auto: false } : {}) };
@@ -162,6 +196,15 @@ const Editor = (() => {
     return out;
   }
 
+  // Losse vakken uit een opgeslagen kaart (alleen die buiten het rooster)
+  function extraOf(map, g) {
+    const out = new Set();
+    for (const h of Array.isArray(map?.extra) ? map.extra : []) {
+      if (Number.isInteger(h?.q) && Number.isInteger(h?.r) && !inGrid(h.q, h.r, g)) out.add(keyOf(h.q, h.r));
+    }
+    return out;
+  }
+
   function load(data) {
     placed = new Map();
     harbors = new Map();
@@ -187,10 +230,11 @@ const Editor = (() => {
     } else {
       grid = { ...DEFAULT_GRID };
     }
+    extra = extraOf(data, grid);
 
     const oldHarbors = [];
     for (const t of tiles) {
-      if (!inGrid(t.q, t.r)) continue;
+      if (!inGrid(t.q, t.r) && !extra.has(keyOf(t.q, t.r))) continue;
       // Versie 1 had havens als hele tegels (stand = richting van de steiger naar het land)
       if (String(t.terrain).startsWith("haven_")) {
         oldHarbors.push(t);
@@ -222,6 +266,7 @@ const Editor = (() => {
     svg.replaceChildren();
     Board.ensureHarborDefs(svg);
     layerCells = el("g", { class: "ed-cells" });
+    layerAdd = el("g", { class: "ed-adds" });
     layerTiles = el("g", { class: "ed-tiles" });
     layerPiers = el("g", { class: "ed-piers" });
     layerBadges = el("g", { class: "ed-badges" });
@@ -239,7 +284,7 @@ const Editor = (() => {
     layerTreasure = el("g", { class: "ed-treasures" });
     ghostTreasure = el("g", { class: "ed-ghost-treasure" });
 
-    svg.append(layerCells, layerFish, layerTiles, ghost, ghostWater, layerPiers, layerBadges, layerTreasure, ghostFish, ghostTreasure, ghostHarbor, layerFx, hoverRing, layerCtl);
+    svg.append(layerCells, layerAdd, layerFish, layerTiles, ghost, ghostWater, layerPiers, layerBadges, layerTreasure, ghostFish, ghostTreasure, ghostHarbor, layerFx, hoverRing, layerCtl);
     syncCells({ initial: true });
     for (const [key, t] of placed) {
       drawTile(key, t);
@@ -260,7 +305,7 @@ const Editor = (() => {
   // Vakken gelijk trekken met het rooster: nieuwe vakken komen erbij, vakken buiten het rooster
   // verdwijnen (met hun tegel). Bestaande vakken blijven staan (geen nieuwe animatie).
   function syncCells({ initial = false } = {}) {
-    const want = new Map(gridHexes().map((h) => [keyOf(h.q, h.r), h]));
+    const want = new Map(cellHexes().map((h) => [keyOf(h.q, h.r), h]));
     let dropped = 0;
     for (const [key, cell] of cells) {
       if (want.has(key)) continue;
@@ -323,7 +368,9 @@ const Editor = (() => {
   }
 
   function gridBox() {
-    const pts = gridHexes().map((h) => Hex.toPixel(h, SIZE));
+    // Ook de vrije plekken voor losse vakken (de +/−-knoppen komen daarbuiten)
+    const hexes = cellHexes();
+    const pts = [...hexes, ...addSlots(hexes)].map((h) => Hex.toPixel(h, SIZE));
     const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
     return { minX: Math.min(...xs) - SIZE, maxX: Math.max(...xs) + SIZE, minY: Math.min(...ys) - (SQRT3 / 2) * SIZE, maxY: Math.max(...ys) + (SQRT3 / 2) * SIZE };
   }
@@ -370,7 +417,8 @@ const Editor = (() => {
     layerCtl.replaceChildren();
     const b = gridBox();
     const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
-    const gap = 0.42, out = 0.78;
+    const gap = 0.42, out = 0.5;
+    renderAddSlots();
     const pos = {
       top:    [[cx - gap, b.minY - out], [cx + gap, b.minY - out]],
       bottom: [[cx - gap, b.maxY + out], [cx + gap, b.maxY + out]],
@@ -380,7 +428,8 @@ const Editor = (() => {
     for (const [side, def] of Object.entries(SIDES)) {
       const size = def.axis === "h" ? gridH() : gridW();
       const [lo, hi] = def.axis === "h" ? [MIN_H, MAX_H] : [MIN_W, MAX_W];
-      [["add", "+", size < hi], ["remove", "−", size > lo]].forEach(([op, sign, ok], i) => {
+      const canAdd = size < hi && fitsMax(cellHexes(resized("add", side)));
+      [["add", "+", canAdd], ["remove", "−", size > lo]].forEach(([op, sign, ok], i) => {
         const [x, y] = pos[side][i];
         const g = el("g", { class: `ed-ctl ${op}${ok ? "" : " disabled"}`, "data-ctl": `${op}-${side}`, transform: `translate(${x} ${y})` });
         const title = el("title");
@@ -400,24 +449,70 @@ const Editor = (() => {
     }
   }
 
-  function resizeGrid(op, side) {
+  function resized(op, side) {
     const g = { ...grid };
     const d = op === "add" ? 1 : -1;
     if (side === "top") g.row0 -= d;
     if (side === "bottom") g.row1 += d;
     if (side === "left") g.q0 -= d;
     if (side === "right") g.q1 += d;
-    if (gridW(g) < MIN_W || gridW(g) > MAX_W || gridH(g) < MIN_H || gridH(g) > MAX_H) {
+    return g;
+  }
+
+  function resizeGrid(op, side) {
+    const g = resized(op, side);
+    if (gridW(g) < MIN_W || gridH(g) < MIN_H || !fitsMax(cellHexes(g))) {
       toast(op === "add"
-        ? `Maximaal ${MAX_W} breed en ${MAX_H} hoog`
+        ? `Maximaal ${MAX_W} breed en ${MAX_H} hoog (losse vakken tellen mee)`
         : `Minimaal ${MIN_W} breed en ${MIN_H} hoog`);
       return;
     }
     grid = g;
+    for (const key of [...extra]) { const h = parseKey(key); if (inGrid(h.q, h.r)) extra.delete(key); } // nu deel van het rooster
     const dropped = syncCells();
     if (dropped) toast(`${dropped} ${dropped === 1 ? "tegel" : "tegels"} weggehaald`);
     updateView(true);
     changed();
+  }
+
+  // ---------- Losse vakken: gestippeld vak met + op elke vrije plek naast het bord ----------
+  function renderAddSlots() {
+    layerAdd.replaceChildren();
+    for (const h of addSlots()) {
+      const c = Hex.toPixel(h, SIZE);
+      const key = keyOf(h.q, h.r);
+      const g = el("g", { class: "ed-add", "data-add": key });
+      const title = el("title");
+      title.textContent = "Los vak toevoegen (met een gekozen tegel: meteen leggen)";
+      const arm = 0.08;
+      g.append(
+        title,
+        el("polygon", { class: "ed-add-hex", points: pointsOf(Hex.corners(c, SIZE * 0.93)) }),
+        el("circle", { class: "ed-add-bg", cx: c.x, cy: c.y, r: 0.17 }),
+        el("path", { class: "ed-add-plus", d: `M ${c.x - arm} ${c.y} H ${c.x + arm} M ${c.x} ${c.y - arm} V ${c.y + arm}` }),
+      );
+      layerAdd.append(g);
+    }
+  }
+
+  function addCell(key) {
+    if (cells.has(key) || !addSlots().some((h) => keyOf(h.q, h.r) === key)) return false;
+    extra.add(key);
+    syncCells();
+    updateView(true);
+    changed();
+    return true;
+  }
+
+  // Alleen een leeg los vak kan weg (rijen en kolommen gaan met de −-knoppen)
+  function removeCell(key) {
+    if (!extra.has(key) || placed.has(key)) return false;
+    extra.delete(key);
+    hoverKey = null;
+    syncCells();
+    updateView(true);
+    changed();
+    return true;
   }
 
   // ---------- Varianten en standen ----------
@@ -1242,7 +1337,7 @@ const Editor = (() => {
     if (!cell) { hoverRing.style.display = "none"; return; }
     // Weghalen alleen bij dezelfde soort (of niets gekozen); een andere soort vervangt
     const here = placed.get(hoverKey);
-    const willErase = Boolean(here) && (!selected || here.terrain === selected);
+    const willErase = (Boolean(here) && (!selected || here.terrain === selected)) || (!here && !selected && extra.has(hoverKey));
     hoverRing.setAttribute("points", pointsOf(Hex.corners(cell.center, SIZE * 0.96)));
     hoverRing.classList.toggle("erase", willErase);
     hoverRing.classList.toggle("place", !willErase && Boolean(selected));
@@ -1282,6 +1377,12 @@ const Editor = (() => {
 
   function bindBoard() {
     svg.addEventListener("pointerdown", (e) => {
+      // Rechtsklik op een leeg los vak: vak weghalen
+      if (e.button === 2 && !previewing) {
+        const k = keyFromEvent(e);
+        if (k && removeCell(k)) e.preventDefault();
+        return;
+      }
       if (e.button !== 0) return;
       const ctl = e.target.closest?.("[data-ctl]");
       if (ctl) {
@@ -1317,6 +1418,14 @@ const Editor = (() => {
       if (tb && !tb.closest(".ed-ghost-treasure")) { e.preventDefault(); removeTreasure(tb.dataset.treasure); return; }
       const fb = e.target.closest?.(".ed-fish[data-fish]");
       if (fb && !fb.closest(".ed-ghost-fish")) { e.preventDefault(); removeFish(fb.dataset.fish); return; }
+      // Los vak erbij; met een gekozen tegel komt die er meteen op (en slepen gaat door)
+      const slot = e.target.closest?.("[data-add]");
+      if (slot) {
+        e.preventDefault();
+        const k = slot.dataset.add;
+        if (addCell(k) && selected) { drag = "place"; place(k); }
+        return;
+      }
       const key = keyFromEvent(e);
       if (!key) return;
       e.preventDefault();
@@ -1324,6 +1433,7 @@ const Editor = (() => {
       const here = placed.get(key);
       if (here && (!selected || here.terrain === selected)) drag = "erase";
       else if (selected) drag = "place";
+      else if (removeCell(key)) return; // leeg los vak zonder gekozen tegel: vak weg
       else { nudgePalette(); return; }
       applyDrag(key);
     });
@@ -1344,6 +1454,10 @@ const Editor = (() => {
         const same = edge && hoverEdge && edge.q === hoverEdge.q && edge.r === hoverEdge.r && edge.dir === hoverEdge.dir;
         if (!same) { hoverEdge = edge; updateHover(); }
         return;
+      }
+      if (drag === "place" && selected) {
+        const slot = document.elementFromPoint(e.clientX, e.clientY)?.closest?.("[data-add]");
+        if (slot && addCell(slot.dataset.add)) place(slot.dataset.add);
       }
       const key = keyFromEvent(e);
       if (key !== hoverKey) { hoverKey = key; updateHover(); }
@@ -1425,7 +1539,7 @@ const Editor = (() => {
     const byKey = new Map((map.tiles ?? []).map((t) => [keyOf(t.q, t.r), t.terrain]));
     const s = el("svg", { class: "ed-thumb", preserveAspectRatio: "xMidYMid meet" });
     const pts = [];
-    for (const h of gridHexes(g)) {
+    for (const h of cellHexes(g, extraOf(map, g))) {
       const c = Hex.toPixel(h, 1);
       pts.push(c);
       const terrain = byKey.get(keyOf(h.q, h.r));
@@ -1449,6 +1563,7 @@ const Editor = (() => {
     main.className = "ed-card-main";
     const land = (map.tiles ?? []).filter((t) => Board.LAND.has(t.terrain)).length;
     const g = clampGrid(map.grid ?? DEFAULT_GRID);
+    const span = spanOf(cellHexes(g, extraOf(map, g)));
     main.innerHTML = `
       <span class="ed-card-thumb"></span>
       <span class="ed-card-body">
@@ -1459,7 +1574,7 @@ const Editor = (() => {
     main.querySelector(".ed-card-thumb").append(thumbnail(map));
     main.querySelector(".ed-card-name").textContent = name;
     main.querySelector(".ed-card-meta").textContent =
-      `${meta ? `${meta} · ` : ""}${land} land · ${(map.harbors ?? []).length} havens · ${gridW(g)} × ${gridH(g)}`;
+      `${meta ? `${meta} · ` : ""}${land} land · ${(map.harbors ?? []).length} havens · ${span.w} × ${span.h}`;
     main.addEventListener("click", () => previewScenario(card, name, map));
     if (previewing?.name === name && previewing?.map === map) card.classList.add("selected");
     card.append(main);
