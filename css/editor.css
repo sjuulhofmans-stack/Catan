@@ -958,10 +958,45 @@ body.editor .ed-preview .ed-play { font-size: calc(17 * var(--u)); }
 body.editor .ed-footer { gap: calc(8 * var(--u)); }
 body.editor .ed-warn { font-size: calc(14 * var(--u)); }
 /* Scenariolijst */
-body.editor .ed-card-main { gap: calc(12 * var(--u)); padding: calc(10 * var(--u)) calc(11 * var(--u)); }
-body.editor .ed-card-thumb { flex-basis: calc(86 * var(--u)); height: calc(64 * var(--u)); }
-body.editor .ed-card-name { font-size: calc(17 * var(--u)); }
-body.editor .ed-card-meta { font-size: calc(13 * var(--u)); }
+/* Compact: kleiner kaartje, minder ruimte, geen label */
+body.editor .ed-list { gap: calc(6 * var(--u)); }
+body.editor .ed-card-main { gap: calc(10 * var(--u)); padding: calc(6 * var(--u)) calc(9 * var(--u)); }
+body.editor .ed-card-thumb { flex-basis: calc(58 * var(--u)); height: calc(44 * var(--u)); }
+body.editor .ed-card-name { font-size: calc(15 * var(--u)); }
+body.editor .ed-card-meta { font-size: calc(12 * var(--u)); }
+body.editor .ed-card-body { gap: 0; }
+body.editor .ed-card-del { top: 50%; transform: translateY(-50%); }
 body.editor .ed-card-tag { font-size: calc(11 * var(--u)); }
 body.editor .ed-card-del { min-width: calc(28 * var(--u)); height: calc(28 * var(--u)); font-size: calc(17 * var(--u)); }
 body.editor .ed-empty { font-size: calc(14 * var(--u)); }
+
+/* Twee knoppen onder "Scenario's": kant-en-klaar / eigen (actief = goud; nooit doorzichtig) */
+.ed-view-scenarios > .ed-head,
+.ed-scen-tabs { flex-shrink: 0; }
+.ed-list[hidden] { display: none; }
+body.editor .ed-scen-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: calc(6 * var(--u));
+}
+body.editor .ed-scen-tab {
+  height: var(--ed-btn-h);
+  font-family: "Cinzel", Georgia, serif;
+  font-size: calc(15 * var(--u));
+  font-weight: 700;
+  color: var(--text);
+  background: #4a1f13;
+  border: 1px solid #c9a24a;
+  border-radius: calc(9 * var(--u));
+  box-shadow: inset 0 -3px 0 #2a0f08;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+body.editor .ed-scen-tab:hover { background: #5e2a1a; }
+body.editor .ed-scen-tab.active {
+  color: #2a140a;
+  background: #d9b25a;
+  border-color: #f0d48a;
+  box-shadow: inset 0 -3px 0 #8f6c2c;
+  cursor: default;
+}

@@ -7,7 +7,7 @@
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800;900&display=swap">
   <link rel="stylesheet" href="css/style.css?v=142">
-  <link rel="stylesheet" href="css/editor.css?v=143">
+  <link rel="stylesheet" href="css/editor.css?v=144">
 </head>
 <body class="editor">
   <canvas id="sea" aria-hidden="true"></canvas>
@@ -64,20 +64,19 @@
 
     <!-- Scenario's: lijst scrolt, keuze + terugknop staan altijd onderin -->
     <div class="ed-view ed-view-scenarios">
+      <header class="ed-head ed-head-main">
+        <h1 class="ed-title">Scenario's</h1>
+      </header>
+
+      <!-- Wisselen tussen de twee lijsten (blijft staan, alleen de lijst scrolt) -->
+      <div class="ed-scen-tabs" role="tablist">
+        <button type="button" class="ed-scen-tab" data-tab="builtin" role="tab">Kant-en-klaar</button>
+        <button type="button" class="ed-scen-tab" data-tab="own" role="tab">Eigen</button>
+      </div>
+
       <div class="ed-scen-scroll">
-        <header class="ed-head ed-head-main">
-          <h1 class="ed-title">Scenario's</h1>
-        </header>
-
-        <section class="ed-section">
-          <h2 class="ed-label">Kant-en-klaar</h2>
-          <div id="ed-list-builtin" class="ed-list"></div>
-        </section>
-
-        <section class="ed-section">
-          <h2 class="ed-label">Eigen scenario's</h2>
-          <div id="ed-list-own" class="ed-list"></div>
-        </section>
+        <div id="ed-list-builtin" class="ed-list" data-list="builtin"></div>
+        <div id="ed-list-own" class="ed-list" data-list="own"></div>
       </div>
 
       <div class="ed-scen-bottom">
@@ -120,7 +119,7 @@
   <script src="js/treasures.js?v=140"></script>
   <script src="js/sea.js?v=142"></script>
   <script src="js/scenarios.js?v=138"></script>
-  <script src="js/editor.js?v=143"></script>
+  <script src="js/editor.js?v=144"></script>
   <script src="js/fit.js?v=134"></script>
 </body>
 </html>
