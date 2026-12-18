@@ -1226,6 +1226,33 @@ body.game-started .player-panel.turn-arrive .pc-hex { animation: turn-arrive 0.9
   font-size: calc(76 * var(--m)); font-weight: 700; line-height: 1;
   letter-spacing: 0.18em; color: var(--mm-gold);
 }
+/* Roomcode en links elk in een eigen vak met een kopieerknop (copyField in main.js) */
+.mm-copy {
+  width: 100%; box-sizing: border-box;
+  display: flex; align-items: center; gap: calc(10 * var(--m));
+  padding: calc(8 * var(--m)) calc(8 * var(--m)) calc(8 * var(--m)) calc(14 * var(--m));
+  background: var(--mm-input);
+  border: calc(2 * var(--m)) solid var(--mm-card-line);
+  border-radius: calc(6 * var(--m));
+}
+.mm-copy .room-code { flex: 1; min-width: 0; text-align: center; font-size: calc(60 * var(--m)); }
+.mm-copy-text {
+  flex: 1; min-width: 0;
+  font-family: Consolas, "Courier New", monospace; /* Cinzel heeft alleen hoofdletters: link moet leesbaar kloppen */
+  font-size: calc(14 * var(--m)); line-height: 1.35; color: var(--mm-text);
+  word-break: break-all; user-select: all;
+}
+.mm-copy-btn {
+  flex: none; height: calc(40 * var(--m));
+  display: inline-flex; align-items: center; gap: calc(6 * var(--m));
+  padding: 0 calc(12 * var(--m));
+  font-family: "Cinzel", serif; font-size: calc(13 * var(--m)); font-weight: 700;
+  color: var(--mm-text); background: #4a1f12;
+  border: calc(2 * var(--m)) solid var(--mm-line); border-radius: calc(6 * var(--m));
+}
+.mm-copy-btn:hover { background: #5e2a1a; }
+.mm-copy-btn.done { background: #2f5a24; }
+.mm-copy-btn svg { width: calc(18 * var(--m)); height: calc(18 * var(--m)); fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
 .mm-small { margin: 0; font-size: calc(14 * var(--m)); line-height: 1.45; color: var(--mm-muted); text-align: center; }
 .mm-small span { color: var(--mm-text); word-break: break-all; }
 .slots { list-style: none; margin: 0; padding: 0; width: 100%; display: flex; flex-direction: column; gap: calc(8 * var(--m)); }
@@ -1321,7 +1348,7 @@ body.game-started .player-panel.turn-arrive .pc-hex { animation: turn-arrive 0.9
   .slot { white-space: nowrap; gap: calc(8 * var(--m)); padding: 0 calc(10 * var(--m)); }
   .slot > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .lobby-code-col { display: flex; }
-  .room-code { font-size: calc(60 * var(--m)); }
+  .room-code, .mm-copy .room-code { font-size: calc(48 * var(--m)); }
   .slot { height: calc(40 * var(--m)); font-size: calc(15 * var(--m)); }
 
   /* Venster ontwikkelingskaarten */
