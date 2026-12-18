@@ -6,7 +6,7 @@
   <title>De kolonisten van Gennep</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800;900&display=swap">
-  <link rel="stylesheet" href="css/style.css?v=142">
+  <link rel="stylesheet" href="css/style.css?v=144">
   <link rel="stylesheet" href="css/cards.css?v=134">
   <link rel="stylesheet" href="css/devcards.css?v=134">
   <link rel="stylesheet" href="css/treasures.css?v=140">
@@ -138,9 +138,21 @@
         </div>
         <div class="mm-card lobby-code-col">
           <h3 class="mm-label">Roomcode</h3>
-          <p id="room-code" class="room-code">····</p>
-          <p class="mm-small join-dice">Dobbeltelefoon: scan de QR-code of open<br><span id="join-url"></span></p>
-          <p class="mm-small">Hosttelefoon: <span id="join-url-host"></span></p>
+          <!-- Elk in een eigen vak met een kopieerknop (main.js: copyField) -->
+          <div class="mm-copy mm-copy-code">
+            <p id="room-code" class="room-code">····</p>
+            <button type="button" class="mm-copy-btn" data-copy="room-code" aria-label="Roomcode kopiëren"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg><span>Kopiëren</span></button>
+          </div>
+          <p class="mm-small join-dice">Dobbeltelefoon: scan de QR-code of open</p>
+          <div class="mm-copy join-dice">
+            <span id="join-url" class="mm-copy-text"></span>
+            <button type="button" class="mm-copy-btn" data-copy="join-url" aria-label="Link dobbeltelefoon kopiëren"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg><span>Kopiëren</span></button>
+          </div>
+          <p class="mm-small">Hosttelefoon</p>
+          <div class="mm-copy">
+            <span id="join-url-host" class="mm-copy-text"></span>
+            <button type="button" class="mm-copy-btn" data-copy="join-url-host" aria-label="Link hosttelefoon kopiëren"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg><span>Kopiëren</span></button>
+          </div>
         </div>
         <div class="mm-card">
           <h3 class="mm-label">Hosttelefoon</h3>
@@ -281,7 +293,7 @@
   <script src="js/settings.js?v=134"></script>
   <script src="js/dice-fx.js?v=134"></script>
   <script src="js/start-fx.js?v=134"></script>
-<script src="js/main.js?v=142"></script>
+<script src="js/main.js?v=143"></script>
   <script src="js/stress-test.js?v=142"></script>
   <script src="js/fit.js?v=134"></script>
   <script type="module" src="js/dice-roller.js?v=142"></script>

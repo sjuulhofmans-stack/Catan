@@ -1048,6 +1048,28 @@ if (location.hash === "#testbord") {
 }
 
 // ---------- Lobby ----------
+// Kopieerknoppen bij de roomcode en de links (elk in een eigen vak); knop toont even "Gekopieerd"
+async function copyField(btn) {
+  const text = $(btn.dataset.copy).textContent.trim();
+  if (!text || text === "····") return;
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {
+    // Terugval (bijv. file:// of geen toestemming): via een tijdelijk tekstveld
+    const ta = Object.assign(document.createElement("textarea"), { value: text });
+    ta.style.cssText = "position:fixed;left:-9999px;top:0";
+    document.body.append(ta);
+    ta.select();
+    try { ok = document.execCommand("copy"); } catch (e2) { ok = false; }
+    ta.remove();
+  }
+  const label = btn.querySelector("span");
+  label.textContent = ok ? "Gekopieerd" : "Mislukt";
+  btn.classList.toggle("done", ok);
+  clearTimeout(btn._t);
+  btn._t = setTimeout(() => { label.textContent = "Kopiëren"; btn.classList.remove("done"); }, 1600);
+}
+document.querySelectorAll(".mm-copy-btn").forEach((b) => b.addEventListener("click", () => copyField(b)));
+
 function openLobby() {
   // Testbord: alleen de hosttelefoon, dobbelen met de knop op het bord
   $("screen-lobby").classList.toggle("lobby-test", !withPhones);
@@ -1069,8 +1091,9 @@ function openLobby() {
       const url = new URL(`controller.html?room=${code}`, location.href).href;
       const hostUrl = new URL(`host.html?room=${code}`, location.href).href;
       $("room-code").textContent = code;
-      $("join-url").textContent = url.split("?")[0];
-      $("join-url-host").textContent = hostUrl.split("?")[0];
+      // Hele link mét roomcode: wat je ziet is wat de kopieerknop kopieert
+      $("join-url").textContent = url;
+      $("join-url-host").textContent = hostUrl;
       $("qr").replaceChildren();
       $("qr-host").replaceChildren();
       if (typeof QRCode !== "undefined") {
