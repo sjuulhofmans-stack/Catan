@@ -14,7 +14,9 @@ const Editor = (() => {
   // Max. 12 × 11: past bij echte tegelmaat (9 × 7,8 cm) op een tafel van 98 cm met een 16:9-beamer
   const MIN_W = 3, MAX_W = 12, MIN_H = 3, MAX_H = 11;
   const DEFAULT_GRID = { q0: 0, q1: 4, row0: 0, row1: 3 }; // 5 × 4
-  const MAX_LAND = 64; // grens van de zee-shader
+  // Grens van de WebGL-zee-shader (uTiles[64]); de lichte zee (standaard, geen WebGL) heeft geen grens
+  const SHADER_MAX_LAND = 64;
+  const maxLand = () => (typeof Sea !== "undefined" && Sea.mode && Sea.mode !== "lite" ? SHADER_MAX_LAND : Infinity);
 
   // Buurrichtingen (flat-top), index i = stand i+1: 1 boven, 2 rechtsboven, … 6 linksboven
   const DIRS = Board.DIRS;
@@ -578,7 +580,7 @@ const Editor = (() => {
     const old = placed.get(key);
     if (old?.terrain === selected) return;
     const wasLand = TILE[old?.terrain]?.kind === "land";
-    if (isSolidKind(selected) && !isSolidKind(old?.terrain) && landCount() >= MAX_LAND) { toast(`Maximaal ${MAX_LAND} land- en misttegels`); return; }
+    if (isSolidKind(selected) && !isSolidKind(old?.terrain) && landCount() >= maxLand()) { toast(`Maximaal ${maxLand()} land- en misttegels met de live-zee (de lichte zee heeft geen grens)`); return; }
     if (old) {
       // Oude tegel zakt weg terwijl de nieuwe erop valt
       placed.delete(key);
@@ -620,13 +622,13 @@ const Editor = (() => {
 
   // ---------- Lege vakken willekeurig aanvullen ----------
   // Mengverhouding zoals het standaardbord (hout4 wol4 graan4 steen3 erts3 woestijn1).
-  // Wat er al ligt telt mee, zodat het hele bord in verhouding blijft. Boven MAX_LAND: zee.
+  // Wat er al ligt telt mee, zodat het hele bord in verhouding blijft. Boven maxLand() (alleen bij de live-zee): zee.
   const FILL_MIX = { hout: 4, wol: 4, graan: 4, steen: 3, erts: 3, woestijn: 1 };
 
   function fillRandom() {
     const empty = [...cells.keys()].filter((key) => !placed.has(key));
     if (!empty.length) { toast("Alle vakken zijn al gevuld"); return; }
-    const landRoom = Math.max(0, Math.min(empty.length, MAX_LAND - landCount()));
+    const landRoom = Math.max(0, Math.min(empty.length, maxLand() - landCount()));
 
     // Doelaantallen voor het hele bord (bestaand mix-land + nieuw), grootste-rest-methode
     const have = {};
