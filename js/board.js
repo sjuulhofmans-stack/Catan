@@ -94,7 +94,10 @@ const Board = (() => {
     const mapSea = new Set((map?.tiles ?? []).filter((t) => !LAND.has(t.terrain) && t.terrain !== MIST).map((t) => `${t.q},${t.r}`));
     const sea = new Map(); // "q,r" -> { q, r, full }
     for (const k of mapSea) { const [q, r] = k.split(",").map(Number); sea.set(k, { q, r, full: true }); }
-    for (const h of hexes) {
+    // Rand eromheen: om het land én (editorkaart) om de zeevakken van de kaart, zodat het randje
+    // een volledige ring om de hele kaart is (geen gaten waar de kaart met zee eindigt)
+    const ringOf = [...hexes, ...[...sea.values()]];
+    for (const h of ringOf) {
       for (const [dq, dr] of DIRS) {
         const k = `${h.q + dq},${h.r + dr}`;
         if (!solid.has(k) && !sea.has(k)) sea.set(k, { q: h.q + dq, r: h.r + dr, full: false });
