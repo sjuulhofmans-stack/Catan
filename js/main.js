@@ -1723,7 +1723,10 @@ window.addEventListener("resize", updateDiceView);
 function initDice() {
   if (diceRoller || !window.DiceRoller || !gameStarted) return;
   try {
-    diceRoller = new window.DiceRoller($("dice-layer"));
+    // Kwaliteit: licht (standaard) of zwaar (oud); ?stenen=zwaar / ?stenen=licht, onthouden in localStorage
+    const q = new URLSearchParams(location.search).get("stenen");
+    if (q === "licht" || q === "zwaar") localStorage.setItem("hexbord-stenen", q);
+    diceRoller = new window.DiceRoller($("dice-layer"), { quality: localStorage.getItem("hexbord-stenen") || "licht" });
     // De zee pauzeert zolang de stenen in beeld zijn (minder GPU-werk tegelijk, zie Sea.pause); hide() = stenen weg
     const hide = diceRoller.hide.bind(diceRoller);
     diceRoller.hide = (...a) => { Sea.pause(false); return hide(...a); };

@@ -13,14 +13,14 @@ const DIRS=['rechts','rechtsonder','onder','linksonder','links','linksboven','bo
 function roundedBox(size,r,seg){const g=new THREE.BoxGeometry(size,size,size,seg,seg,seg),p=g.attributes.position,n=g.attributes.normal,h=size/2-r,v=new THREE.Vector3(),c=new THREE.Vector3(),d=new THREE.Vector3();
   for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i);c.set(cl(v.x,-h,h),cl(v.y,-h,h),cl(v.z,-h,h));d.copy(v).sub(c).normalize();v.copy(c).addScaledVector(d,r);p.setXYZ(i,v.x,v.y,v.z);n.setXYZ(i,d.x,d.y,d.z);}
   p.needsUpdate=n.needsUpdate=true;return g;}
-function faceMaps(v,sc){const N=512,mk=()=>{const c=document.createElement('canvas');c.width=c.height=N;return[c,c.getContext('2d')];},[c1,x]=mk(),[c2,b]=mk();
+function faceMaps(v,sc,N=512,aniso=8){const mk=()=>{const c=document.createElement('canvas');c.width=c.height=N;return[c,c.getContext('2d')];},[c1,x]=mk(),[c2,b]=mk();
   x.fillStyle=sc.body;x.fillRect(0,0,N,N);for(let i=0;i<2500;i++){x.fillStyle=R()<.5?'rgba(255,255,255,.035)':'rgba(0,0,0,.035)';x.fillRect(R()*N,R()*N,1+R()*3,1+R()*3);}
   b.fillStyle='#fff';b.fillRect(0,0,N,N);const pr=N*.082;
   PIPS[v].forEach(([u,w])=>{const px=u*N,py=w*N;let g=x.createRadialGradient(px,py,0,px,py,pr*1.12);g.addColorStop(0,sc.pip);g.addColorStop(.82,sc.pip);g.addColorStop(1,'rgba(0,0,0,0)');
     x.fillStyle=g;x.beginPath();x.arc(px,py,pr*1.12,0,TAU);x.fill();
     x.strokeStyle='rgba(0,0,0,.28)';x.lineWidth=pr*.14;x.beginPath();x.arc(px,py,pr*.98,Math.PI*1.05,Math.PI*1.95);x.stroke();x.strokeStyle='rgba(255,255,255,.35)';x.lineWidth=pr*.1;x.beginPath();x.arc(px,py,pr*.95,Math.PI*.1,Math.PI*.9);x.stroke();
     g=b.createRadialGradient(px,py,0,px,py,pr*1.15);g.addColorStop(0,'#1a1a1a');g.addColorStop(.6,'#3a3a3a');g.addColorStop(.88,'#b8b8b8');g.addColorStop(1,'#fff');b.fillStyle=g;b.beginPath();b.arc(px,py,pr*1.15,0,TAU);b.fill();});
-  const map=new THREE.CanvasTexture(c1);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=8;const bump=new THREE.CanvasTexture(c2);return{map,bump};}
+  const map=new THREE.CanvasTexture(c1);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=aniso;const bump=new THREE.CanvasTexture(c2);return{map,bump};}
 function envMap(r){const s=new THREE.Scene();s.add(new THREE.Mesh(new THREE.BoxGeometry(20,20,20),new THREE.MeshBasicMaterial({color:0x5e554c,side:THREE.BackSide})));
   const add=(w,h,pos,k,col)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({color:new THREE.Color(col).multiplyScalar(k),side:THREE.DoubleSide}));m.position.set(...pos);m.lookAt(0,0,0);s.add(m);};
   add(8,8,[-5,9,-5],6,'#fff3e0');add(6,3,[7,5,3],2.2,'#e6edff');add(4,4,[3,8,6],1.5,'#ffffff');add(19,19,[0,-9.8,0],.7,'#9a7a4c');
@@ -36,12 +36,16 @@ const MODE2={naast:'naast elkaar',achter:'achter elkaar',spreid:'uiteenlopend',s
 
 export class DiceRoller{
   constructor(host,o={}){this.host=host;this.onResult=o.onResult;
+    // Aanpassing 2026-12-18: kwaliteit 'licht' (standaard) of 'zwaar' (het oude). Licht = pixelratio 1, Phong i.p.v.
+    // MeshPhysical (clearcoat/sheen: veel zwaardere shader, ±2,8 s compileren), geen PMREM-omgevingskaart (render-
+    // targets + extra shaders), textures 256 i.p.v. 512 en minder hoekpunten. Vergelijken: dice-vergelijk.html.
+    const lite=this.lite=o.quality!=='zwaar';
     // Aanpassing De kolonisten van Gennep: lichter voor de GPU. Gemeten op Intel Iris Xe: dobbelstenen alleen (89 worpen)
     // en het spel zonder dobbelstenen (39 worpen) gingen goed, samen crashte het GPU-proces rond worp 15 (wit scherm).
     // Daarom: geen MSAA (schermvullend canvas, 4x geheugen) maar lichte supersampling, geen schaduwkaart (de stenen
     // hebben een zachte blob-schaduw), geen preserveDrawingBuffer.
     // powerPreference 'default': geen wissel naar een andere GPU (laptops met twee GPU's), de stenen zijn licht genoeg
-    const r=this.renderer=new THREE.WebGLRenderer({antialias:false,alpha:true,powerPreference:'default'});r.setPixelRatio(Math.min(1.5,Math.max(1.25,devicePixelRatio)));r.outputColorSpace=THREE.SRGBColorSpace;
+    const r=this.renderer=new THREE.WebGLRenderer({antialias:false,alpha:true,powerPreference:'default'});r.setPixelRatio(lite?1:Math.min(1.5,Math.max(1.25,devicePixelRatio)));r.outputColorSpace=THREE.SRGBColorSpace;
     // Context kwijt: niets meer tekenen en een lopende worp meteen afronden (het bord bepaalt de uitslag toch)
     // Een canvas zonder context tekent Chrome WIT over het hele scherm (bord en zee weg, alleen de spelershoeken
     // erboven bleven staan): dus meteen onzichtbaar maken, en pas weer tonen als de context terug is.
@@ -50,17 +54,21 @@ export class DiceRoller{
     r.domElement.addEventListener('webglcontextrestored',()=>{this.lost=false;this.warm=false;this.dirty=true;r.domElement.style.visibility='';console.info('Dobbelstenen: WebGL-context hersteld');});
     r.toneMapping=THREE.ACESFilmicToneMapping;r.toneMappingExposure=1.05;r.shadowMap.enabled=false;r.setClearColor(0,0);
     r.domElement.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;';host.appendChild(r.domElement);
-    this.scene=new THREE.Scene();this.scene.environment=envMap(r);this.cam=new THREE.PerspectiveCamera(24,1,.1,1000);
-    const dl=this.dl=new THREE.DirectionalLight(0xfff0d8,2.3);dl.castShadow=true;dl.shadow.mapSize.set(1024,1024);dl.shadow.bias=-.0004;dl.shadow.normalBias=.03;this.scene.add(dl,dl.target);
-    this.scene.add(new THREE.HemisphereLight(0xfff4e6,0x5a4a35,.35));
+    this.scene=new THREE.Scene();if(!lite)this.scene.environment=envMap(r);this.cam=new THREE.PerspectiveCamera(24,1,.1,1000);
+    const dl=this.dl=new THREE.DirectionalLight(0xfff0d8,lite?2.6:2.3);if(!lite){dl.castShadow=true;dl.shadow.mapSize.set(1024,1024);dl.shadow.bias=-.0004;dl.shadow.normalBias=.03;}this.scene.add(dl,dl.target);
+    this.scene.add(new THREE.HemisphereLight(0xfff4e6,0x5a4a35,lite?1.5:.35));
+    // Licht: zonder omgevingskaart een tweede, zacht licht van de andere kant zodat de schaduwzijde niet zwart wordt
+    if(lite){const fl=new THREE.DirectionalLight(0xe6edff,.7);fl.position.set(6,5,4);this.scene.add(fl);}
     const gp=this.ground=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.ShadowMaterial({opacity:.4}));gp.rotation.x=-Math.PI/2;gp.receiveShadow=true;gp.visible=false;this.scene.add(gp);
-    this.geo=roundedBox(1,.15,12);const bt=blobTex();
+    this.geo=roundedBox(1,.15,lite?6:12);const bt=blobTex();
     this.dice=[0,1].map(()=>{const outer=new THREE.Group(),inner=new THREE.Mesh(this.geo,[]);inner.castShadow=true;outer.add(inner);outer.visible=false;this.scene.add(outer);
       const blob=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.MeshBasicMaterial({map:bt,color:0,transparent:true,depthWrite:false,opacity:0}));blob.rotation.x=-Math.PI/2;blob.position.y=.002;blob.visible=false;this.scene.add(blob);return{outer,inner,blob};});
     this.setColor(o.color||'rood/geel');this.view=10;this.ro=new ResizeObserver(()=>this.resize());this.ro.observe(host);this.resize();
     this.loop=this.loop.bind(this);this.raf=requestAnimationFrame(this.loop);}
   setColor(name){const set=SCHEMES[name]||SCHEMES['rood/geel'];if(this.colorName===name)return;this.colorName=name;const old=this.mats;
-    const sets=set.map(sc=>FACE_VALS.map(v=>{const{map,bump}=faceMaps(v,sc);return new THREE.MeshPhysicalMaterial({map,bumpMap:bump,bumpScale:2.5,roughness:sc.rough,clearcoat:.75,clearcoatRoughness:.15,sheen:.2,transparent:true});}));
+    const lite=this.lite,sets=set.map(sc=>FACE_VALS.map(v=>{const{map,bump}=lite?faceMaps(v,sc,256,2):faceMaps(v,sc);
+      return lite?new THREE.MeshPhongMaterial({map,bumpMap:bump,bumpScale:2.5,shininess:70,specular:0x555555,transparent:true})
+        :new THREE.MeshPhysicalMaterial({map,bumpMap:bump,bumpScale:2.5,roughness:sc.rough,clearcoat:.75,clearcoatRoughness:.15,sheen:.2,transparent:true});}));
     this.dice.forEach((d,i)=>d.inner.material=sets[i%sets.length]);this.mats=sets.flat();if(old)old.forEach(m=>{m.map.dispose();m.bumpMap.dispose();m.dispose();});this.dirty=true;}
   resize(){const w=this.host.clientWidth,h=this.host.clientHeight;if(!w||!h)return;this.renderer.setSize(w,h,false);this.aspect=w/h;this.updateCam();}
   setView(wd){if(Math.abs(wd-this.view)<.01)return;this.view=wd;this.updateCam();this.hide();}
