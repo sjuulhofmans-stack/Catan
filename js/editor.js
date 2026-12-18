@@ -1564,17 +1564,18 @@ const Editor = (() => {
     const land = (map.tiles ?? []).filter((t) => Board.LAND.has(t.terrain)).length;
     const g = clampGrid(map.grid ?? DEFAULT_GRID);
     const span = spanOf(cellHexes(g, extraOf(map, g)));
+    // Compact: geen label (de knop bovenin zegt al welke lijst het is), beschrijving als tooltip
     main.innerHTML = `
       <span class="ed-card-thumb"></span>
       <span class="ed-card-body">
-        <span class="ed-card-tag">${kind === "builtin" ? "Kant-en-klaar" : "Eigen"}</span>
         <span class="ed-card-name"></span>
         <span class="ed-card-meta"></span>
       </span>`;
     main.querySelector(".ed-card-thumb").append(thumbnail(map));
     main.querySelector(".ed-card-name").textContent = name;
     main.querySelector(".ed-card-meta").textContent =
-      `${meta ? `${meta} · ` : ""}${land} land · ${(map.harbors ?? []).length} havens · ${span.w} × ${span.h}`;
+      `${kind === "own" && meta ? `${meta} · ` : ""}${land} land · ${(map.harbors ?? []).length} havens · ${span.w} × ${span.h}`;
+    if (kind === "builtin" && meta) main.title = meta;
     main.addEventListener("click", () => previewScenario(card, name, map));
     if (previewing?.name === name && previewing?.map === map) card.classList.add("selected");
     card.append(main);
@@ -1599,6 +1600,20 @@ const Editor = (() => {
       card.append(del);
     }
     return card;
+  }
+
+  // Welke lijst open staat: kant-en-klaar of eigen (onthouden zolang de pagina open is)
+  let scenTab = "builtin";
+  function setScenTab(tab) {
+    scenTab = tab;
+    document.querySelectorAll(".ed-scen-tab").forEach((b) => {
+      const on = b.dataset.tab === tab;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-selected", String(on));
+    });
+    document.querySelectorAll(".ed-list[data-list]").forEach((l) => { l.hidden = l.dataset.list !== tab; });
+    const scroll = document.querySelector(".ed-scen-scroll");
+    if (scroll) scroll.scrollTop = 0;
   }
 
   function renderScenarios() {
@@ -1630,7 +1645,7 @@ const Editor = (() => {
 
   // keep = de bekeken kaart blijft staan (na "Bewerken"); anders komt de werkkaart terug
   function showScenarios(open, { keep = false } = {}) {
-    if (open) renderScenarios();
+    if (open) { renderScenarios(); setScenTab(scenTab); }
     else if (previewing && !keep) restoreWorkMap();
     if (!open) previewing = null;
     $("ed-panel").classList.toggle("show-scenarios", open);
@@ -1840,6 +1855,7 @@ const Editor = (() => {
     $("ed-modal").addEventListener("click", (e) => { if (e.target === $("ed-modal")) closeModal(); });
 
     $("ed-open-scenarios").addEventListener("click", () => showScenarios(true));
+    document.querySelectorAll(".ed-scen-tab").forEach((b) => b.addEventListener("click", () => setScenTab(b.dataset.tab)));
     $("ed-close-scenarios").addEventListener("click", () => showScenarios(false));
     $("ed-preview-play").addEventListener("click", () => playPreview(false));
     $("ed-preview-edit").addEventListener("click", editPreview);
