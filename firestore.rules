@@ -1,0 +1,43 @@
+// Regels voor de online kaarten. Plak dit in de Firebase-console:
+// Firestore Database → Regels → Publiceren.
+//
+// - Iedereen mag de kaarten lezen.
+// - Uploaden kan met een anoniem account (Firebase Authentication → Anoniem);
+//   elke browser krijgt zo een eigen uid en bewerkt/verwijdert alleen zijn eigen kaarten.
+// - Beheerders (document admins/<uid>, met de hand aangemaakt in de console)
+//   mogen alles verwijderen. Je uid: in de editor onderin de Online-lijst.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function isAdmin() { return signedIn() && exists(/databases/$(db)/documents/admins/$(request.auth.uid)); }
+    function validMap(d) {
+      return d.keys().hasOnly(['name', 'nameLower', 'author', 'mapJson', 'ownerUid', 'created', 'updated', 'land', 'w', 'h'])
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 32
+        && d.nameLower is string && d.nameLower.size() <= 32
+        && d.author is string && d.author.size() > 0 && d.author.size() <= 24
+        && d.mapJson is string && d.mapJson.size() < 300000
+        && d.land is int && d.w is int && d.h is int
+        && d.updated == request.time;
+    }
+
+    match /maps/{id} {
+      allow read: if true;
+      allow create: if signedIn()
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.created == request.time
+        && validMap(request.resource.data);
+      allow update: if signedIn()
+        && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && request.resource.data.created == resource.data.created
+        && validMap(request.resource.data);
+      allow delete: if signedIn() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+    }
+
+    match /admins/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+  }
+}
