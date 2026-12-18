@@ -434,6 +434,26 @@ body:not(.ed-has-selection) .harbor-badge.ed-harbor:hover .harbor-badge-ring { s
 .ed-ctl.disabled .ed-ctl-bg { fill: #2b302e; stroke: #2b302e; }
 .ed-ctl.disabled .ed-ctl-icon { stroke: #66706b; }
 
+/* Losse vakken: gestippeld vak met een + op elke vrije plek naast het bord */
+.ed-add { cursor: pointer; }
+.ed-add-hex {
+  fill: none;
+  stroke: rgba(226, 192, 108, 0.45);
+  stroke-width: 0.022;
+  stroke-dasharray: 0.09 0.07;
+  pointer-events: all;
+  transition: fill 0.15s, stroke 0.15s;
+}
+.ed-add-bg { fill: #4a1f13; stroke: #c9a24a; stroke-width: 0.025; }
+.ed-add-plus { fill: none; stroke: #e2c06c; stroke-width: 0.045; stroke-linecap: round; }
+.ed-add:hover .ed-add-hex { fill: #cdd3d0; stroke: #e2c06c; stroke-dasharray: none; }
+.ed-add:hover .ed-add-bg { fill: #d9b25a; }
+.ed-add:hover .ed-add-plus { stroke: #2a140a; }
+/* Gereedschap op randen/hoekpunten (haven, vis, schat): geen losse vakken */
+body.ed-sel-harbor .ed-adds,
+body.ed-sel-fish .ed-adds,
+body.ed-sel-treasure .ed-adds { display: none; }
+
 /* ---------- Scenariolijst ---------- */
 .ed-list { display: flex; flex-direction: column; gap: 8px; }
 .ed-card { position: relative; }
@@ -494,6 +514,7 @@ body:not(.ed-has-selection) .harbor-badge.ed-harbor:hover .harbor-badge-ring { s
 /* Tijdens het bekijken: het bord is alleen om naar te kijken */
 body.ed-previewing #ed-board { pointer-events: none; }
 body.ed-previewing .ed-controls,
+body.ed-previewing .ed-adds,
 body.ed-previewing .ed-ghost,
 body.ed-previewing .ed-hover { display: none; }
 .ed-card-main:hover { background: var(--ed-card-hover); transform: translateX(3px); }
