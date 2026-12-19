@@ -84,6 +84,7 @@ const BUILD_MAX = { dorp: 5, stad: 4, straat: 13, boot: 15 };
 const BUILD_PLURAL = { dorp: "dorpen", stad: "steden", straat: "straten", boot: "boten" };
 const EDGE_KINDS = new Set(["straat", "boot"]);
 let shipMoveTurn = -1; // turnSerial van de beurt waarin al een boot verzet is (max. 1 per beurt)
+let pirateTurn = -1;   // turnSerial van de beurt waarin de zeerover verzet is: host toont van wie gestolen mag worden
 // Ridders (Burchten en Barbaren, sectie "Ridders"): hoekpunt-id -> { seat, l (1-3), a (actief), turn, act, prom }
 const knights = new Map();
 const KNIGHT_PER_LEVEL = 2; // per speler max. 2 gewone, 2 sterke en 2 machtige ridders
@@ -156,6 +157,7 @@ function sendBoardToHost() {
     expansion: cfg?.expansion ?? "basis", // "bb": ridderknoppen op de host
     fishgrounds: (model.fishgrounds ?? []).map((f) => ({ id: f.id, number: f.number, band: f.band, r: f.r, token: f.token })),
     seaGrid: Board.seaGridPath(model), // subtiel randje om de zeevakken (SVG-pad)
+    seaHexes: (model.seaHexes ?? []).map((h) => ({ k: `${h.q},${h.r}`, x: h.center.x, y: h.center.y })), // zeerover: waar hij kan liggen
   });
   sendBuilds();
   sendDev();
@@ -323,6 +325,14 @@ function handleHostMessage(msg) {
     broadcastState();
     return;
   }
+  // Zeerover verzetten (Burchten en Barbaren): de host heeft een zeevak gekozen en bevestigd
+  if (msg.type === "pirate") {
+    if (!Pirate.choosing) { rejectHost("De zeerover hoeft nu niet verzet te worden"); return; }
+    if (msg.hex === Pirate.hex) { rejectHost("De zeerover moet naar een ander zeevak"); return; }
+    if (!Pirate.place(msg.hex)) rejectHost("Kies een zeevak");
+    broadcastState();
+    return;
+  }
   if (phase === "startroll" || phase === "busy") { rejectHost("Eerst wordt gedobbeld wie begint"); return; }
   if (msg.type === "dev") { playDevCard(msg.card); return; }
   const cur = currentPlayer();
@@ -356,6 +366,8 @@ function handleHostMessage(msg) {
     if (!to || to.id === from.id) { rejectHost("Kies een nieuwe plek voor de boot"); return; }
     if (builds.get(to.id)) { rejectHost(`Daar ligt al ${BUILD_NAMES[builds.get(to.id).kind]}`); return; }
     if (!isSeaEdge(to)) { rejectHost("Een boot komt op een rand aan of in zee"); return; }
+    if (pirateBlocks(from)) { rejectHost("Deze boot ligt aan de ketting van de zeerover en kan niet verzet worden"); return; }
+    if (pirateBlocks(to)) { rejectHost("De zeerover blokkeert die rand"); return; }
     if (!shipConnects(to, cur.seat, from.id)) { rejectHost("De boot moet aan een eigen boot of een eigen dorp/stad aan zee komen"); return; }
     builds.delete(from.id);
     builds.set(to.id, { ...b, moved: turnSerial });
@@ -401,6 +413,7 @@ function handleHostMessage(msg) {
     // Op een hoekpunt met een ridder kan geen dorp of stad (eerst de ridder verplaatsen)
     if (!isEdge && knights.has(msg.id)) { rejectHost("Daar staat een ridder"); return; }
     if (msg.kind === "boot" && !isSeaEdge(spot)) { rejectHost("Een boot komt op een rand aan of in zee"); return; }
+    if (msg.kind === "boot" && pirateBlocks(spot)) { rejectHost("De zeerover blokkeert die rand: daar geen boot"); return; }
     if (msg.kind === "straat" && !isLandEdge(spot)) { rejectHost("Een straat komt op het land (of langs de kust)"); return; }
     if ((msg.kind === "dorp" || setupCity) && !landCount(spot.tileIds)) { rejectHost("Onder de mist ligt nog niets: eerst ontdekken"); return; }
     if (msg.kind === "stad" && !setupCity && have?.kind !== "dorp") { rejectHost("Een stad komt op een eigen dorp"); return; }
@@ -1143,6 +1156,7 @@ Boats.init($("boats"), $("board"), model);
 Glow.init($("glow"), $("board"), $("tokens"), model);
 TurnFx.init($("turnfx"));
 Rover.init($("rover"), $("board"), model, $("rover-hint"));
+Pirate.init($("pirate"), $("board"), model);
 Weather.init($("weather"), $("board"), model);
 TileLife.init($("life"), $("board"), model, { skipTile: () => Rover.tile });
 Mist.init($("mist"), $("board"), model);
@@ -1247,7 +1261,7 @@ function startGame() {
     Weather.start();    // wolkenschaduwen, buien, mist
     TileLife.start();   // rook, kringen, glinsteringen, schapen, vogels
     Mist.start();       // mistbank boven de verborgen tegels (fadet in met de tegels mee)
-    setTimeout(() => { if (gameStarted) { Rover.reset(); broadcastState(); } }, 2400); // rover verschijnt op de woestijn
+    setTimeout(() => { if (gameStarted) { Rover.reset(); Pirate.reset(); broadcastState(); } }, 2400); // rover verschijnt op de woestijn (de zeerover vaart pas bij de eerste keer verzetten aan)
   }, 800);
   // Eerste speler aankondigen zodra de spelersvakken zichtbaar zijn
   setTimeout(() => { if (gameStarted) announceTurn(null); }, 4200);
@@ -1615,7 +1629,9 @@ function broadcastState() {
     started: gameStarted,
     setup: setupStatus(),
     diceMode: playDiceMode(), // "one": de telefoon bedient iedereen
-    rover: { tile: Rover.tile, choosing: Rover.choosing }, // host: waar hij staat, en of hij verzet moet worden
+    rover: { tile: Rover.tile, choosing: Rover.choosing, // host: waar hij staat, en of hij verzet moet worden
+      pirate: Pirate.hex, pirateChoosing: Pirate.choosing, // zeerover: zeevak "q,r" en of hij (ook) gekozen kan worden
+      victims: pirateVictims() }, // dorpen/steden aan zijn vak (deze beurt verzet): daar mag gestolen worden
     devBusy: DevCards.busy, // er wordt een ontwikkelingskaart gespeeld
     treasureRoads, // schat: zoveel straten moet de speler aan de beurt nog bouwen
   });
@@ -1708,7 +1724,7 @@ function endTurn() {
   const prevSeat = curSeat();
   turnIndex = (turnIndex + 1) % turnOrder.length;
   phase = "roll";
-  Rover.cancel(); // niet verzet? dan blijft hij staan
+  Rover.cancel(); // niet verzet? dan blijft hij staan (zeerover ook)
   nextTurn(prevSeat);
 }
 
@@ -1981,7 +1997,8 @@ function afterRoll(sum) {
     FishGrounds.setRolled($("tokens"), model, sum);
     Cards.give(model, builds, sum, Rover.tile); // grondstof- en viskaarten vliegen naar de spelers (js/cards.js)
   };
-  const opts = sum === 7 ? { onDone: () => { if (gameStarted && phase === "rolled") moveRover(); } } : { onDone: markRolled };
+  // Burchten en Barbaren: bij een 7 kiest de speler struikrover óf zeerover
+  const opts = sum === 7 ? { onDone: () => { if (gameStarted && phase === "rolled") moveRover({ pirate: isBB() }); } } : { onDone: markRolled };
   // Volgorde: stenen verdwijnen en tegelijk begint de lichtdans op de tegels (Glow).
   // (Het grote getal na de worp, "Inslag", is op verzoek weggehaald.)
   const showNumber = () => { if (gameStarted) Glow.play(sum, opts); };
@@ -2006,21 +2023,45 @@ function afterRoll(sum) {
 // Kiesmodus: de host tikt de tegel aan op de telefoon en bevestigt (klikken op het bord kan ook).
 // Na de landing (of bij annuleren) krijgt de host de nieuwe stand.
 const TERRAIN_NAMES = { hout: "Hout", wol: "Wol", graan: "Graan", steen: "Steen", erts: "Erts", goud: "Goud", woestijn: "Woestijn", meer: "Meer", vulkaan: "Vulkaan" };
-function moveRover() {
+// pirate: ook de zeerover mag (Burchten en Barbaren, na een 7): zeevakken lichten mee op; wie het eerst
+// gekozen wordt, gaat; de ander blijft staan.
+function moveRover({ pirate = false } = {}) {
   if (!gameStarted) return;
   const host = Boolean(Lobby.getSlots().host);
+  const color = currentPlayer()?.color;
+  const withPirate = pirate && Pirate.choose({
+    color,
+    picked: () => { Rover.cancel(true); broadcastState(); }, // zeerover gekozen: de struikrover blijft staan
+    done: () => { pirateTurn = turnSerial; broadcastState(); },
+    cancelled: () => { Rover.cancel(true); broadcastState(); },
+  });
+  const wat = withPirate ? "Struikrover of zeerover" : "Struikrover";
   $("rover-hint").innerHTML = host
-    ? "<b>Struikrover verzetten</b><span>de host kiest de tegel op de telefoon</span>"
-    : "<b>Struikrover verzetten</b><span>klik op een tegel</span><span>Esc = annuleren</span>";
+    ? `<b>${wat} verzetten</b><span>de host kiest ${withPirate ? "waar" : "de tegel"} op de telefoon</span>`
+    : `<b>${wat} verzetten</b><span>klik op ${withPirate ? "een tegel of zeevak" : "een tegel"}</span><span>Esc = annuleren</span>`;
   Rover.choose({
-    color: currentPlayer()?.color,
+    color,
+    picked: () => { Pirate.cancel(true); broadcastState(); }, // struikrover gekozen: de zeerover blijft liggen
     done: (t) => {
       broadcastState();
       showToast(`De struikrover staat op ${TERRAIN_NAMES[t.terrain] ?? t.terrain}${t.number ? ` (${t.number})` : ""}`);
     },
-    cancelled: () => broadcastState(),
+    cancelled: () => { Pirate.cancel(true); broadcastState(); },
   });
   broadcastState();
+}
+
+// Zeerover (js/pirate.js): hoekpunten van zijn vak; op die randen geen boot bouwen of verzetten
+function pirateBlocks(edge) {
+  if (!edge || !Pirate.hex) return false;
+  const vids = Pirate.vertexIds();
+  return vids.includes(edge.a) && vids.includes(edge.b);
+}
+// Wie woont er aan het vak van de zeerover (dorp of stad op een van de hoeken)? Niet de speler aan de beurt zelf.
+function pirateVictims() {
+  if (pirateTurn !== turnSerial || !Pirate.hex) return [];
+  const cur = curSeat();
+  return Pirate.vertexIds().filter((id) => { const b = builds.get(id); return b && (b.kind === "dorp" || b.kind === "stad") && b.seat !== cur; });
 }
 
 // ---------- Dobbelstenen (3D, js/dice-roller.js) ----------
@@ -2216,6 +2257,7 @@ function goToMainMenu() {
   TurnFx.stop();
   StartFx.stop();
   Rover.hide();
+  Pirate.hide();
   setTimeout(() => { if (!gameStarted) { Weather.stop(); TileLife.stop(); Mist.stop(); } }, 1000); // na het uitfaden van het bord
   clearAfterRoll();
   Board.setRolled($("tokens"), model, []); FishGrounds.setRolled($("tokens"), model, null);

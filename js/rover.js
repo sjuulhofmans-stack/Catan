@@ -15,7 +15,7 @@ const Rover = (() => {
   let svg, boardSvg, model;
   let layerShade, layerHit, figure, hint;
   let tileId = null;                   // tegel waar de rover nu staat
-  let choosing = false, onPlaced = null, onCancel = null;
+  let choosing = false, onPlaced = null, onCancel = null, onPicked = null;
   let anim = 0, moving = false;
 
   function el(name, attrs = {}) {
@@ -154,14 +154,16 @@ const Rover = (() => {
   }
 
   // Kiesmodus: klik op een landtegel (of de host kiest hem op de telefoon, zie place()).
-  // color = kleur van de speler die de rover verzet. done(tegel) na de landing, cancelled() bij annuleren.
-  function choose({ color = "#ff5a5a", done, cancelled } = {}) {
+  // color = kleur van de speler die de rover verzet. picked(tegel) meteen bij de keuze, done(tegel) na de landing,
+  // cancelled() bij annuleren.
+  function choose({ color = "#ff5a5a", picked, done, cancelled } = {}) {
     if (!model.tiles) return;
     cancel();
     syncViewBox();
     choosing = true;
     onPlaced = done || null;
     onCancel = cancelled || null;
+    onPicked = picked || null;
     svg.classList.add("choosing");
     svg.style.setProperty("--c", color);
     for (const t of model.tiles) {
@@ -184,6 +186,7 @@ const Rover = (() => {
     choosing = false;
     onPlaced = null;
     onCancel = null;
+    onPicked = null;
     svg.classList.remove("choosing");
     layerHit.replaceChildren();
     hint?.classList.remove("show");
@@ -201,10 +204,11 @@ const Rover = (() => {
   function moveTo(id) {
     const to = tileById(id);
     if (!to || moving) return;
-    const done = onPlaced;
+    const done = onPlaced, picked = onPicked;
     cancel(true);
     const from = tileById(tileId);
     tileId = id;
+    picked?.(to);
     if (!from || figure.style.display === "none") {
       clearShade(true);
       drawShade(to);

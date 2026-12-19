@@ -8,7 +8,7 @@
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&display=swap">
-  <link rel="stylesheet" href="css/host.css?v=152">
+  <link rel="stylesheet" href="css/host.css?v=153">
 </head>
 <body>
   <main id="step-join" class="join">
@@ -45,6 +45,7 @@
           <g id="h-hint"></g>
           <g id="h-towns"></g>
           <g id="h-knights"></g>
+          <g id="h-victims"></g>
         </g>
       </svg>
       <div class="zoom-btns">
@@ -93,9 +94,9 @@
           <button id="btn-dev-play" type="button" class="dev-play" disabled>Spelen</button>
         </div>
       </div>
-      <!-- Na een 7: tegel kiezen voor de struikrover, pas na bevestigen springt hij op het bord -->
+      <!-- Na een 7: tegel kiezen voor de struikrover (of zeevak voor de zeerover), pas na bevestigen gebeurt het op het bord -->
       <div id="rover-panel" class="rover-panel" hidden>
-        <span class="rover-title">Struikrover verzetten</span>
+        <span id="rover-title" class="rover-title">Struikrover verzetten</span>
         <span id="rover-pick" class="rover-pick">Tik een tegel aan</span>
         <button id="btn-rover-ok" type="button" class="rover-ok" disabled>Bevestigen</button>
       </div>
@@ -118,6 +119,6 @@
   </section>
 
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-  <script src="js/host.js?v=152"></script>
+  <script src="js/host.js?v=153"></script>
 </body>
 </html>
