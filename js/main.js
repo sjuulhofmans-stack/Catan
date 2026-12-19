@@ -1012,7 +1012,80 @@ function updatePoints() {
     n.ridder = knightStrength(panel.dataset.seat); // actieve riddersterkte (Burchten en Barbaren)
     panel.querySelectorAll(".pc-n").forEach((s) => { s.textContent = String(n[s.dataset.k]); });
   });
+  updateOverview();
 }
+
+// ---------- Overzicht links tussen de spelers (Burchten en Barbaren) ----------
+// Steden op het bord, inactieve en actieve ridders en of het eiland veilig is tegen de Noormannen:
+// veilig = actieve riddersterkte (som van de niveaus) >= aantal steden. Anders "niet veilig voor" de spelers
+// met minstens één stad die de minste actieve riddersterkte hebben (wie geen stad heeft, loopt geen gevaar).
+// Vier even brede kolommen; te brede tekst krimpt (fitOverview). Ontwerp: variant A uit het plan-artifact.
+const OV_ICON = {
+  stad: '<svg viewBox="0 0 28 24" aria-hidden="true"><path d="M2 22V13L8 8L14 13V22ZM14 22V7h2.5V4h2v3h2V4h2v3h2.5V22Z" fill="#e8d6b3" stroke="#1a0d06" stroke-width="1.4" stroke-linejoin="round"/></svg>',
+  shield: (fill, rim, star) => `<svg viewBox="0 0 28 24" aria-hidden="true"><path d="M7 2H21V12C21 17 17.5 20.5 14 22.5C10.5 20.5 7 17 7 12Z" fill="${fill}" stroke="${rim}" stroke-width="1.4" stroke-linejoin="round"/><path transform="translate(14 11) scale(.6)" d="M0-7 2-2 7-2 3 1 5 7 0 3-5 7-3 1-7-2-2-2Z" fill="${star}" stroke="#111" stroke-width="1.1"/></svg>`,
+  seal: '<svg class="ov-seal" viewBox="-20 -20 40 40" aria-hidden="true"><defs><radialGradient id="ov-seal-g" cx=".4" cy=".35" r=".75"><stop offset="0" stop-color="#fbeaa8"/><stop offset="1" stop-color="#c9962f"/></radialGradient></defs><circle r="18" fill="url(#ov-seal-g)" stroke="#6b4512" stroke-width="1.5"/><circle r="14" fill="none" stroke="#8a6224" stroke-width="0.8"/><path d="M-8 0l5.5 5.5L8.5-6.5" fill="none" stroke="#2f6a22" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+};
+let ovShown = { verdict: null };
+
+function buildOverview() {
+  const el = $("bb-overview");
+  el.hidden = !isBB();
+  ovShown = { verdict: null };
+  if (el.hidden) { el.innerHTML = ""; return; }
+  const col = (k, icon, label) => `<div class="ov-col">${icon}<b class="ov-n ov-fit" data-k="${k}">0</b><span class="ov-l ov-fit">${label}</span></div>`;
+  el.innerHTML = col("steden", OV_ICON.stad, "Steden") +
+    col("inact", OV_ICON.shield("#77716a", "#2a2522", "#cfc8bb"), "Inactief") +
+    col("act", OV_ICON.shield("#d9a93f", "#4a2a08", "#fff3c4"), "Actief") +
+    `<div class="ov-col ov-verdict"></div>`;
+  updateOverview();
+  document.fonts?.ready.then(fitOverview); // Cinzel kan later binnenkomen: dan opnieuw passen
+}
+
+function updateOverview() {
+  const el = $("bb-overview");
+  if (!el || el.hidden || !el.firstChild || !gameConfig) return;
+  const per = new Map(gameConfig.players.map((p) => [p.seat, { p, steden: 0, kracht: 0 }]));
+  const n = { steden: 0, inact: 0, act: 0 };
+  for (const b of builds.values()) if (b.kind === "stad") { n.steden++; const r = per.get(b.seat); if (r) r.steden++; }
+  let kracht = 0;
+  for (const k of knights.values()) {
+    if (!k.a) { n.inact++; continue; }
+    n.act++; kracht += k.l;
+    const r = per.get(k.seat); if (r) r.kracht += k.l;
+  }
+  for (const s of el.querySelectorAll(".ov-n")) {
+    const v = String(n[s.dataset.k]);
+    if (s.textContent === v) continue;
+    s.textContent = v;
+    s.classList.remove("ov-pop"); void s.offsetWidth; s.classList.add("ov-pop");
+  }
+  const safe = kracht >= n.steden;
+  const atRisk = [...per.values()].filter((r) => r.steden > 0);
+  const min = Math.min(...atRisk.map((r) => r.kracht));
+  const risk = safe ? [] : atRisk.filter((r) => r.kracht === min).map((r) => r.p);
+  const key = safe ? "veilig" : risk.map((p) => p.seat).join(",");
+  if (key !== ovShown.verdict) {
+    ovShown.verdict = key;
+    el.querySelector(".ov-verdict").innerHTML = safe
+      ? `${OV_ICON.seal}<span class="ov-ok ov-fit">Veilig</span>`
+      : `<span class="ov-bad ov-fit">Niet</span><span class="ov-bad ov-fit">veilig</span><span class="ov-voor ov-fit">voor</span>` +
+        `<div class="ov-dots${risk.length === 1 ? " one" : ""}">${risk.map((p) => `<i class="ov-dot" style="--c:${p.color}" title="${p.name}"></i>`).join("")}</div>`;
+  }
+  fitOverview();
+}
+
+// Alles moet in zijn kolom passen: tekst die breder is dan de kolom krimpt (de kolommen blijven even breed)
+function fitOverview() {
+  const el = $("bb-overview");
+  if (!el || el.hidden) return;
+  for (const t of el.querySelectorAll(".ov-fit")) {
+    const room = t.parentElement.clientWidth * 0.92;
+    if (!room) continue; // scherm nog verborgen: de ResizeObserver hieronder past het later
+    t.style.scale = "";
+    if (t.offsetWidth > room) t.style.scale = String(room / t.offsetWidth);
+  }
+}
+new ResizeObserver(fitOverview).observe($("bb-overview")); // ook als het spelscherm pas later zichtbaar wordt
 
 // Korte lichtpuls op de projectie waar gebouwd is (in de stukkenlaag, boven de stukken)
 function pingBuild(id, kind, color) {
@@ -1212,6 +1285,7 @@ function applyConfig(config) {
     panel.querySelector(".player-name").textContent = player.name;
     panel.querySelector(".pc-hex").title = `${player.name}: doel ${config.targetPoints} punten`;
   });
+  buildOverview();
   updatePoints();
 }
 
