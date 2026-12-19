@@ -90,6 +90,10 @@ let buildHistory = []; // [{ id, prev }] voor "ongedaan maken"
 let withPhones = true; // false = testbord (staat hier: devUsed/sendDev gebruiken hem al bij het laden)
 let devTurn = -1;      // turnSerial van de beurt waarin al een ontwikkelingskaart gespeeld is (max. 1 per beurt, niet op het testbord)
 let turnSerial = 0;    // telt elke beurtwissel; ongedaan maken en weghalen alleen binnen de huidige beurt (staat hier: sendBuilds gebruikt hem al bij het laden)
+// Hostinstelling "stukken tonen" (zie sendHostSettings; staat hier: sendBoardToHost draait al bij het laden)
+const SHOW_PIECES_KEY = "hexbord-stukken-tonen";
+let showPieces = localStorage.getItem(SHOW_PIECES_KEY) !== "0";
+document.body.classList.toggle("hide-pieces", !showPieces);
 
 function resetBuilds() {
   builds.clear();
@@ -148,6 +152,23 @@ function sendBoardToHost() {
   });
   sendBuilds();
   sendDev();
+  sendHostSettings();
+}
+
+// ---------- Instellingen vanaf de hosttelefoon (het bord onthoudt ze) ----------
+// Stukken tonen: uit = dorpen/steden/straten/boten niet op de projectie (er staan echte stukken op tafel).
+// Alleen verborgen via CSS (body.hide-pieces): bouwen, punten, kaarten en speciale kaarten lopen gewoon door.
+function sendHostSettings() {
+  Lobby.send("host", { type: "settings", showPieces });
+}
+
+function applyHostSettings(msg) {
+  if (typeof msg.showPieces === "boolean") {
+    showPieces = msg.showPieces;
+    try { localStorage.setItem(SHOW_PIECES_KEY, showPieces ? "1" : "0"); } catch { /* opslag geblokkeerd */ }
+    document.body.classList.toggle("hide-pieces", !showPieces);
+  }
+  sendHostSettings();
 }
 
 // Ontwikkelingskaarten voor de host: welke doen mee en hoeveel zijn er nog
@@ -1850,6 +1871,7 @@ function mainAction() {
 const SIDE_OF_SEAT = { tl: "links", bl: "links", tr: "rechts", br: "rechts" };
 
 function handleMessage(side, msg) {
+  if (side === "host" && msg.type === "settings") { applyHostSettings(msg); return; } // mag altijd, ook vóór het spel
   if (side === "host") { handleHostMessage(msg); return; }
   // Eén dobbeltelefoon: die bedient iedereen; anders alleen de kant van de speler aan de beurt
   if (playDiceMode() !== "one" && SIDE_OF_SEAT[currentPlayer()?.seat] !== side) return;

@@ -165,6 +165,9 @@ function onMessage(msg) {
       navigator.vibrate?.([30, 60, 30]);
       if (roverSent) { roverSent = false; renderRover(); }
       break;
+    case "settings": // wat het bord nu gebruikt (bij joinen en na elke wijziging)
+      $("set-pieces").checked = msg.showPieces !== false;
+      break;
     case "dev":
       devCards = msg.cards || [];
       devBusy = Boolean(msg.busy);
@@ -852,6 +855,14 @@ $("btn-rotate").addEventListener("click", () => {
   rotated = !rotated;
   try { localStorage.setItem(ROT_KEY, rotated ? "1" : "0"); } catch { /* opslag geblokkeerd */ }
   renderBoard();
+});
+
+// ---------- Instellingen voor het grote bord (het bord onthoudt ze en stuurt ze terug) ----------
+$("btn-settings").addEventListener("click", () => { $("settings").hidden = false; });
+$("btn-settings-done").addEventListener("click", () => { $("settings").hidden = true; });
+$("settings").addEventListener("click", (e) => { if (e.target === e.currentTarget) $("settings").hidden = true; });
+$("set-pieces").addEventListener("change", (e) => {
+  if (!send({ type: "settings", showPieces: e.target.checked })) e.target.checked = !e.target.checked;
 });
 
 async function keepScreenAwake() {

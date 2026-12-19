@@ -8,7 +8,7 @@
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&display=swap">
-  <link rel="stylesheet" href="css/host.css?v=141">
+  <link rel="stylesheet" href="css/host.css?v=149">
 </head>
 <body>
   <main id="step-join" class="join">
@@ -28,6 +28,9 @@
         <span id="turn-text" class="turn-text">Het spel begint zo</span>
         <span id="turn-sub" class="turn-sub" hidden></span>
       </span>
+      <button id="btn-settings" type="button" class="icon-btn" title="Instellingen" aria-label="Instellingen">
+        <svg viewBox="-1 -1 2 2" aria-hidden="true"><path d="M-0.12,-0.86 H0.12 L0.17,-0.62 A0.64,0.64 0 0 1 0.37,-0.51 L0.6,-0.6 L0.72,-0.39 L0.54,-0.23 A0.64,0.64 0 0 1 0.54,0.23 L0.72,0.39 L0.6,0.6 L0.37,0.51 A0.64,0.64 0 0 1 0.17,0.62 L0.12,0.86 H-0.12 L-0.17,0.62 A0.64,0.64 0 0 1 -0.37,0.51 L-0.6,0.6 L-0.72,0.39 L-0.54,0.23 A0.64,0.64 0 0 1 -0.54,-0.23 L-0.72,-0.39 L-0.6,-0.6 L-0.37,-0.51 A0.64,0.64 0 0 1 -0.17,-0.62 Z M0.27,0 A0.27,0.27 0 1 0 -0.27,0 A0.27,0.27 0 1 0 0.27,0 Z" fill-rule="evenodd"/></svg>
+      </button>
       <button id="btn-rotate" type="button" class="icon-btn" title="Bord draaien" aria-label="Bord 180° draaien">⟲</button>
     </header>
 
@@ -87,9 +90,24 @@
         <button id="btn-rover-ok" type="button" class="rover-ok" disabled>Bevestigen</button>
       </div>
     </footer>
+
+    <!-- Instellingen (tandwiel in de beurtbalk): gelden voor het grote bord, het bord onthoudt ze -->
+    <div id="settings" class="settings" hidden>
+      <div class="settings-box" role="dialog" aria-labelledby="settings-title">
+        <h2 id="settings-title" class="settings-title">Instellingen</h2>
+        <label class="setting">
+          <span class="setting-texts">
+            <span class="setting-name">Stukken op het bord tonen</span>
+            <span class="setting-desc">Dorpen, steden, straten en boten op de projectie. Uit als je echte stukken neerzet: hier blijven ze staan en punten, kaarten en speciale kaarten tellen gewoon door.</span>
+          </span>
+          <input id="set-pieces" type="checkbox" class="switch" checked>
+        </label>
+        <button id="btn-settings-done" type="button" class="settings-done">Klaar</button>
+      </div>
+    </div>
   </section>
 
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-  <script src="js/host.js?v=148"></script>
+  <script src="js/host.js?v=149"></script>
 </body>
 </html>
