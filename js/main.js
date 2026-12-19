@@ -979,6 +979,7 @@ function startGame() {
   if (gameStarted) return;
   gameStarted = true;
   clearTimeout(autoStartTimer);
+  Music.stop(); // menumuziek fadet weg
   $("test-controls").hidden = playDiceMode() !== "none"; // testbord of zonder dobbeltelefoons: knop onderin
   resetTurns();
   initDice(); // nu pas de 3D-dobbelstenen (WebGL), zie initDice
@@ -1046,6 +1047,9 @@ $("btn-dev-back").addEventListener("click", closeDevDialog);
 devDialog.addEventListener("click", (e) => { if (e.target === devDialog) closeDevDialog(); }); // klik naast het venster
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !devDialog.classList.contains("hidden")) closeDevDialog(); });
 $("btn-dev-reset").addEventListener("click", () => { DevCards.resetConfig(); renderDevMenu(); });
+
+// Menumuziek vanaf het begin (start pas echt bij de eerste klik/toets als de browser autoplay blokkeert)
+Music.start();
 
 // Vanuit de kaarteditor ("Spelen"): meteen naar de instellingen
 if (location.hash === "#spelen") {
@@ -1976,6 +1980,7 @@ function goToMainMenu() {
   setTimeout(() => {
     document.body.classList.remove("game-started", "show-debug"); // zodat de fade-in volgende keer opnieuw speelt
     showScreen("menu", true);
+    Music.start(); // menumuziek weer aan
   }, 1000);
 }
 
