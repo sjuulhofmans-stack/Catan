@@ -352,4 +352,23 @@ body.tool-boot #h-sea, body.tool-verzet #h-sea { display: inline; }
 }
 
 /* Knoppen nooit doorzichtig, ook niet uitgeschakeld */
+/* ---------- Ridders (Burchten en Barbaren): knoppen alleen bij die uitbreiding, dan geen Kaart-knop ---------- */
+.tool-bb { display: none; }
+body.exp-bb .tool-bb { display: flex; }
+body.exp-bb #btn-dev { display: none; }
+body.exp-bb .tool { padding: 5px 2px; font-size: 12px; }
+body.exp-bb .tool svg { width: 24px; height: 24px; }
+.h-knight { pointer-events: none; }
+.h-target.picked { fill: rgba(255, 215, 90, 0.5); stroke-width: 0.07; animation: none; }
+/* Inzetten: lege plekken (wit), zwakkere ridders van anderen (rood), struikrover verjagen (rode tegel) */
+.h-kn-go { fill: rgba(255, 255, 255, 0.28); stroke: #fff; stroke-width: 0.035; animation: h-target 1.4s ease-in-out infinite; }
+.h-kn-push { fill: rgba(230, 60, 50, 0.3); stroke: #ff6b5e; stroke-width: 0.05; animation: h-target 1.4s ease-in-out infinite; }
+.h-kn-rover { fill: rgba(230, 60, 50, 0.22); stroke: #ff6b5e; stroke-width: 0.05; animation: h-target 1.4s ease-in-out infinite; pointer-events: none; }
+@media (orientation: landscape) {
+  body.exp-bb .tools { grid-template-columns: 1fr 1fr 1fr; gap: 3px; }
+  body.exp-bb .tool { gap: 3px; padding: 1px 4px; font-size: 11px; }
+  body.exp-bb .tool svg { width: 16px; height: 16px; }
+  body.exp-bb .tool-left { top: 1px; right: 2px; font-size: 10px; line-height: 13px; min-width: 14px; }
+}
+
 button:disabled { opacity: 1; background: var(--btn-disabled-bg) !important; color: var(--btn-disabled-text) !important; border-color: var(--btn-disabled-bg) !important; cursor: default; }

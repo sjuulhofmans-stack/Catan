@@ -31,6 +31,13 @@ let treasures = [];        // gevonden schatten (open kistjes) [{ id, x, y, rewa
 let hiddenTreasures = [];  // nog niet gevonden: verzonken kist onder water [{ id, x, y }]
 let treasureRoads = 0;     // schat: zoveel straten moet de speler aan de beurt nog bouwen
 let movePick = null;       // Verzetten: gekozen boot (rand-id), wacht op de nieuwe plek
+// Ridders (Burchten en Barbaren): [{ id (hoekpunt), seat, l (1-3), a (actief), turn, act, prom }]
+let knights = [];
+let knightPending = null;  // weggeduwde ridder: { seat, options: [hoekpunt-ids] }, die speler zet hem neer
+let knightPerLevel = 2;
+let knightPick = null;     // Inzetten: gekozen ridder (hoekpunt-id), wacht op de actie
+let expansion = "basis";
+const KNIGHT_TOOLS = new Set(["ridder", "activeer", "promoveer", "inzet"]);
 const EDGE_KINDS = new Set(["straat", "boot"]);
 let eById = new Map();
 
@@ -110,6 +117,9 @@ function onMessage(msg) {
         rotated = saved !== null ? saved === "1" : msg.host === "tl" || msg.host === "tr";
       }
       if (!board.players.some((p) => p.seat === buildSeat)) buildSeat = current?.seat ?? board.players[0]?.seat ?? null;
+      expansion = msg.expansion ?? "basis";
+      document.body.classList.toggle("exp-bb", expansion === "bb");
+      if (expansion !== "bb" && KNIGHT_TOOLS.has(tool)) selectTool("dorp");
       renderBoard();
       renderPlayers();
       break;
@@ -122,6 +132,10 @@ function onMessage(msg) {
       treasures = msg.treasures || [];
       hiddenTreasures = msg.hiddenTreasures || [];
       if (movePick && !builds.some((b) => b.id === movePick && b.kind === "boot")) movePick = null;
+      knights = msg.knights || [];
+      knightPending = msg.knightPending || null;
+      if (msg.knightPerLevel) knightPerLevel = msg.knightPerLevel;
+      if (knightPick && !knights.some((k) => k.id === knightPick && canInzet(k))) knightPick = null;
       $("btn-undo").disabled = !msg.canUndo;
       renderTools();
       renderBuilds();
@@ -245,10 +259,12 @@ let turnNo = null;         // beurtnummer van het bord: weghalen kan alleen wat 
 function selectTool(name) {
   tool = name;
   movePick = null;
+  knightPick = null;
   document.querySelectorAll("#tools [data-tool]").forEach((x) => x.classList.toggle("selected", x.dataset.tool === name));
   document.body.classList.toggle("tool-boot", name === "boot");
   document.body.classList.toggle("tool-verzet", name === "verzet");
   renderBuilds(); // bij Stad: eigen dorpen oplichten; bij Verzetten: verzetbare boten
+  renderTurn();
 }
 
 // Opbouw in Burchten en Barbaren: deze beurt moet er een stad komen (op een lege plek)
@@ -261,7 +277,7 @@ function renderTools() {
   const noDorp = phase === "setup" && setup && (setup.needDorp ?? setup.need) === 0;
   document.querySelectorAll("#tools [data-tool]").forEach((b) => {
     const t = b.dataset.tool;
-    b.disabled = noBuild || (phase === "setup" && (t === "verzet" || (t === "stad" && !setupCity()) || (t === "dorp" && noDorp))) || (t === "verzet" && shipMoved);
+    b.disabled = noBuild || (phase === "setup" && (t === "verzet" || KNIGHT_TOOLS.has(t) || (t === "stad" && !setupCity()) || (t === "dorp" && noDorp))) || (t === "verzet" && shipMoved);
   });
   if (document.querySelector(`#tools [data-tool="${tool}"]`)?.disabled && !noBuild) selectTool(noDorp ? "stad" : "dorp");
   if (noBuild) $("btn-undo").disabled = true;
@@ -275,9 +291,13 @@ function renderStock() {
   document.querySelectorAll("#tools [data-tool]").forEach((b) => {
     const kind = b.dataset.tool;
     let badge = b.querySelector(".tool-left");
-    if (!buildMax || !(kind in buildMax) || !current) { badge?.remove(); return; }
+    const isKnight = kind === "ridder" && expansion === "bb";
+    if (!current || (!isKnight && (!buildMax || !(kind in buildMax)))) { badge?.remove(); return; }
     if (!badge) { badge = document.createElement("span"); badge.className = "tool-left"; b.append(badge); }
-    const left = buildMax[kind] - (builds || []).filter((x) => x.seat === current.seat && x.kind === kind).length;
+    // Ridder: hoeveel gewone ridders (niveau 1) de speler nog kan bouwen
+    const left = isKnight
+      ? knightPerLevel - knights.filter((k) => k.seat === current.seat && k.l === 1).length
+      : buildMax[kind] - (builds || []).filter((x) => x.seat === current.seat && x.kind === kind).length;
     badge.textContent = Math.max(0, left);
     badge.classList.toggle("empty", left <= 0);
   });
@@ -526,6 +546,165 @@ function renderBuilds() {
       towns.append(g);
     }
   }
+  renderKnights();
+}
+
+// ---------- Ridders (Burchten en Barbaren) ----------
+// Zelfde regels als het bord (main.js, sectie "Ridders"); het bord beslist, de host markeert alleen wat kan.
+const KNIGHT_SHIELD = "M-.17 -.19H.17V0C.17 .11 .08 .18 0 .22C-.08 .18 -.17 .11 -.17 0Z";
+const KNIGHT_STARS = [[[0, -0.01]], [[-0.075, -0.03], [0.075, -0.03]], [[-0.08, -0.07], [0.08, -0.07], [0, 0.07]]];
+function starPath(x, y, r) {
+  let d = "";
+  for (let i = 0; i < 10; i++) {
+    const rr = i % 2 ? r * 0.45 : r, an = -Math.PI / 2 + (i * Math.PI) / 5;
+    d += (i ? "L" : "M") + (x + rr * Math.cos(an)).toFixed(3) + " " + (y + rr * Math.sin(an)).toFixed(3);
+  }
+  return d + "Z";
+}
+const knightAt = (id) => knights.find((k) => k.id === id);
+const canInzet = (k) => k.seat === buildSeat && k.a && k.act !== turnNo;
+const vertexFree = (id) => !builds.some((b) => b.id === id) && !knightAt(id);
+
+// Hoekpunten die een ridder van `seat` vanaf `from` bereikt over eigen straten en boten; een dorp, stad of
+// ridder van een ander is een eindpunt (wegduwen) maar geen doorgang
+function knightReach(from, seat) {
+  const own = builds.filter((b) => EDGE_KINDS.has(b.kind) && b.seat === seat).map((b) => eById.get(b.id)).filter(Boolean);
+  const seen = new Set([from]), queue = [from];
+  while (queue.length) {
+    const v = queue.shift();
+    if (v !== from) {
+      const town = builds.find((b) => b.id === v), kn = knightAt(v);
+      if ((town && town.seat !== seat) || (kn && kn.seat !== seat)) continue;
+    }
+    for (const e of own) {
+      if (e.a !== v && e.b !== v) continue;
+      const w = e.a === v ? e.b : e.a;
+      if (!seen.has(w)) { seen.add(w); queue.push(w); }
+    }
+  }
+  seen.delete(from);
+  return seen;
+}
+
+// Wat de gekozen ridder kan: lege plekken, zwakkere ridders van anderen, struikrover verjagen
+function knightTargets(pick) {
+  const k = knightAt(pick);
+  if (!k) return { go: [], push: [], rover: false };
+  const reach = [...knightReach(pick, k.seat)].filter((id) => !vById.get(id)?.sea);
+  return {
+    go: reach.filter(vertexFree),
+    push: reach.filter((id) => { const o = knightAt(id); return o && o.seat !== k.seat && o.l < k.l; }),
+    rover: rover.tile != null && Boolean(vById.get(pick)?.t?.includes(rover.tile)),
+  };
+}
+
+function renderKnights() {
+  const layer = $("h-knights");
+  if (!layer || !board) return;
+  layer.replaceChildren();
+  const ring = (id, cls, r = 0.27) => { const v = vById.get(id); if (v) layer.append(el("circle", { class: cls, cx: v.x, cy: v.y, r: r * board.size })); };
+  // Markeringen: wat er met het gekozen gereedschap kan
+  if (knightPending) {
+    for (const id of knightPending.options) if (vertexFree(id)) ring(id, "h-kn-go", 0.2);
+  } else if (tool === "activeer") {
+    knights.filter((k) => k.seat === buildSeat && !k.a).forEach((k) => ring(k.id, "h-target"));
+  } else if (tool === "promoveer") {
+    knights.filter((k) => k.seat === buildSeat && k.l < 3 && k.prom !== turnNo).forEach((k) => ring(k.id, "h-target"));
+  } else if (tool === "inzet") {
+    if (knightPick) {
+      ring(knightPick, "h-target picked");
+      const t = knightTargets(knightPick);
+      t.go.forEach((id) => ring(id, "h-kn-go", 0.2));
+      t.push.forEach((id) => ring(id, "h-kn-push"));
+      const rt = t.rover && tileOf(rover.tile);
+      if (rt) layer.append(el("polygon", { class: "h-kn-rover", points: hexPoints(rt.x, rt.y, board.size * 0.9) }));
+    } else knights.filter(canInzet).forEach((k) => ring(k.id, "h-target"));
+  }
+  // Schild in de spelerskleur met 1-3 sterren (gouden sterren met zwarte rand = actief)
+  for (const k of knights) {
+    const v = vById.get(k.id);
+    if (!v) continue;
+    const c = colorOf(k.seat);
+    const g = el("g", { class: `h-knight${k.a ? " on" : ""}`, transform: `translate(${v.x} ${v.y}) rotate(${rotated ? 180 : 0}) scale(1.15)` });
+    g.append(el("path", { d: KNIGHT_SHIELD, fill: k.a ? c : "#2a2522", stroke: k.a ? outlineOf(c) : c, "stroke-width": 0.03, "stroke-linejoin": "round" }));
+    for (const [x, y] of KNIGHT_STARS[k.l - 1]) {
+      g.append(el("path", { d: starPath(x, y, 0.068), fill: k.a ? "#f2c14e" : "#9b958a", stroke: "#111", "stroke-width": 0.014, "stroke-linejoin": "round" }));
+    }
+    layer.append(g);
+  }
+}
+
+// Dichtstbijzijnde ridder die aan `ok` voldoet
+function nearestKnight(p, ok) {
+  let best = null, bd = SNAP * 1.3 * board.size;
+  for (const k of knights) {
+    if (!ok(k)) continue;
+    const v = vById.get(k.id);
+    const d = v && Math.hypot(v.x - p.x, v.y - p.y);
+    if (v && d < bd) { bd = d; best = k; }
+  }
+  return best;
+}
+
+// Tik met een ridder-gereedschap (of een weggeduwde ridder neerzetten). true = afgehandeld.
+function knightTap(p) {
+  if (knightPending) {
+    let best = null, bd = SNAP * board.size;
+    for (const id of knightPending.options) {
+      const v = vById.get(id);
+      const d = v && Math.hypot(v.x - p.x, v.y - p.y);
+      if (v && vertexFree(id) && d < bd) { bd = d; best = id; }
+    }
+    if (!best) { flash("Tik op een plek die oplicht voor de weggeduwde ridder"); return true; }
+    send({ type: "knight", action: "relocate", to: best });
+    hint(best, "ridder");
+    return true;
+  }
+  if (!KNIGHT_TOOLS.has(tool)) return false;
+  if (!buildSeat) { flash("Nog niemand aan de beurt"); return true; }
+  if (tool === "ridder") {
+    const spot = nearestVertex(p);
+    if (!spot) { flash("Tik op een hoekpunt"); return true; }
+    const k = knightAt(spot.id);
+    // Nog eens op een eigen ridder van deze beurt = weghalen (per ongeluk getikt)
+    if (k && k.seat === buildSeat && k.turn === turnNo && k.l === 1 && !k.a) send({ type: "knight", action: "remove", id: spot.id });
+    else send({ type: "knight", action: "build", id: spot.id });
+    hint(spot.id, "ridder");
+    return true;
+  }
+  if (tool === "activeer" || tool === "promoveer") {
+    const own = knights.filter((k) => k.seat === buildSeat);
+    const k = nearestKnight(p, (x) => x.seat === buildSeat);
+    if (!k) { flash(own.length ? "Tik op een eigen ridder" : "Nog geen ridders"); return true; }
+    send({ type: "knight", action: tool === "activeer" ? "activate" : "promote", id: k.id });
+    hint(k.id, "ridder");
+    return true;
+  }
+  // Inzetten: eerst een actieve ridder kiezen (die lichten op), dan waarheen of de struikrover
+  if (!knightPick) {
+    const k = nearestKnight(p, canInzet);
+    if (!k) { flash(knights.some(canInzet) ? "Tik op een ridder die oplicht" : "Geen actieve ridder die iets kan doen"); return true; }
+    knightPick = k.id;
+    navigator.vibrate?.(20);
+    renderKnights();
+    renderTurn();
+    return true;
+  }
+  const t = knightTargets(knightPick);
+  const rt = t.rover && tileOf(rover.tile);
+  if (rt && Math.hypot(rt.x - p.x, rt.y - p.y) < 0.55 * board.size) {
+    send({ type: "knight", action: "chase", id: knightPick });
+  } else {
+    const spot = nearestVertex(p);
+    if (!spot) { flash("Tik op een hoekpunt"); return true; }
+    if (spot.id === knightPick) { knightPick = null; renderKnights(); renderTurn(); return true; } // nog eens = loslaten
+    send({ type: "knight", action: "move", id: knightPick, to: spot.id });
+    hint(spot.id, "ridder");
+  }
+  knightPick = null;
+  renderKnights();
+  renderTurn();
+  return true;
 }
 
 function renderTurn() {
@@ -544,6 +723,10 @@ function renderTurn() {
       sub = `Schat! Bouw nog ${treasureRoads === 2 ? "2 straten" : "1 straat"}`;
     } else if (rover.choosing) {
       sub = roverSent ? "De struikrover springt…" : "7! Tik de tegel voor de struikrover aan";
+    } else if (knightPending) {
+      sub = `Ridder van ${board?.players.find((p) => p.seat === knightPending.seat)?.name ?? "?"} weggeduwd: tik een nieuwe plek aan`;
+    } else if (tool === "inzet" && knightPick) {
+      sub = "Ridder: tik waarheen (of de struikrover)";
     }
     $("turn-text").textContent = text;
     $("turn-sub").textContent = sub;
@@ -626,11 +809,13 @@ function onTap(e) {
   if (!p) return;
   if (started && rover.choosing) { roverTap(p); return; } // na een 7: eerst de struikrover
   const built = (id) => builds.find((b) => b.id === id);
+  if (tool !== "weg" && knightTap(p)) return;
 
   if (tool === "weg") {
     // Dichtstbijzijnde stuk (hoekpunt of rand) dat de speler aan de beurt deze beurt gebouwd heeft
     let best = null, bd = SNAP * board.size;
-    const fresh = builds.filter((x) => x.seat === buildSeat && x.turn === turnNo);
+    const freshKnights = knights.filter((k) => k.seat === buildSeat && k.turn === turnNo).map((k) => ({ ...k, kind: "ridder" }));
+    const fresh = [...builds.filter((x) => x.seat === buildSeat && x.turn === turnNo), ...freshKnights];
     for (const b of fresh) {
       let x, y;
       if (EDGE_KINDS.has(b.kind)) {
@@ -641,7 +826,10 @@ function onTap(e) {
       const d = Math.hypot(x - p.x, y - p.y);
       if (d < bd) { bd = d; best = b; }
     }
-    if (best) { send({ type: "remove", id: best.id }); hint(best.id, best.kind); }
+    if (best) {
+      send(best.kind === "ridder" ? { type: "knight", action: "remove", id: best.id } : { type: "remove", id: best.id });
+      hint(best.id, best.kind);
+    }
     else flash(fresh.length ? "Tik op een stuk van deze beurt" : "Deze beurt is nog niets gebouwd");
     return;
   }
