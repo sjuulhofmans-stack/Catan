@@ -81,6 +81,42 @@ button { font: inherit; cursor: pointer; border: none; }
 .turn-text { font-size: 19px; font-weight: 800; color: var(--gold-light); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .turn-sub { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 14px; font-weight: 600; color: #e3cfa0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .icon-btn { width: 42px; height: 42px; border-radius: 10px; background: var(--btn-bg); color: var(--gold-light); font-size: 24px; line-height: 1; flex-shrink: 0; }
+.icon-btn svg { width: 55%; height: 55%; display: block; margin: auto; fill: currentColor; }
+
+/* ---------- Instellingen (tandwiel in de beurtbalk) ---------- */
+.settings {
+  position: fixed; inset: 0; z-index: 20;
+  display: flex; align-items: center; justify-content: center;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+  background: #05080bd9;
+}
+.settings-box {
+  width: 100%; max-width: 440px; max-height: 100%; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 14px;
+  padding: 18px 16px 16px; border-radius: 14px;
+  background: #2a1a0e; border: 2px solid var(--gold); box-shadow: 0 10px 40px #000a;
+}
+.settings-title { margin: 0; font-family: Cinzel, Georgia, serif; font-size: 22px; font-weight: 800; color: var(--gold-light); text-align: center; }
+.setting {
+  display: flex; align-items: center; gap: 14px;
+  padding: 12px; border-radius: 10px; background: #1a100a; border: 1px solid #5a3e1e; cursor: pointer;
+}
+.setting-texts { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.setting-name { font-size: 17px; font-weight: 800; color: var(--gold-light); }
+.setting-desc { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 13px; line-height: 1.35; color: #d9c7a0; }
+/* Schuifje: massief, ook uit (nooit doorzichtig) */
+.switch {
+  appearance: none; -webkit-appearance: none; flex-shrink: 0; margin: 0;
+  position: relative; width: 56px; height: 32px; border-radius: 16px;
+  background: #3a3f3c; border: 2px solid #555c58; cursor: pointer; transition: background 0.2s, border-color 0.2s;
+}
+.switch::after {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%;
+  background: #c9cfcb; transition: transform 0.2s, background 0.2s;
+}
+.switch:checked { background: #8a6420; border-color: var(--gold); }
+.switch:checked::after { transform: translateX(24px); background: var(--gold-light); }
+.settings-done { padding: 12px; border-radius: 10px; background: var(--accent); color: #1a1a1a; font-size: 18px; font-weight: 800; }
 
 .board-wrap { position: relative; flex: 1; min-height: 0; padding: 6px; }
 /* Bord: knijpen/slepen = zoomen/schuiven (js/host.js); de browser zelf zoomt niet, dus de kolom blijft staan */
