@@ -404,6 +404,85 @@ body.game-started .player-panel { animation: fade-in 1.5s ease forwards 2.4s; }
   50%      { background: #5a1010; }
 }
 
+/* ---------- Overzicht links tussen de spelers (Burchten en Barbaren, main.js updateOverview) ----------
+   Variant A "Plaquette" uit het plan-artifact: mahonie met gouden inlegrand, vier even brede kolommen
+   (steden, inactieve ridders, actieve ridders, oordeel). Ontworpen als liggend vak van 184 x 96 ontwerp-px
+   (--u zoals de spelershoeken) en 90° tegen de klok in gedraaid: de bovenkant ligt tegen de linkerrand, de
+   voet van de tekst wijst naar het bord. 184 past in de vrije ruimte tussen de zijbalken (833 - 2 x 318 = 197). */
+.bb-ov {
+  --u: 0.12vmin;
+  --gold: #d9ae48;
+  --wa: #521b11;
+  --wb: #7e3322;
+  position: absolute;
+  left: calc(-44 * var(--u));           /* (96 - 184) / 2: na het draaien ligt de bovenkant precies tegen de rand */
+  top: calc(50% - 48 * var(--u));
+  width: calc(184 * var(--u));
+  height: calc(96 * var(--u));
+  transform: rotate(-90deg);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: calc(9 * var(--u)) calc(7 * var(--u)) calc(8 * var(--u));
+  border-radius: 0 0 calc(12 * var(--u)) calc(12 * var(--u));
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.12), transparent 45%),
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.22) 0 1px, transparent 1px calc(6 * var(--u))),
+    linear-gradient(0deg, var(--wa), var(--wb) 55%, var(--wa));
+  box-shadow: inset 0 0 0 calc(4 * var(--u)) var(--wa), inset 0 0 0 calc(5 * var(--u)) var(--gold);
+  filter: drop-shadow(0 0 calc(8 * var(--u)) rgba(0, 0, 0, 0.55));
+  font-family: Cinzel, Georgia, serif;
+  opacity: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+body.game-started .bb-ov { animation: fade-in 1.5s ease forwards 2.4s; }
+.ov-col {
+  min-width: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(3 * var(--u));
+  line-height: 1;
+}
+.ov-col svg { width: calc(30 * var(--u)); height: calc(26 * var(--u)); flex: none; }
+.ov-fit { display: inline-block; white-space: nowrap; transform-origin: 50% 50%; }
+.ov-n { font-weight: 900; font-size: calc(28 * var(--u)); color: #f6dc8e; font-variant-numeric: tabular-nums; text-shadow: 0 calc(1 * var(--u)) 0 #2a0f05; }
+.ov-l { font-weight: 700; font-size: calc(8.5 * var(--u)); letter-spacing: 0.04em; color: #e2c47c; }
+.ov-n.ov-pop { animation: ov-pop 0.6s cubic-bezier(0.3, 1.6, 0.5, 1); }
+@keyframes ov-pop { from { transform: scale(1.5); color: #fff; } }
+.ov-verdict { border-inline-start: calc(1.5 * var(--u)) solid rgba(217, 174, 72, 0.55); gap: calc(2 * var(--u)); }
+.ov-verdict > * { animation: ov-in 0.7s ease both; }
+@keyframes ov-in { from { opacity: 0; transform: scale(0.7); } }
+.ov-verdict svg.ov-seal { width: calc(38 * var(--u)); height: calc(38 * var(--u)); animation: ov-in 0.7s ease both, ov-glow 3.2s ease-in-out 0.7s infinite; }
+@keyframes ov-glow {
+  0%, 100% { filter: drop-shadow(0 0 calc(2 * var(--u)) rgba(255, 220, 120, 0.4)); }
+  50%      { filter: drop-shadow(0 0 calc(7 * var(--u)) rgba(255, 220, 120, 0.9)); }
+}
+.ov-ok { font-weight: 900; font-size: calc(11 * var(--u)); letter-spacing: 0.06em; color: #b6eb98; text-shadow: 0 0 calc(4 * var(--u)) rgba(0, 0, 0, 0.8); }
+.ov-bad { font-weight: 900; font-size: calc(10 * var(--u)); letter-spacing: 0.04em; color: #ff9484; text-shadow: 0 0 calc(4 * var(--u)) rgba(0, 0, 0, 0.8); }
+.ov-voor { font-weight: 700; font-size: calc(7.5 * var(--u)); letter-spacing: 0.06em; color: #e2c47c; margin-top: calc(1 * var(--u)); }
+.ov-dots {
+  display: grid;
+  grid-template-columns: repeat(2, calc(15 * var(--u)));
+  justify-content: center;
+  gap: calc(3 * var(--u));
+  margin-top: calc(3 * var(--u));
+}
+.ov-dots.one { grid-template-columns: calc(15 * var(--u)); }
+.ov-dot {
+  width: calc(15 * var(--u));
+  height: calc(15 * var(--u));
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 0 calc(1.6 * var(--u)) #1a0d06, 0 0 0 calc(2.6 * var(--u)) rgba(217, 174, 72, 0.7);
+  animation: ov-in 0.7s ease both, ov-dot 1.6s ease-in-out 0.7s infinite;
+}
+.ov-dot:nth-child(2) { animation-delay: 0.1s, 0.95s; }
+.ov-dot:nth-child(3) { animation-delay: 0.2s, 1.2s; }
+.ov-dot:nth-child(4) { animation-delay: 0.3s, 1.45s; }
+@keyframes ov-dot { 50% { transform: scale(1.18); } }
+
 /* ---------- Zijmenu (links) ---------- */
 .side-menu {
   position: absolute;
@@ -768,9 +847,9 @@ body.game-started .player-panel.turn-arrive .pc-hex { animation: turn-arrive 0.9
 .rover-hint {
   position: absolute;
   z-index: 6;
-  left: var(--gutter);
+  right: var(--gutter);
   top: 50%;
-  width: 28vmin;              /* links in het midden, tegenover de dobbelknop: vrij van het bord */
+  width: 28vmin;              /* rechts in het midden (links staat het overzicht van Burchten en Barbaren); de dobbelknop wijkt zolang */
   text-align: center;
   display: flex;
   flex-direction: column;
@@ -784,9 +863,12 @@ body.game-started .player-panel.turn-arrive .pc-hex { animation: turn-arrive 0.9
   color: var(--muted);
   pointer-events: none;
   opacity: 0;
-  transform: translate(-2vmin, -50%);
+  transform: translate(2vmin, -50%);
   transition: opacity 0.4s ease, transform 0.4s ease;
 }
+/* zelfde plek: de knop wacht even (filter i.p.v. opacity, want de fade-in-animatie houdt opacity vast) */
+.test-controls { transition: filter 0.4s ease; }
+body:has(.rover-hint.show) .test-controls { filter: opacity(0); pointer-events: none; }
 .rover-hint b { font-size: 3vmin; color: var(--c, #ff5a5a); }
 .rover-hint.show { opacity: 1; transform: translate(0, -50%); }
 .tile image { transition: filter 0.35s ease; }
