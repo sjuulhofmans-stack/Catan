@@ -167,6 +167,17 @@ button { font: inherit; cursor: pointer; border: none; }
 }
 @keyframes h-rover-target { 50% { stroke-opacity: 0.35; } }
 .h-rover-target.picked { fill: rgba(255, 215, 90, 0.3); stroke: #ffd75a; stroke-width: 0.09; animation: none; }
+/* Zeerover (Burchten en Barbaren): kaperschip met grijze ketting om zijn vak; na een 7 pulseren de zeevakken */
+.h-pirate { pointer-events: none; }
+.h-pirate.leaving { opacity: 0.4; }
+.h-pirate.ghost { animation: h-rover-ghost 1s ease-in-out infinite; }
+.h-pirate-chain { fill: rgba(0, 0, 0, 0.18); stroke: #a7b0b9; stroke-width: 0.06; stroke-dasharray: 0.07 0.04; stroke-linejoin: round; }
+.h-pirate-target {
+  fill: rgba(140, 200, 255, 0.06); stroke: #8cc8ff; stroke-width: 0.04; stroke-dasharray: 0.1 0.07; stroke-linejoin: round;
+  pointer-events: none; animation: h-rover-target 1.5s ease-in-out infinite;
+}
+.h-pirate-target.picked { fill: rgba(255, 215, 90, 0.3); stroke: #ffd75a; stroke-width: 0.08; stroke-dasharray: none; animation: none; }
+.h-victim { fill: none; stroke: #ffd75a; stroke-width: 0.07; pointer-events: none; animation: h-rover-ghost 1.4s ease-in-out infinite; }
 .h-hint { fill: none; stroke: #fff; stroke-width: 0.06; stroke-dasharray: 0.08 0.06; }
 
 .host-msg {

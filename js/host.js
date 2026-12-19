@@ -8,6 +8,8 @@
 //   board.edges: coast = kustrand (straat of boot), sea = rand in open zee (alleen boot); board.vertices: sea = in zee
 //   bord -> host: dev { cards: [{ id, name, vp, left, total }], busy, used (al een kaart gespeeld deze beurt) }
 //   state.rover = { tile, choosing }: waar de struikrover staat en of hij verzet moet worden
+//     + pirate (zeevak "q,r"), pirateChoosing (na een 7: ook de zeerover mag), victims (hoekpunt-ids: daar mag de zeerover stelen)
+//   host -> bord: pirate { hex } (zeerover naar zeevak "q,r", na bevestigen; Burchten en Barbaren)
 const PREFIX = "hexbord-";
 const NS = "http://www.w3.org/2000/svg";
 const TILE_PATH = "assets/tiles/land/";
@@ -150,7 +152,7 @@ function onMessage(msg) {
       current = msg.player;
       buildSeat = current?.seat ?? null; // bouwen kan alleen voor de speler aan de beurt
       rover = msg.rover || { tile: null, choosing: false };
-      if (!rover.choosing) roverPick = null;
+      if (!roverActive()) { roverPick = null; piratePick = null; }
       roverSent = false;
       devBusy = Boolean(msg.devBusy);
       // Schat "2 straten": meteen het gereedschap Straat kiezen
@@ -208,7 +210,7 @@ function canPlayDev() {
 
 // Welk paneel staat er onder de spelers: gereedschap, struikrover of kaarten
 function renderPanels() {
-  const choosing = started && rover.choosing;
+  const choosing = started && roverActive();
   const dev = devOpen && !choosing;
   $("rover-panel").hidden = !choosing;
   $("dev-panel").hidden = !dev;
@@ -253,6 +255,9 @@ let phase = null;
 let setup = null;          // opbouw: { need, dorp, straat, ready }
 let rover = { tile: null, choosing: false }; // struikrover: waar hij staat en of hij verzet moet worden
 let roverPick = null;      // gekozen tegel, nog niet bevestigd
+let piratePick = null;     // gekozen zeevak voor de zeerover ("q,r"), nog niet bevestigd
+// Na een 7 (of een ridder): struikrover, en bij Burchten en Barbaren ook de zeerover
+const roverActive = () => Boolean(rover.choosing || rover.pirateChoosing);
 let roverSent = false;     // bevestigd, wacht op het bord
 let turnNo = null;         // beurtnummer van het bord: weghalen kan alleen wat deze beurt gebouwd is
 
@@ -400,16 +405,44 @@ function roverFigure(t, cls) {
   return g;
 }
 
+// ---------- Zeerover (Burchten en Barbaren): kaperschip op een zeevak, ketting om het vak ----------
+// Plat getekend zoals in het plan-artifact (variant A, rand R2): zwarte romp met wit doodshoofd, grijze ketting.
+const seaHexOf = (k) => board?.seaHexes?.find((h) => h.k === k);
+function pirateHull(L, W) {
+  const a = L / 2, b = L * 0.3, c = -L * 0.32, d = -L / 2, w2 = W * 0.72;
+  return `M${a} 0C${b} ${-W} ${c} ${-W} ${d} ${-w2}L${d} ${w2}C${c} ${W} ${b} ${W} ${a} 0Z`;
+}
+const PIRATE_ICON = `<path d="${pirateHull(0.9, 0.2)}" fill="#151515" stroke="#fff" stroke-width=".03" stroke-linejoin="round"/>
+  <circle r=".085" fill="#f1ece0" stroke="#111" stroke-width=".01"/><circle cx="-.031" cy="-.01" r=".02" fill="#111"/><circle cx=".031" cy="-.01" r=".02" fill="#111"/><path d="M-.027 .043H.027" stroke="#111" stroke-width=".014"/>`;
+const hexPath = (r) => "M" + [0, 1, 2, 3, 4, 5].map((i) => `${r * Math.cos((Math.PI / 3) * i)} ${r * Math.sin((Math.PI / 3) * i)}`).join("L") + "Z";
+function pirateFigure(h, cls, chain = true) {
+  const g = el("g", { class: cls, transform: `translate(${h.x} ${h.y}) scale(${board.size})` });
+  g.innerHTML = (chain ? `<path class="h-pirate-chain" d="${hexPath(0.97)}"/>` : "") + PIRATE_ICON;
+  return g;
+}
+// Namen van wie er aan het vak van de zeerover woont (bord stuurt de hoekpunten mee)
+function victimNames() {
+  const seats = [...new Set((rover.victims ?? []).map((id) => builds.find((b) => b.id === id)?.seat).filter(Boolean))];
+  return seats.map((s) => board?.players.find((p) => p.seat === s)?.name ?? "?");
+}
+
 function renderRover() {
   const layer = $("h-rover");
   if (!layer || !board) return;
   layer.replaceChildren();
   const s = board.size;
   const choosing = started && rover.choosing;
+  const pirateChoosing = started && rover.pirateChoosing;
   if (choosing) {
     for (const t of board.tiles) {
       if (!canRoverGo(t)) continue;
       layer.append(el("polygon", { class: `h-rover-target${t.id === roverPick ? " picked" : ""}`, points: hexPoints(t.x, t.y, s * 0.94) }));
+    }
+  }
+  if (pirateChoosing) {
+    for (const h of board.seaHexes ?? []) {
+      if (h.k === rover.pirate) continue;
+      layer.append(el("polygon", { class: `h-pirate-target${h.k === piratePick ? " picked" : ""}`, points: hexPoints(h.x, h.y, s * 0.9) }));
     }
   }
   const cur = tileOf(rover.tile);
@@ -417,36 +450,62 @@ function renderRover() {
     layer.append(el("polygon", { class: `h-rover-shade${roverPick ? " leaving" : ""}`, points: hexPoints(cur.x, cur.y, s) }));
     layer.append(roverFigure(cur, `h-rover-fig${roverPick ? " leaving" : ""}`));
   }
+  const pcur = seaHexOf(rover.pirate);
+  if (pcur) layer.append(pirateFigure(pcur, `h-pirate${piratePick ? " leaving" : ""}`));
+  // Na het verzetten: gouden ringen om de dorpen en steden waar gestolen mag worden (boven de stukken)
+  $("h-victims").replaceChildren(...(rover.victims ?? []).map((id) => vById.get(id)).filter(Boolean)
+    .map((v) => el("circle", { class: "h-victim", cx: v.x, cy: v.y, r: 0.42 * s })));
   const pick = choosing && tileOf(roverPick);
   if (pick) layer.append(roverFigure(pick, "h-rover-fig ghost"));
+  const ppick = pirateChoosing && seaHexOf(piratePick);
+  if (ppick) layer.append(pirateFigure(ppick, "h-pirate ghost", false));
 
   // Paneel in plaats van het gereedschap
   renderPanels();
+  $("rover-title").textContent = pirateChoosing ? (choosing ? "Struikrover of zeerover" : "Zeerover verzetten") : "Struikrover verzetten";
   $("rover-pick").textContent = pick
-    ? `${TERRAIN_NAMES[pick.terrain] ?? pick.terrain}${pick.number ? ` (${pick.number})` : ""}`
-    : "Tik een tegel aan";
-  $("btn-rover-ok").disabled = !pick || roverSent;
-  $("btn-rover-ok").textContent = roverSent ? "Struikrover springt…" : "Bevestigen";
+    ? `Struikrover: ${TERRAIN_NAMES[pick.terrain] ?? pick.terrain}${pick.number ? ` (${pick.number})` : ""}`
+    : ppick ? "Zeerover: dit zeevak"
+    : pirateChoosing ? "Tik een tegel of een zeevak aan" : "Tik een tegel aan";
+  $("btn-rover-ok").disabled = !(pick || ppick) || roverSent;
+  $("btn-rover-ok").textContent = roverSent ? (ppick ? "Zeerover vaart…" : "Struikrover springt…") : "Bevestigen";
   renderTurn();
 }
 
+// Tik: dichtstbijzijnde landtegel (struikrover) of, als de zeerover ook mag, zeevak
 function roverTap(p) {
   if (roverSent) return;
-  let best = null, bd = board.size;
+  let best = null, bd = board.size, sea = false;
   for (const t of board.tiles) {
     const d = Math.hypot(t.x - p.x, t.y - p.y);
     if (d < bd) { bd = d; best = t; }
   }
-  if (!best) { flash("Tik op een tegel"); return; }
-  if (best.id === rover.tile) { flash("De struikrover moet naar een andere tegel"); return; }
-  if (!best.land) { flash("Alleen op een landtegel"); return; }
-  roverPick = best.id;
+  if (rover.pirateChoosing) {
+    for (const h of board.seaHexes ?? []) {
+      const d = Math.hypot(h.x - p.x, h.y - p.y);
+      if (d < bd) { bd = d; best = h; sea = true; }
+    }
+  }
+  if (!best) { flash(rover.pirateChoosing ? "Tik op een tegel of een zeevak" : "Tik op een tegel"); return; }
+  if (sea) {
+    if (best.k === rover.pirate) { flash("De zeerover moet naar een ander zeevak"); return; }
+    piratePick = best.k;
+    roverPick = null;
+  } else {
+    if (!rover.choosing) { flash("Alleen een zeevak voor de zeerover"); return; }
+    if (best.id === rover.tile) { flash("De struikrover moet naar een andere tegel"); return; }
+    if (!best.land) { flash(rover.pirateChoosing ? "Op een landtegel (struikrover) of een zeevak (zeerover)" : "Alleen op een landtegel"); return; }
+    roverPick = best.id;
+    piratePick = null;
+  }
   navigator.vibrate?.(20);
   renderRover();
 }
 
 $("btn-rover-ok").addEventListener("click", () => {
-  if (!roverPick || roverSent) return;
+  if (roverSent) return;
+  if (piratePick) { if (send({ type: "pirate", hex: piratePick })) { roverSent = true; renderRover(); } return; }
+  if (!roverPick) return;
   if (send({ type: "rover", id: roverPick })) { roverSent = true; renderRover(); }
 });
 
@@ -721,8 +780,11 @@ function renderTurn() {
         : [nd && `Dorp ${Math.min(setup.dorp, nd)}/${nd}`, ns && `stad ${Math.min(st, ns)}/${ns}`, `straat/boot ${Math.min(setup.straat, n)}/${n}`].filter(Boolean).join(" · ").replace(/^./, (c) => c.toUpperCase());
     } else if (treasureRoads > 0) {
       sub = `Schat! Bouw nog ${treasureRoads === 2 ? "2 straten" : "1 straat"}`;
-    } else if (rover.choosing) {
-      sub = roverSent ? "De struikrover springt…" : "7! Tik de tegel voor de struikrover aan";
+    } else if (roverActive()) {
+      sub = roverSent ? (piratePick ? "De zeerover vaart…" : "De struikrover springt…")
+        : rover.pirateChoosing ? "7! Tegel = struikrover, zeevak = zeerover" : "7! Tik de tegel voor de struikrover aan";
+    } else if (rover.victims?.length) {
+      sub = `Zeerover: stelen van ${victimNames().join(" of ")}`;
     } else if (knightPending) {
       sub = `Ridder van ${board?.players.find((p) => p.seat === knightPending.seat)?.name ?? "?"} weggeduwd: tik een nieuwe plek aan`;
     } else if (tool === "inzet" && knightPick) {
@@ -807,7 +869,7 @@ function onTap(e) {
   if (!board) return;
   const p = toLocal(e);
   if (!p) return;
-  if (started && rover.choosing) { roverTap(p); return; } // na een 7: eerst de struikrover
+  if (started && roverActive()) { roverTap(p); return; } // na een 7: eerst de struikrover (of de zeerover)
   const built = (id) => builds.find((b) => b.id === id);
   if (tool !== "weg" && knightTap(p)) return;
 
