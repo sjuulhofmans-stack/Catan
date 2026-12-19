@@ -24,7 +24,7 @@ Een webapp die een speelbord van zeshoeken via een **beamer op een tafel project
 ## Fasen
 - **Fase 1 (klaar):** fullscreen-knop, hexgrid 3-4-5-4-3 (19 tegels), bord schaalt altijd volledig in beeld, 4 spelersvakken in de hoeken, hexcoördinaten (axiaal/cube) met geadresseerde hoekpunten en randen.
 - Volgende fasen bepaalt de gebruiker stap voor stap.
-- **Uitbreiding "Burchten en Barbaren"** (eigen naam voor steden, ridders, Noormannen en zeerovers; regels volgen de bekende uitbreiding): stappenplan in elf stappen + ontwerpkeuzes in het artifact https://claude.ai/artifact/SRQckqdhc1ngdaabAyNeQT. **Stap 1 klaar (2026-12-18), ridders (stap 9) klaar (2026-12-19)**, zie "Uitbreiding" onder Structuur. Nog te kiezen door de gebruiker: zeerovervariant en de acht keuzes onderaan het artifact (voorstellen staan erbij).
+- **Uitbreiding "Burchten en Barbaren"** (eigen naam voor steden, ridders, Noormannen en zeerovers; regels volgen de bekende uitbreiding): stappenplan in elf stappen + ontwerpkeuzes in het artifact https://claude.ai/artifact/SRQckqdhc1ngdaabAyNeQT. **Stap 1 klaar (2026-12-18), ridders (stap 9) klaar (2026-12-19)**, zie "Uitbreiding" onder Structuur. Zeerover = **A. Kaperschip** (gekozen 2026-12-19); nog te kiezen door de gebruiker: de rand van zijn vak (R1–R8, vervangt de rode streepjes) en de verzet-animatie met draaikolk (K1–K6: schip zinkt weg in een kolk, komt op het nieuwe vak uit een kolk, daarna verdwijnen de kolken), beide in het artifact, en de acht keuzes onderaan het artifact (voorstellen staan erbij).
 
 ## Werkwijze
 - Kleine stappen (vibecoden); na elke stap test de gebruiker en geeft feedback.
