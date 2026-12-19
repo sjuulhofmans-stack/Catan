@@ -1072,6 +1072,12 @@ body.game-started .player-panel.turn-arrive .pc-hex { animation: turn-arrive 0.9
   cursor: pointer;
 }
 .mm-icon:hover { background: #5e2a1a; }
+/* Speakerknop (menumuziek) links naast de fullscreenknop */
+.mm-icon.btn-music { right: calc(36 * var(--m) + var(--mm-h)); }
+.btn-music .spk { stroke-linejoin: round; }
+.btn-music .off { display: none; }
+.btn-music.muted .on { display: none; }
+.btn-music.muted .off { display: inline; }
 .mm-icon svg { width: calc(24 * var(--m)); height: calc(24 * var(--m)); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 
 /* Startmenu: groot logo, drie gelijke knoppen op een plank */
@@ -1295,6 +1301,7 @@ body.game-started .player-panel.turn-arrive .pc-hex { animation: turn-arrive 0.9
   /* svh = hoogte mét de balken van Safari, zodat alles ook dan zonder krimpen past */
   .mm-screen { --m: calc(min(100vw / 440, 100vh / 950)); --m: calc(min(100vw / 440, 100svh / 950)); --mm-h: calc(48 * var(--m)); gap: calc(12 * var(--m)); padding: calc(14 * var(--m)); }
   .mm-icon { top: calc(14 * var(--m)); right: calc(14 * var(--m)); }
+  .mm-icon.btn-music { right: calc(24 * var(--m) + var(--mm-h)); }
 
   /* Startmenu */
   #screen-menu .logo { height: calc(330 * var(--m)); }
