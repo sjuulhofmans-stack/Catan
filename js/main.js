@@ -84,6 +84,10 @@ const BUILD_MAX = { dorp: 5, stad: 4, straat: 13, boot: 15 };
 const BUILD_PLURAL = { dorp: "dorpen", stad: "steden", straat: "straten", boot: "boten" };
 const EDGE_KINDS = new Set(["straat", "boot"]);
 let shipMoveTurn = -1; // turnSerial van de beurt waarin al een boot verzet is (max. 1 per beurt)
+// Ridders (Burchten en Barbaren, sectie "Ridders"): hoekpunt-id -> { seat, l (1-3), a (actief), turn, act, prom }
+const knights = new Map();
+const KNIGHT_PER_LEVEL = 2; // per speler max. 2 gewone, 2 sterke en 2 machtige ridders
+let knightPending = null; // weggeduwde ridder die nog een nieuwe plek moet krijgen: { seat, k, from, options }
 let treasureRoads = 0; // schat "2 straten": zoveel straten moet de speler aan de beurt nog bouwen (js/treasures.js)
 const builds = new Map();
 let buildHistory = []; // [{ id, prev }] voor "ongedaan maken"
@@ -97,6 +101,8 @@ document.body.classList.toggle("hide-pieces", !showPieces);
 
 function resetBuilds() {
   builds.clear();
+  knights.clear();
+  knightPending = null;
   buildHistory = [];
   // Stukkenlaag leeg en op dezelfde viewBox als het bord (newBoard roept dit na Board.render aan)
   $("pieces").replaceChildren();
@@ -135,7 +141,7 @@ function sendBoardToHost() {
     tiles: model.tiles.map((t) => ({ id: t.id, x: t.center.x, y: t.center.y, terrain: t.terrain, variant: t.variant, number: t.number ?? null, land: Board.LAND.has(t.terrain) })),
     // Host ziet ook de zee eromheen (boten): viewBox om alle hoekpunten, ook die in zee
     hostViewBox: hostViewBox(),
-    vertices: [...model.vertices.map((v) => ({ id: v.id, x: v.x, y: v.y,
+    vertices: [...model.vertices.map((v) => ({ id: v.id, x: v.x, y: v.y, t: v.tileIds, // t: ridder naast de struikrover?
       ...(v.tileIds.every((id) => model.tiles.find((t) => t.id === id)?.terrain === Board.MIST) ? { sea: true } : {}) })), ...(model.seaVertices ?? []).map((v) => ({ id: v.id, x: v.x, y: v.y, sea: true }))],
     edges: [
       // Mist telt als zee: rand tussen land en mist = kust, rand zonder land = zee
@@ -147,6 +153,7 @@ function sendBoardToHost() {
     ],
     players: cfg ? cfg.players.map((p) => ({ seat: p.seat, name: p.name, color: p.color })) : [],
     host: cfg?.host ?? null,
+    expansion: cfg?.expansion ?? "basis", // "bb": ridderknoppen op de host
     fishgrounds: (model.fishgrounds ?? []).map((f) => ({ id: f.id, number: f.number, band: f.band, r: f.r, token: f.token })),
     seaGrid: Board.seaGridPath(model), // subtiel randje om de zeevakken (SVG-pad)
   });
@@ -219,7 +226,9 @@ function canUndo() {
 function sendBuilds() {
   const points = Object.fromEntries((window.gameConfig?.players ?? []).map((p) => [p.seat, pointsOf(p.seat)]));
   Lobby.send("host", { type: "builds", builds: buildList(), points, canUndo: canUndo(), turn: turnSerial, max: BUILD_MAX, shipMoved: shipMoveTurn === turnSerial, treasures: Treasures.found(),
-    hiddenTreasures: Treasures.list.filter((t) => !t.found).map((t) => ({ id: t.id, x: t.x, y: t.y })) });
+    hiddenTreasures: Treasures.list.filter((t) => !t.found).map((t) => ({ id: t.id, x: t.x, y: t.y })),
+    knights: [...knights].map(([id, k]) => ({ id, ...k })), knightPerLevel: KNIGHT_PER_LEVEL,
+    knightPending: knightPending && { seat: knightPending.seat, options: knightPending.options } });
 }
 
 function setBuild(id, value) {
@@ -261,13 +270,16 @@ function ownEdgesAt(vid, seat, kind, except = null) {
 const ownRoadsAt = (vid, seat, except = null) => ownEdgesAt(vid, seat, "straat", except);
 const ownShipsAt = (vid, seat, except = null) => ownEdgesAt(vid, seat, "boot", except);
 
+// Ridder van een ander op hoekpunt vid: onderbreekt straten en boten, net als andermans dorp of stad
+const foreignKnight = (vid, seat) => { const k = knights.get(vid); return Boolean(k && k.seat !== seat); };
+
 // Sluit boot op rand `edge` aan? Via een eigen dorp/stad of een eigen boot (nooit direct op een straat:
 // straat en boot sluiten alleen via een dorp of stad op elkaar aan). Andermans dorp/stad onderbreekt.
 function shipConnects(edge, seat, except = null) {
   return [edge.a, edge.b].some((vid) => {
     const b = builds.get(vid);
     if (b && b.seat === seat) return true;
-    if (b && b.seat !== seat) return false;
+    if ((b && b.seat !== seat) || foreignKnight(vid, seat)) return false;
     return ownShipsAt(vid, seat, except ?? edge.id).filter((e) => e.id !== edge.id).length > 0;
   });
 }
@@ -287,7 +299,7 @@ function roadConnects(edge, seat) {
   return [edge.a, edge.b].some((vid) => {
     const b = builds.get(vid);
     if (b && b.seat === seat) return true;   // eigen dorp of stad
-    if (b && b.seat !== seat) return false;  // dorp/stad van een ander onderbreekt de weg
+    if ((b && b.seat !== seat) || foreignKnight(vid, seat)) return false;  // dorp/stad/ridder van een ander onderbreekt de weg
     return ownRoadsAt(vid, seat, edge.id).length > 0;
   });
 }
@@ -319,10 +331,18 @@ function handleHostMessage(msg) {
   if (msg.type === "undo") {
     if (!canUndo()) { rejectHost("Niets meer ongedaan te maken in deze beurt"); return; }
     const last = buildHistory.pop();
-    if (builds.get(last.id)?.free) treasureRoads++; // gratis straat van een schat: weer open
-    if (last.prev) builds.set(last.id, last.prev); else builds.delete(last.id);
-    if (last.also) { builds.set(last.also.id, last.also.prev); shipMoveTurn = -1; } // boot verzetten: terug op de oude plek
+    if (last.knights) {
+      // Ridderactie terugdraaien (bouwen, activeren, promoveren, verplaatsen, wegduwen, neerzetten)
+      for (const [id, prev] of [...last.knights].reverse()) prev ? knights.set(id, prev) : knights.delete(id);
+      knightPending = last.pending ?? null;
+    } else {
+      if (builds.get(last.id)?.free) treasureRoads++; // gratis straat van een schat: weer open
+      if (last.prev) builds.set(last.id, last.prev); else builds.delete(last.id);
+      if (last.also) { builds.set(last.also.id, last.also.prev); shipMoveTurn = -1; } // boot verzetten: terug op de oude plek
+    }
     showToast("Bouwen: laatste actie ongedaan gemaakt");
+  } else if (msg.type === "knight") {
+    if (!handleKnight(msg, cur)) return;
   } else if (msg.type === "move") {
     // Boot verzetten: max. één per beurt, een boot aan het open einde van een vaarroute,
     // niet een die deze beurt gebouwd is; de nieuwe plek volgt de gewone regels voor een boot.
@@ -378,6 +398,8 @@ function handleHostMessage(msg) {
     }
     // Een rand heeft een straat óf een boot
     if (isEdge && have) { rejectHost(`Daar ligt al ${BUILD_NAMES[have.kind]}`); return; }
+    // Op een hoekpunt met een ridder kan geen dorp of stad (eerst de ridder verplaatsen)
+    if (!isEdge && knights.has(msg.id)) { rejectHost("Daar staat een ridder"); return; }
     if (msg.kind === "boot" && !isSeaEdge(spot)) { rejectHost("Een boot komt op een rand aan of in zee"); return; }
     if (msg.kind === "straat" && !isLandEdge(spot)) { rejectHost("Een straat komt op het land (of langs de kust)"); return; }
     if ((msg.kind === "dorp" || setupCity) && !landCount(spot.tileIds)) { rejectHost("Onder de mist ligt nog niets: eerst ontdekken"); return; }
@@ -467,6 +489,175 @@ function handleHostMessage(msg) {
   sendBuilds();
   if (inSetup || treasureRoadsChanged()) broadcastState(); // knop "Beurt eindigen" wordt actief zodra alles staat
   checkSpecials(); // langste handelsroute / havenmeester kunnen wisselen
+}
+
+// ---------- Ridders (uitbreiding Burchten en Barbaren) ----------
+// Een ridder staat op een leeg hoekpunt aan het eigen wegennet (straat of boot). Niveau 1-3 (gewoon, sterk,
+// machtig), actief of inactief. Alleen geprojecteerd (schild met sterren, gekozen uit het plan-artifact, variant A).
+// Het bord controleert plaatsing en volgorde; grondstoffen betalen de spelers zelf.
+//   bouwen:     inactief, niveau 1, per speler max. 2 per niveau
+//   activeren:  inactief -> actief (mag in de beurt van bouwen)
+//   promoveren: één niveau per beurt per ridder (machtig volgt later: dan is politiek niveau 3 nodig)
+//   inzetten:   alleen een actieve ridder die niet deze beurt geactiveerd is; daarna inactief
+//     verplaatsen: over eigen straten/boten naar een leeg hoekpunt
+//     wegduwen:    idem naar een zwakkere ridder van een ander; die krijgt (zelfde stand) een nieuwe plek aan
+//                  zijn eigen wegennet, kan dat nergens dan gaat hij terug naar de voorraad
+//     verjagen:    staat de ridder aan de tegel van de struikrover, dan verzet hij de struikrover
+// Ridders van anderen onderbreken je straten en boten (zoals een dorp of stad van een ander).
+const KNIGHT_NAMES = ["", "gewone", "sterke", "machtige"];
+const knightFree = (vid) => !builds.has(vid) && !knights.has(vid);
+const isLandVertex = (vid) => { const v = model.vertices.find((x) => x.id === vid); return Boolean(v && landCount(v.tileIds)); };
+const ownWaysAt = (vid, seat) => [...ownRoadsAt(vid, seat), ...ownShipsAt(vid, seat)];
+const playerBySeat = (seat) => gameConfig?.players.find((p) => p.seat === seat);
+
+function knightCount(seat, level) {
+  let n = 0;
+  for (const k of knights.values()) if (k.seat === seat && k.l === level) n++;
+  return n;
+}
+
+// Actieve riddersterkte van een speler (spelershoek; straks de verdediging tegen de Noormannen)
+function knightStrength(seat) {
+  let n = 0;
+  for (const k of knights.values()) if (k.seat === seat && k.a) n += k.l;
+  return n;
+}
+
+// Hoekpunten die een ridder van `seat` vanaf `from` over eigen straten en boten bereikt. Een dorp, stad of
+// ridder van een ander is een eindpunt (daar kan hij wegduwen), maar hij komt er niet langs.
+function knightReach(from, seat) {
+  const own = allEdges().filter((e) => { const b = builds.get(e.id); return b && EDGE_KINDS.has(b.kind) && b.seat === seat; });
+  const seen = new Set([from]), queue = [from];
+  while (queue.length) {
+    const v = queue.shift();
+    if (v !== from && ((builds.get(v) && builds.get(v).seat !== seat) || foreignKnight(v, seat))) continue;
+    for (const e of own) {
+      if (e.a !== v && e.b !== v) continue;
+      const w = e.a === v ? e.b : e.a;
+      if (!seen.has(w)) { seen.add(w); queue.push(w); }
+    }
+  }
+  seen.delete(from);
+  return seen;
+}
+
+// Ridders veranderen en onthouden voor "Terug" (changes: [[hoekpunt-id, nieuwe waarde of null]])
+function setKnights(changes) {
+  buildHistory.push({ knights: changes.map(([id]) => [id, knights.get(id) ?? null]), pending: knightPending, turn: turnSerial });
+  if (buildHistory.length > 200) buildHistory.shift();
+  for (const [id, v] of changes) v ? knights.set(id, v) : knights.delete(id);
+}
+
+// Lege hoekpunten aan het wegennet van `seat` waar een weggeduwde ridder (vanaf `from`) heen kan
+function knightRefuge(from, seat) {
+  return [...knightReach(from, seat)].filter((v) => knightFree(v) && isLandVertex(v));
+}
+
+// Weggeduwde ridder die bij beurt eindigen nog geen plek heeft: naar de dichtstbijzijnde vrije plek
+function resolveKnightPending() {
+  if (!knightPending) return;
+  const p = knightPending, from = vertexById(p.from);
+  const dist = (id) => { const v = vertexById(id); return Math.hypot(v.x - from.x, v.y - from.y); };
+  const to = p.options.filter(knightFree).sort((a, b) => dist(a) - dist(b))[0];
+  if (to) knights.set(to, { ...p.k });
+  knightPending = null;
+  renderPieces();
+  updatePoints();
+}
+
+// Bericht knight { action, id, to } van de host. true = er is iets veranderd.
+function handleKnight(msg, cur) {
+  const no = (text) => { rejectHost(text); return false; };
+  if (!isBB()) return no("Ridders horen bij Burchten en Barbaren");
+  if (phase !== "roll" && phase !== "rolled") return no("Ridders pas na de opbouw");
+  if (!cur) return false;
+  if (knightPending && msg.action !== "relocate") return no(`Zet eerst de weggeduwde ridder van ${playerBySeat(knightPending.seat)?.name} neer`);
+  const k = knights.get(msg.id);
+  const own = () => {
+    if (!k) return "Tik op een ridder";
+    if (k.seat !== cur.seat) return `Alleen ridders van ${cur.name} (aan de beurt)`;
+    return null;
+  };
+  switch (msg.action) {
+    case "build": {
+      if (!isLandVertex(msg.id)) return no("Een ridder komt op een hoekpunt op het land");
+      if (!knightFree(msg.id)) return no("Daar staat al iets");
+      if (!ownWaysAt(msg.id, cur.seat).length) return no("Een ridder moet aan een eigen straat staan");
+      if (knightCount(cur.seat, 1) >= KNIGHT_PER_LEVEL) return no(`${cur.name} heeft geen gewone ridders meer (max. ${KNIGHT_PER_LEVEL})`);
+      setKnights([[msg.id, { seat: cur.seat, l: 1, a: false, turn: turnSerial }]]);
+      pingBuild(msg.id, "ridder", cur.color);
+      showToast(`${cur.name} bouwt een ridder`);
+      return true;
+    }
+    case "remove": {
+      const err = own(); if (err) return no(err);
+      if (k.turn !== turnSerial) return no("Alleen een ridder die deze beurt gebouwd is");
+      setKnights([[msg.id, null]]);
+      return true;
+    }
+    case "activate": {
+      const err = own(); if (err) return no(err);
+      if (k.a) return no("Deze ridder is al actief");
+      setKnights([[msg.id, { ...k, a: true, act: turnSerial }]]);
+      pingBuild(msg.id, "ridder", cur.color);
+      return true;
+    }
+    case "promote": {
+      const err = own(); if (err) return no(err);
+      if (k.l >= 3) return no("Deze ridder is al machtig");
+      if (k.prom === turnSerial) return no("Een ridder promoveert één keer per beurt");
+      if (knightCount(cur.seat, k.l + 1) >= KNIGHT_PER_LEVEL) return no(`${cur.name} heeft geen ${KNIGHT_NAMES[k.l + 1]} ridders meer (max. ${KNIGHT_PER_LEVEL})`);
+      setKnights([[msg.id, { ...k, l: k.l + 1, prom: turnSerial }]]);
+      pingBuild(msg.id, "ridder", cur.color);
+      return true;
+    }
+    case "move":
+    case "chase": {
+      const err = own(); if (err) return no(err);
+      if (!k.a) return no("Alleen een actieve ridder kan iets doen");
+      if (k.act === turnSerial) return no("Deze ridder is deze beurt geactiveerd: pas volgende beurt inzetten");
+      if (msg.action === "chase") {
+        if (Rover.choosing) return no("De struikrover wordt al verzet");
+        const v = model.vertices.find((x) => x.id === msg.id);
+        if (Rover.tile == null || !v?.tileIds.includes(Rover.tile)) return no("De ridder staat niet aan de tegel van de struikrover");
+        setKnights([[msg.id, { ...k, a: false }]]);
+        buildHistory.push({ barrier: true, turn: -1 }); // de struikrover springt: niet meer terug te draaien
+        showToast(`${cur.name} verjaagt de struikrover`);
+        moveRover();
+        return true;
+      }
+      const to = msg.to;
+      if (!to || to === msg.id) return no("Kies een nieuwe plek voor de ridder");
+      if (!isLandVertex(to)) return no("Een ridder komt op een hoekpunt op het land");
+      if (!knightReach(msg.id, cur.seat).has(to)) return no("Alleen over eigen straten naar die plek");
+      const other = knights.get(to);
+      if (other) {
+        if (other.seat === cur.seat) return no("Daar staat al een eigen ridder");
+        if (other.l >= k.l) return no("Alleen een zwakkere ridder kan weggeduwd worden");
+        setKnights([[msg.id, null], [to, { ...k, a: false }]]);
+        const options = knightRefuge(to, other.seat);
+        const who = playerBySeat(other.seat)?.name;
+        if (options.length) knightPending = { seat: other.seat, k: other, from: to, options };
+        else showToast(`De ridder van ${who} kan nergens heen en gaat terug naar de voorraad`);
+        pingBuild(to, "ridder", cur.color);
+        return true;
+      }
+      if (!knightFree(to)) return no("Daar staat al iets");
+      setKnights([[msg.id, null], [to, { ...k, a: false }]]);
+      pingBuild(to, "ridder", cur.color);
+      return true;
+    }
+    case "relocate": {
+      if (!knightPending) return no("Er hoeft geen ridder neergezet te worden");
+      if (!knightPending.options.includes(msg.to) || !knightFree(msg.to)) return no("Kies een lege plek aan het wegennet van die speler");
+      const p = knightPending;
+      setKnights([[msg.to, { ...p.k }]]);
+      knightPending = null;
+      pingBuild(msg.to, "ridder", playerBySeat(p.seat)?.color ?? "#fff");
+      return true;
+    }
+  }
+  return false;
 }
 
 // ---------- Schatten (js/treasures.js) ----------
@@ -570,7 +761,7 @@ function longestRoad(seat) {
   const kindOf = (e) => builds.get(e.id).kind;
   const adj = new Map();
   for (const e of own) for (const v of [e.a, e.b]) (adj.get(v) || adj.set(v, []).get(v)).push(e);
-  const blocked = (v) => { const b = builds.get(v); return b && b.seat !== seat; };
+  const blocked = (v) => { const b = builds.get(v); return (b && b.seat !== seat) || foreignKnight(v, seat); };
   const ownTown = (v) => { const b = builds.get(v); return b && b.seat === seat; };
   const used = new Set();
   const walk = (v, prevKind) => {
@@ -622,7 +813,8 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 const PIECE_DEFS = `
 <filter id="pc-sh" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="0.016"/></filter>
 <filter id="pc-shU" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="0.06"/></filter>
-<radialGradient id="pc-cone" cx="0.36" cy="0.34" r="0.72"><stop offset="0" stop-color="#fff" stop-opacity="0.5"/><stop offset="0.45" stop-color="#fff" stop-opacity="0"/><stop offset="0.55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.45"/></radialGradient>
+<radialGradient id="pc-halo"><stop offset="0" stop-color="#ffe9a0" stop-opacity="0.85"/><stop offset="0.55" stop-color="#ffd36a" stop-opacity="0.35"/><stop offset="1" stop-color="#ffd36a" stop-opacity="0"/></radialGradient>
+<radialGradient id="pc-cone"cx="0.36" cy="0.34" r="0.72"><stop offset="0" stop-color="#fff" stop-opacity="0.5"/><stop offset="0.45" stop-color="#fff" stop-opacity="0"/><stop offset="0.55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.45"/></radialGradient>
 <g id="pc-hh">
   <rect x="-0.44" y="-0.24" width="1" height="0.66" fill="#000" opacity="0.5" filter="url(#pc-shU)"/>
   <rect x="-0.5" y="-0.33" width="1" height="0.66" fill="currentColor"/>
@@ -740,6 +932,60 @@ function renderPieces() {
       towns.append(g);
     }
   }
+  renderKnights(players);
+}
+
+// Ridder op de projectie: schild in de spelerskleur met 1-3 sterren (gekozen variant A uit het plan-artifact),
+// sterren met een zwarte omlijning (gebruikerswens). Actief = gouden rand + sterren + zachte gloed,
+// inactief = grijze rand en sterren, flets. Bovenste spelers: schild op z'n kop. Eigen laag #layer-knights,
+// valt ook onder "Stukken op het bord tonen" uit (body.hide-pieces).
+const KNIGHT_SHIELD = "M-.17 -.19H.17V0C.17 .11 .08 .18 0 .22C-.08 .18 -.17 .11 -.17 0Z";
+const KNIGHT_STARS = [[[0, -0.01]], [[-0.075, -0.03], [0.075, -0.03]], [[-0.08, -0.07], [0.08, -0.07], [0, 0.07]]];
+function knightStar(x, y, r) {
+  let d = "";
+  for (let i = 0; i < 10; i++) {
+    const rr = i % 2 ? r * 0.45 : r, an = -Math.PI / 2 + (i * Math.PI) / 5;
+    d += (i ? "L" : "M") + (x + rr * Math.cos(an)).toFixed(3) + " " + (y + rr * Math.sin(an)).toFixed(3);
+  }
+  return d + "Z";
+}
+function knightMarkup(k) {
+  const rot = k.seat === "tl" || k.seat === "tr" ? 180 : 0;
+  const rim = k.a ? "#f2c14e" : "#a39d92", star = k.a ? "#f2c14e" : "#d6d0c4";
+  const stars = KNIGHT_STARS[k.l - 1].map(([x, y]) => `<path d="${knightStar(x, y, 0.065)}" fill="${star}" stroke="#111" stroke-width="0.014" stroke-linejoin="round"/>`).join("");
+  return (k.a ? `<circle class="kn-halo" r="0.34" fill="url(#pc-halo)"/>` : "") +
+    `<path d="${KNIGHT_SHIELD}" transform="translate(.03 .045) rotate(${rot})" fill="#000" opacity="0.5" filter="url(#pc-sh)"/>` +
+    `<g transform="rotate(${rot})"${k.a ? "" : ' class="kn-off"'}>` +
+    `<path d="${KNIGHT_SHIELD}" fill="currentColor"/>` +
+    `<path d="${KNIGHT_SHIELD}" fill="url(#pc-cone)" opacity="0.55"/>` +
+    `<path d="${KNIGHT_SHIELD}" fill="none" stroke="${rim}" stroke-width="0.032"/>` +
+    `<path d="${KNIGHT_SHIELD}" transform="scale(1.1)" fill="none" stroke="#2b1d12" stroke-width="0.008"/>` +
+    stars + `</g>`;
+}
+function renderKnights(players) {
+  const svg = $("pieces");
+  let layer = svg.querySelector("#layer-knights");
+  if (!layer) {
+    layer = svgEl("g", { id: "layer-knights" });
+    const pings = svg.querySelector("#layer-builds");
+    if (pings) pings.before(layer); else svg.append(layer);
+  }
+  const want = new Map([...knights].map(([id, k]) => [`${id}|${k.seat}|${k.l}|${k.a ? 1 : 0}`, { id, ...k }]));
+  for (const g of [...layer.children]) {
+    if (g.classList.contains("out")) continue;
+    if (want.has(g.dataset.key)) want.delete(g.dataset.key);
+    else { g.classList.add("out"); setTimeout(() => g.remove(), 600); }
+  }
+  for (const [key, k] of want) {
+    const v = model.vertices.find((x) => x.id === k.id);
+    if (!v) continue;
+    const color = players.find((p) => p.seat === k.seat)?.color ?? "#888";
+    const g = svgEl("g", { class: "piece piece-ridder", "data-key": key, transform: `translate(${v.x} ${v.y})` });
+    const pop = svgEl("g", { class: "piece-pop", color });
+    pop.innerHTML = knightMarkup(k);
+    g.append(pop);
+    layer.append(g);
+  }
 }
 
 function updatePoints() {
@@ -750,6 +996,7 @@ function updatePoints() {
     // Zijbalk: hoeveel dorpen, steden en straten deze speler op het bord heeft
     const n = { dorp: 0, stad: 0, straat: 0 };
     for (const b of builds.values()) if (b.seat === panel.dataset.seat && b.kind in n) n[b.kind]++;
+    n.ridder = knightStrength(panel.dataset.seat); // actieve riddersterkte (Burchten en Barbaren)
     panel.querySelectorAll(".pc-n").forEach((s) => { s.textContent = String(n[s.dataset.k]); });
   });
 }
@@ -921,6 +1168,7 @@ function applyConfig(config) {
     panel.style.setProperty("--pc-text", isLightColor(player.color) ? "#2a1a0c" : "#fff");
     // bl en tr: zijbalk links in het vak; br en tl gespiegeld (zie css/style.css)
     panel.classList.toggle("pc-right", panel.dataset.seat === "br" || panel.dataset.seat === "tl");
+    panel.classList.toggle("pc-bb", config.expansion === "bb"); // vier stukken in de zijbalk: compacter
     const item = (k, d) => `<div class="pc-item" title="${k}"><svg viewBox="0 0 28 24" aria-hidden="true"><path d="${d}"></path></svg><span class="pc-n" data-k="${k}">0</span></div>`;
     panel.innerHTML = `
       <div class="pc-side">
@@ -928,6 +1176,7 @@ function applyConfig(config) {
           ${item("dorp", "M4 22 V11 L14 3 L24 11 V22 Z")}
           ${item("stad", "M2 22 V13 L8 8 L14 13 V22 Z M14 22 V7 h2.5 v-3 h2 v3 h2 v-3 h2 v3 h2.5 V22 Z")}
           ${item("straat", "M3 17 L21 5 L25 10 L7 22 Z")}
+          ${config.expansion === "bb" ? item("ridder", "M7 2 H21 V12 C21 17 17.5 20.5 14 22.5 C10.5 20.5 7 17 7 12 Z") : ""}
         </div>
       </div>
       <div class="pc-bar"></div>
@@ -1455,6 +1704,7 @@ function endTurn() {
   Board.setRolled($("tokens"), model, []); FishGrounds.setRolled($("tokens"), model, null); // markering van de worp vervaagt bij beurt eindigen
   Cards.clear();
   DevCards.endTurn(); // gespeelde actiekaarten weg; ridders en punten blijven liggen
+  resolveKnightPending(); // weggeduwde ridder zonder nieuwe plek: naar de dichtstbijzijnde vrije plek
   const prevSeat = curSeat();
   turnIndex = (turnIndex + 1) % turnOrder.length;
   phase = "roll";

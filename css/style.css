@@ -137,8 +137,13 @@ body.sea-fallback { background: radial-gradient(ellipse at center, #0b3a52 0%, #
 @keyframes piece-fade { 0% { opacity: 0; } }
 /* Hostinstelling "Stukken op het bord tonen" uit: echte stukken op tafel, de projectie laat ze weg.
    De lichtpuls bij bouwen (#layer-builds) blijft: die wijst aan waar het stuk moet komen. */
-#layer-roads, #layer-towns { transition: opacity 0.6s ease; }
-body.hide-pieces #layer-roads, body.hide-pieces #layer-towns { opacity: 0; }
+#layer-roads, #layer-towns, #layer-knights { transition: opacity 0.6s ease; }
+body.hide-pieces #layer-roads, body.hide-pieces #layer-towns, body.hide-pieces #layer-knights { opacity: 0; }
+/* Ridders (Burchten en Barbaren, main.js renderKnights): actief = zachte gouden gloed die rustig ademt;
+   inactief = flets */
+.kn-halo { animation: kn-halo 2.8s ease-in-out infinite; }
+@keyframes kn-halo { 50% { opacity: 0.45; } }
+.kn-off { filter: saturate(0.4) brightness(0.72); }
 
 /* ---------- Bord ---------- */
 #table { transition-duration: 1s; }
@@ -373,6 +378,10 @@ body.game-started .player-panel { animation: fade-in 1.5s ease forwards 2.4s; }
 .pc-item { display: flex; flex-direction: column; align-items: center; gap: 1px; line-height: 1; }
 .pc-item svg { width: calc(28 * var(--u)); height: calc(24 * var(--u)); }
 .pc-item path { fill: var(--player-color, #888); stroke: #1c120a; stroke-width: 1.6; stroke-linejoin: round; }
+/* Burchten en Barbaren: vier stukken (ook de actieve riddersterkte), iets compacter */
+.pc-bb .pc-stock { gap: calc(6 * var(--u)); font-size: calc(15 * var(--u)); }
+.pc-bb .pc-item svg { width: calc(22 * var(--u)); height: calc(19 * var(--u)); }
+.pc-item[title="ridder"] svg path { stroke: #f2c14e; }
 
 /* Plekken die js/cards.js en js/devcards.js uitmeten */
 .pc-pile-anchor { inset-inline-start: calc(112 * var(--u)); bottom: calc(12 * var(--u)); width: calc(234 * var(--u)); height: calc(101 * var(--u)); }
