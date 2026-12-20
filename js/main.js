@@ -84,6 +84,7 @@ const BUILD_MAX = { dorp: 5, stad: 4, straat: 13, boot: 15 };
 const BUILD_PLURAL = { dorp: "dorpen", stad: "steden", straat: "straten", boot: "boten" };
 const EDGE_KINDS = new Set(["straat", "boot"]);
 let shipMoveTurn = -1; // turnSerial van de beurt waarin al een boot verzet is (max. 1 per beurt)
+let lastRoll = null;   // laatste worp: { red, yellow, sum, event ("schip"|"blauw"|"groen"|"geel"|null), turn }
 let pirateTurn = -1;   // turnSerial van de beurt waarin de zeerover verzet is: host toont van wie gestolen mag worden
 // Ridders (Burchten en Barbaren, sectie "Ridders"): hoekpunt-id -> { seat, l (1-3), a (actief), turn, act, prom }
 const knights = new Map();
@@ -2035,10 +2036,13 @@ function roll() {
   if (DevCards.busy) { showToast("Even wachten: er wordt een ontwikkelingskaart gespeeld"); return; }
   if (Rover.choosing) { showToast("Eerst de struikrover verzetten, dan dobbelen"); return; }
   // Het bord bepaalt de uitslag; de 3D-stenen worden zo gegooid dat ze daarop landen
-  const d1 = 1 + Math.floor(Math.random() * 6);
-  const d2 = 1 + Math.floor(Math.random() * 6);
+  const d1 = 1 + Math.floor(Math.random() * 6); // bij Burchten en Barbaren de rode steen
+  const d2 = 1 + Math.floor(Math.random() * 6); // de gele steen
+  // Burchten en Barbaren: derde steen = gebeurtenissteen (1-3 schip, 4 blauw, 5 groen, 6 geel; zie EVENT_FACES)
+  const ev = isBB() ? 1 + Math.floor(Math.random() * 6) : 0;
+  lastRoll = { red: d1, yellow: d2, sum: d1 + d2, event: ev ? EVENT_FACES[ev] : null, turn: turnSerial };
   const player = currentPlayer();
-  const resultText = `${player ? player.name : "Worp"}: ${d1} + ${d2} = ${d1 + d2}`;
+  const resultText = `${player ? player.name : "Worp"}: ${d1} + ${d2} = ${d1 + d2}${ev ? ` · ${EVENT_FACES[ev]}` : ""}`;
   phase = "rolled";
   lockUntil = Date.now() + END_TURN_LOCK_MS;
   Board.setRolled($("tokens"), model, []); FishGrounds.setRolled($("tokens"), model, null); // markering van de vorige worp vervaagt
@@ -2046,8 +2050,11 @@ function roll() {
   if (gameConfig.timer.enabled) startTimer();
   broadcastState();
   const landed = () => { showToast(resultText); afterRoll(d1 + d2); };
-  if (!throwDice(player, [d1, d2], landed)) landed();
+  if (!throwDice(player, ev ? [d1, d2, ev] : [d1, d2], landed)) landed();
 }
+// Gebeurtenissteen (Burchten en Barbaren): wat elk vlak betekent. Schip = de Noormannen een boei dichterbij
+// (stap Noormannenspoor), poort = voortgangskaart in die kleur voor wie ver genoeg is (stap voortgangskaarten).
+const EVENT_FACES = { 1: "schip", 2: "schip", 3: "schip", 4: "blauw", 5: "groen", 6: "geel" };
 
 // Na de worp: stenen even laten liggen, verdwijnen (js/dice-fx.js), dan de dans over het bord + finale op de tegel(s)
 const DICE_HOLD_MS = 700;
@@ -2224,7 +2231,7 @@ function throwDice(player, values, onLanded, { exit = true } = {}) {
   diceRoller.onResult = finish;
   DiceFx.begin(fx, { color: player?.color, seat: player?.seat });
   Sea.pause(true); // weer aan in diceRoller.hide()
-  diceRoller.roll(values, { from, landR: g.landR, style: fx.style, slow: fx.slow });
+  diceRoller.roll(values, { from, landR: g.landR, style: fx.style, slow: fx.slow, count: values.length }); // 3 = met gebeurtenissteen
   return true;
 }
 
