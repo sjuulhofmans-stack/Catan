@@ -3,8 +3,8 @@
 // op plek 7 valt het aan (bij de burchtpoort), daarna vaart het terug naar het begin.
 // Getekend in ontwerp-eenheden van de plaquette (viewBox 170 x 34, liggend); de plaquette zelf is 90° tegen de
 // klok in gedraaid, dus op het scherm vaart het schip van boven (x groot) naar beneden (x klein, de poort).
-// Wat er bij de aanval gebeurt (verdedigen, steden verliezen) volgt in de stap "Noormannen vallen aan":
-// main.js krijgt onAttack. Tot de eerste aanval slapen struikrover en zeerover (main.js vraagt Barbarians.awake).
+// Wat er bij de aanval gebeurt (krachtmeting, steden verliezen) doet main.js in onAttack (barbarianAttack,
+// js/barbarian-attack.js). Tot de eerste aanval slapen struikrover en zeerover (main.js vraagt Barbarians.awake).
 const Barbarians = (() => {
   const STEPS = 7;
   const START_X = 154, END_X = 34, GATE_X = 15, MID_Y = 17;
@@ -27,7 +27,7 @@ const Barbarians = (() => {
     `<path d="M-6 14V4a6 6 0 0 1 12 0V14Z" fill="#2a1208"/></g>`;
 
   let root = null, ship = null;
-  let pos = 0, attacks = 0, busy = false, queued = 0, timers = [];
+  let pos = 0, attacks = 0, busy = false, queued = 0, timers = [], gen = 0;
   let onAttackCb = null;
 
   function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
@@ -69,28 +69,34 @@ const Barbarians = (() => {
 
   function reset() {
     timers.forEach(clearTimeout); timers = [];
-    pos = 0; attacks = 0; busy = false; queued = 0;
+    pos = 0; attacks = 0; busy = false; queued = 0; gen++;
     document.getElementById("bb-overview")?.classList.remove("bb-attack");
     render(true);
   }
 
-  // Eén plek dichterbij. onAttack(nr) wordt aangeroepen als het schip de poort bereikt.
+  // Eén plek dichterbij. onAttack(nr) wordt aangeroepen als het schip de poort bereikt; mag een Promise
+  // teruggeven (de krachtmeting), dan wacht het schip daarop. advance() geeft een Promise terug als deze
+  // stap de aanval inluidt (klaar als de aanval afgehandeld is), anders null.
   function advance({ onAttack } = {}) {
     if (onAttack) onAttackCb = onAttack;
-    if (busy) { queued++; return; } // een aanval (of de terugvaart) loopt nog: daarna alsnog
+    if (busy) { queued++; return null; } // een aanval (of de terugvaart) loopt nog: daarna alsnog
     pos = Math.min(STEPS, pos + 1);
     render(false);
-    if (pos < STEPS) return;
+    if (pos < STEPS) return null;
     busy = true;
-    later(attack, SAIL_MS);
+    return new Promise((res) => later(() => attack(res), SAIL_MS));
   }
 
-  function attack() {
+  async function attack(done) {
     attacks++;
     const panel = document.getElementById("bb-overview");
     panel?.classList.add("bb-attack");
     root?.querySelector(".bb-gate")?.classList.add("lit");
-    onAttackCb?.(attacks);
+    const t0 = performance.now();
+    const myGen = gen;
+    try { await onAttackCb?.(attacks); } catch (e) { console.error(e); }
+    done?.();
+    if (myGen !== gen) return; // intussen reset (terug naar het menu)
     later(() => {
       panel?.classList.remove("bb-attack");
       root?.querySelector(".bb-gate")?.classList.remove("lit");
@@ -104,7 +110,7 @@ const Barbarians = (() => {
         busy = false;
         if (queued > 0) { queued--; advance(); }
       }, TURN_MS * 2 + BACK_MS);
-    }, ATTACK_MS);
+    }, Math.max(0, ATTACK_MS - (performance.now() - t0)));
   }
 
   return {

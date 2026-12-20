@@ -95,6 +95,9 @@ const builds = new Map();
 let buildHistory = []; // [{ id, prev }] voor "ongedaan maken"
 let withPhones = true; // false = testbord (staat hier: devUsed/sendDev gebruiken hem al bij het laden)
 let devTurn = -1;      // turnSerial van de beurt waarin al een ontwikkelingskaart gespeeld is (max. 1 per beurt, niet op het testbord)
+const defenders = new Map(); // seat -> aantal keer "Beschermer van Gennep" (Noormannenaanval; staat hier: pointsOf draait al bij het laden)
+let attackBusy = false;      // Noormannenaanval loopt: niet bouwen, geen beurt eindigen
+let plunderPending = null;   // { seat, options: [stad-id], resolve } de host kiest welke stad een dorp wordt
 let turnSerial = 0;    // telt elke beurtwissel; ongedaan maken en weghalen alleen binnen de huidige beurt (staat hier: sendBuilds gebruikt hem al bij het laden)
 // Hostinstelling "stukken tonen" (zie sendHostSettings; staat hier: sendBoardToHost draait al bij het laden)
 const SHOW_PIECES_KEY = "hexbord-stukken-tonen";
@@ -116,7 +119,8 @@ function resetBuilds() {
 function pointsOf(seat) {
   let n = 0;
   for (const b of builds.values()) if (b.seat === seat) n += BUILD_POINTS[b.kind];
-  return n + DevCards.vpOf(seat); // + gespeelde overwinningspuntkaarten
+  // + gespeelde overwinningspuntkaarten + Beschermer van Gennep (Noormannen afgeslagen, 1 punt per kaart)
+  return n + DevCards.vpOf(seat) + (defenders.get(seat) ?? 0);
 }
 
 function buildList() {
@@ -334,6 +338,9 @@ function handleHostMessage(msg) {
     broadcastState();
     return;
   }
+  // Noormannen: de host kiest welke stad geplunderd wordt; tijdens de aanval verder niets bouwen
+  if (msg.type === "plunder") { choosePlunder(msg.id); broadcastState(); return; }
+  if (attackBusy) { rejectHost("Even wachten: de Noormannen vallen aan"); return; }
   if (phase === "startroll" || phase === "busy") { rejectHost("Eerst wordt gedobbeld wie begint"); return; }
   if (msg.type === "dev") { playDevCard(msg.card); return; }
   const cur = currentPlayer();
@@ -1314,16 +1321,19 @@ function showScreen(name, fade = false) {
 
 // ---------- Spel starten ----------
 let gameStarted = false;
+let gameSerial = 0; // telt elk potje (een lopende Noormannenaanval stopt als er intussen een nieuw potje is)
 let autoStartTimer = null;
 
 function startGame() {
   if (gameStarted) return;
   gameStarted = true;
+  gameSerial++;
   clearTimeout(autoStartTimer);
   Music.stop(); // menumuziek fadet weg
   $("test-controls").hidden = playDiceMode() !== "none"; // testbord of zonder dobbeltelefoons: knop onderin
   resetTurns();
   Barbarians.reset(); // Noormannenschip terug naar het begin van het spoor
+  stopAttack(); defenders.clear(); // Noormannenaanval: overlay weg, geen beschermers
   initDice(); // nu pas de 3D-dobbelstenen (WebGL), zie initDice
   DevCards.newGame(model, { enabled: !isBB() }); // stapel ontwikkelingskaarten volgens het menu (niet bij Burchten en Barbaren)
   sendDev();
@@ -1713,7 +1723,9 @@ function broadcastState() {
       victims: pirateVictims() }, // dorpen/steden aan zijn vak (deze beurt verzet): daar mag gestolen worden
     devBusy: DevCards.busy, // er wordt een ontwikkelingskaart gespeeld
     treasureRoads, // schat: zoveel straten moet de speler aan de beurt nog bouwen
-    barbarians: isBB() ? { pos: Barbarians.pos, attacks: Barbarians.attacks } : null, // Noormannenspoor (n / 7)
+    // Noormannenspoor (n / 7); attacking = krachtmeting loopt; plunder = de host kiest welke stad een dorp wordt
+    barbarians: isBB() ? { pos: Barbarians.pos, attacks: Barbarians.attacks, attacking: attackBusy,
+      plunder: plunderPending && { seat: plunderPending.seat, options: plunderPending.options } } : null,
   });
   renderTestControls();
 }
@@ -1791,6 +1803,8 @@ function endTurn() {
   if (phase !== "rolled" || Date.now() < lockUntil) return;
   if (DevCards.busy) { showToast("Even wachten: er wordt een ontwikkelingskaart gespeeld"); return; }
   if (Treasures.busy) { showToast("Even wachten: er duikt een schat op"); return; }
+  if (plunderPending && !Lobby.getSlots().host) choosePlunder(plunderPending.options[0]); // geen host meer: dan de eerste stad
+  if (attackBusy || Barbarians.busy && Barbarians.pos >= 7) { showToast("Even wachten: de Noormannen vallen aan"); return; }
   if (treasureRoads > 0 && Lobby.getSlots().host) {
     showToast(`Eerst ${treasureRoads === 2 ? "de 2 straten" : "de straat"} van de schat bouwen`);
     return;
@@ -2057,8 +2071,10 @@ function roll() {
   const landed = () => {
     showToast(resultText);
     // Schip op de gebeurtenissteen: de Noormannen varen een plek dichterbij (js/barbarians.js)
-    if (lastRoll.event === "schip" && isBB()) { Barbarians.advance({ onAttack: barbarianAttack }); broadcastState(); }
-    afterRoll(d1 + d2);
+    // Bereikt het de poort, dan eerst de aanval (krachtmeting) en pas daarna opbrengst/lichtdans/7
+    const attack = lastRoll.event === "schip" && isBB() ? Barbarians.advance({ onAttack: barbarianAttack }) : null;
+    if (lastRoll.event === "schip" && isBB()) broadcastState();
+    afterRoll(d1 + d2, attack);
   };
   if (!throwDice(player, ev ? [d1, d2, ev] : [d1, d2], landed)) landed();
 }
@@ -2066,11 +2082,105 @@ function roll() {
 // (stap Noormannenspoor), poort = voortgangskaart in die kleur voor wie ver genoeg is (stap voortgangskaarten).
 const EVENT_FACES = { 1: "schip", 2: "schip", 3: "schip", 4: "blauw", 5: "groen", 6: "geel" };
 
-// De Noormannen bereiken de burchtpoort (plek 7 van het spoor). Verdedigen en steden verliezen volgen in de
-// stap "Noormannen vallen aan"; nu alleen: vanaf de eerste aanval zijn struikrover en zeerover wakker.
-function barbarianAttack() {
+// ---------- De Noormannen vallen aan (Burchten en Barbaren, stap 8; variant A "Krachtmeting") ----------
+// Het schip bereikt de burchtpoort (plek 7). Noormannen = aantal steden op het bord, ridders = som van de
+// niveaus van alle actieve ridders. Genoeg ridders: wie het meest bijdroeg wordt "Beschermer van Gennep"
+// (1 punt, defenders); bij gelijkspel krijgt elk van hen een voortgangskaart naar keuze (pakken de spelers zelf).
+// Te weinig: elke speler met minstens één stad en de minste ridderkracht verliest een stad (wordt een dorp);
+// heeft hij er meer, dan kiest de host welke (plunder). Daarna worden alle ridders inactief.
+// Productie, lichtdans en een eventuele 7 komen pas na de aanval (roll wacht op de Promise).
+// (attackBusy, plunderPending en defenders staan bovenin: broadcastState/pointsOf gebruiken ze al bij het laden)
+
+function screenOf(vertexId) {
+  const v = vertexById(vertexId), m = $("pieces").getScreenCTM();
+  if (!v || !m) return { x: innerWidth / 2, y: innerHeight / 2 };
+  const p = new DOMPoint(v.x, v.y).matrixTransform(m);
+  return { x: p.x, y: p.y };
+}
+
+function scoreTarget(seat) {
+  const el = document.querySelector(`.player-panel[data-seat="${seat}"] .pc-score`) ?? document.querySelector(`.player-panel[data-seat="${seat}"]`);
+  const r = el?.getBoundingClientRect();
+  return { target: r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : { x: innerWidth / 2, y: innerHeight / 2 }, rot: seat[0] === "t" ? 180 : 0 };
+}
+
+async function barbarianAttack() {
   if (!gameStarted) return;
+  const myGame = gameSerial;
+  const alive = () => gameStarted && gameSerial === myGame;
+  const players = gameConfig.players;
+  const cities = [...builds].filter(([, b]) => b.kind === "stad");
+  const actives = [...knights].filter(([, k]) => k.a);
+  const per = new Map(players.map((p) => [p.seat, { p, cities: [], k: 0 }]));
+  for (const [id, b] of cities) per.get(b.seat)?.cities.push(id);
+  for (const [, k] of actives) { const r = per.get(k.seat); if (r) r.k += k.l; }
+  const strength = actives.reduce((n, [, k]) => n + k.l, 0);
+  const safe = strength >= cities.length;
+  attackBusy = true;
   broadcastState();
+  // Penningen: een rode per stad, een gouden per niveau van elke actieve ridder (vanaf het stuk zelf)
+  const reds = cities.map(([id]) => screenOf(id));
+  const golds = actives.flatMap(([id, k]) => Array.from({ length: k.l }, () => screenOf(id)));
+  await BarbarianAttack.start({ reds, golds, safe });
+  if (!alive()) return;
+  if (safe) {
+    const best = Math.max(0, ...[...per.values()].map((r) => r.k));
+    const top = best > 0 ? [...per.values()].filter((r) => r.k === best) : [];
+    if (top.length === 1) {
+      const seat = top[0].p.seat;
+      await BarbarianAttack.cards([{ kind: "beschermer", ...scoreTarget(seat) }]);
+      if (!alive()) return;
+      defenders.set(seat, (defenders.get(seat) ?? 0) + 1);
+      showToast(`${top[0].p.name} is Beschermer van Gennep`);
+    } else if (top.length > 1) {
+      await BarbarianAttack.cards(top.map((r) => ({ kind: "voortgang", ...scoreTarget(r.p.seat) })));
+      if (!alive()) return;
+    }
+  } else {
+    const withCity = [...per.values()].filter((r) => r.cities.length > 0);
+    const min = Math.min(...withCity.map((r) => r.k));
+    for (const r of withCity.filter((r) => r.k === min)) {
+      let id = r.cities[0];
+      if (r.cities.length > 1 && Lobby.getSlots().host) {
+        const unmark = BarbarianAttack.mark(r.cities.map(screenOf));
+        id = await new Promise((resolve) => {
+          plunderPending = { seat: r.p.seat, options: r.cities, resolve };
+          broadcastState();
+        });
+        plunderPending = null;
+        unmark();
+        if (!alive()) return;
+      }
+      await BarbarianAttack.burn(screenOf(id));
+      if (!alive()) return;
+      const b = builds.get(id);
+      if (b?.kind === "stad") { const { from, ...rest } = b; builds.set(id, { ...rest, kind: "dorp" }); }
+      renderPieces(); updatePoints(); sendBuilds();
+      showToast(`De Noormannen plunderen een stad van ${r.p.name}`);
+    }
+  }
+  // Alle ridders gaan naar huis (inactief); niets van voor de aanval terug te draaien
+  for (const [id, k] of knights) if (k.a) knights.set(id, { ...k, a: false });
+  buildHistory.push({ barrier: true, turn: -1 });
+  renderPieces(); updatePoints(); sendBuilds(); checkSpecials();
+  BarbarianAttack.end();
+  attackBusy = false;
+  broadcastState();
+}
+
+// Host: welke stad wordt geplunderd (bij meer dan één stad)
+function choosePlunder(id) {
+  if (!plunderPending) { rejectHost("Er hoeft nu geen stad gekozen te worden"); return; }
+  if (!plunderPending.options.includes(id)) { rejectHost("Tik een van de rood omcirkelde steden aan"); return; }
+  const { resolve } = plunderPending;
+  plunderPending = null;
+  resolve(id);
+}
+
+function stopAttack() {
+  if (plunderPending) { const { resolve, options } = plunderPending; plunderPending = null; resolve(options[0]); }
+  attackBusy = false;
+  BarbarianAttack.stop();
 }
 
 // Na de worp: stenen even laten liggen, verdwijnen (js/dice-fx.js), dan de dans over het bord + finale op de tegel(s)
@@ -2085,7 +2195,8 @@ function clearAfterRoll() {
   Glow.stop();
 }
 
-function afterRoll(sum) {
+// wait: Promise (Noormannenaanval) waarop de lichtdans wacht; de stenen verdwijnen wel meteen
+function afterRoll(sum, wait = null) {
   clearAfterRoll();
   // Bij een 7: na de lichtdans de rover laten verplaatsen door de speler die gooide
   // Anders: na de lichtdans blijven de gegooide tegels rustig gemarkeerd tot de volgende worp
@@ -2102,7 +2213,11 @@ function afterRoll(sum) {
     : { onDone: markRolled };
   // Volgorde: stenen verdwijnen en tegelijk begint de lichtdans op de tegels (Glow).
   // (Het grote getal na de worp, "Inslag", is op verzoek weggehaald.)
-  const showNumber = () => { if (gameStarted) Glow.play(sum, opts); };
+  const showNumber = () => {
+    if (!wait) { if (gameStarted) Glow.play(sum, opts); return; }
+    const game = gameSerial;
+    wait.then(() => { if (gameStarted && gameSerial === game && phase === "rolled") Glow.play(sum, opts); });
+  };
   if (!diceRoller) { showNumber(); return; } // zonder 3D-stenen meteen het getal
   // Eigen verdwijn-effect (wegzinken of rookwolk)
   if (DiceFx.exit && !diceRoller.lost) {
@@ -2366,7 +2481,9 @@ function goToMainMenu() {
   DevCards.clear();
   Treasures.clear();
   treasureRoads = 0;
+  gameSerial++;
   Barbarians.reset();
+  stopAttack(); defenders.clear();
   setTimeout(() => { if (!gameStarted) Boats.stop(); }, 1000); // na het uitfaden van het bord
   Lobby.close();
   $("side-host").hidden = true;

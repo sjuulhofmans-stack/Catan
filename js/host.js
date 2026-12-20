@@ -664,8 +664,10 @@ function renderKnights() {
   if (!layer || !board) return;
   layer.replaceChildren();
   const ring = (id, cls, r = 0.27) => { const v = vById.get(id); if (v) layer.append(el("circle", { class: cls, cx: v.x, cy: v.y, r: r * board.size })); };
+  // Noormannen: de steden waaruit gekozen wordt (welke wordt een dorp) pulseren rood
+  if (barbarians?.plunder) barbarians.plunder.options.forEach((id) => ring(id, "h-plunder", 0.36));
   // Markeringen: wat er met het gekozen gereedschap kan
-  if (knightPending) {
+  else if (knightPending) {
     for (const id of knightPending.options) if (vertexFree(id)) ring(id, "h-kn-go", 0.2);
   } else if (tool === "activeer") {
     knights.filter((k) => k.seat === buildSeat && !k.a).forEach((k) => ring(k.id, "h-target"));
@@ -780,6 +782,10 @@ function renderTurn() {
       sub = setup.dorp >= nd && st >= ns && setup.straat >= n
         ? "Klaar: speler eindigt de beurt"
         : [nd && `Dorp ${Math.min(setup.dorp, nd)}/${nd}`, ns && `stad ${Math.min(st, ns)}/${ns}`, `straat/boot ${Math.min(setup.straat, n)}/${n}`].filter(Boolean).join(" · ").replace(/^./, (c) => c.toUpperCase());
+    } else if (barbarians?.plunder) {
+      sub = `Noormannen! ${board?.players.find((p) => p.seat === barbarians.plunder.seat)?.name ?? "?"}: tik de stad die een dorp wordt`;
+    } else if (barbarians?.attacking) {
+      sub = "De Noormannen vallen aan!";
     } else if (treasureRoads > 0) {
       sub = `Schat! Bouw nog ${treasureRoads === 2 ? "2 straten" : "1 straat"}`;
     } else if (roverActive()) {
@@ -792,7 +798,7 @@ function renderTurn() {
     } else if (tool === "inzet" && knightPick) {
       sub = "Ridder: tik waarheen (of de struikrover)";
     } else if (barbarians && phase !== "setup") {
-      sub = barbarians.pos >= 7 ? "De Noormannen vallen aan!" : `Noormannen ${barbarians.pos} / 7`;
+      sub = barbarians.attacking || barbarians.pos >= 7 ? "De Noormannen vallen aan!" : `Noormannen ${barbarians.pos} / 7`;
     }
     $("turn-text").textContent = text;
     $("turn-sub").textContent = sub;
@@ -873,6 +879,15 @@ function onTap(e) {
   if (!board) return;
   const p = toLocal(e);
   if (!p) return;
+  // Noormannen plunderen: tik een van de rood omcirkelde steden aan
+  if (started && barbarians?.plunder) {
+    const opts = barbarians.plunder.options.map((id) => vById.get(id)).filter(Boolean);
+    let best = null, bd = SNAP * 1.6 * board.size;
+    for (const v of opts) { const d = Math.hypot(v.x - p.x, v.y - p.y); if (d < bd) { bd = d; best = v; } }
+    if (best) send({ type: "plunder", id: best.id }); else flash("Tik een van de rode steden aan");
+    return;
+  }
+  if (started && barbarians?.attacking) { flash("Even wachten: de Noormannen vallen aan"); return; }
   if (started && roverActive()) { roverTap(p); return; } // na een 7: eerst de struikrover (of de zeerover)
   const built = (id) => builds.find((b) => b.id === id);
   if (tool !== "weg" && knightTap(p)) return;
