@@ -1032,12 +1032,15 @@ function buildOverview() {
   const el = $("bb-overview");
   el.hidden = !isBB();
   ovShown = { verdict: null };
-  if (el.hidden) { el.innerHTML = ""; return; }
+  if (el.hidden) { el.innerHTML = ""; Barbarians.mount(null); return; }
   const col = (k, icon, label) => `<div class="ov-col">${icon}<b class="ov-n ov-fit" data-k="${k}">0</b><span class="ov-l ov-fit">${label}</span></div>`;
-  el.innerHTML = col("steden", OV_ICON.stad, "Steden") +
+  // Bovenaan (tegen de schermrand) de geul van het Noormannenspoor (js/barbarians.js), daaronder de kolommen
+  el.innerHTML = `<div class="ov-track"></div><div class="ov-cols">` +
+    col("steden", OV_ICON.stad, "Steden") +
     col("inact", OV_ICON.shield("#77716a", "#2a2522", "#cfc8bb"), "Inactief") +
     col("act", OV_ICON.shield("#d9a93f", "#4a2a08", "#fff3c4"), "Actief") +
-    `<div class="ov-col ov-verdict"></div>`;
+    `<div class="ov-col ov-verdict"></div></div>`;
+  Barbarians.mount(el.querySelector(".ov-track"));
   updateOverview();
   document.fonts?.ready.then(fitOverview); // Cinzel kan later binnenkomen: dan opnieuw passen
 }
@@ -1320,6 +1323,7 @@ function startGame() {
   Music.stop(); // menumuziek fadet weg
   $("test-controls").hidden = playDiceMode() !== "none"; // testbord of zonder dobbeltelefoons: knop onderin
   resetTurns();
+  Barbarians.reset(); // Noormannenschip terug naar het begin van het spoor
   initDice(); // nu pas de 3D-dobbelstenen (WebGL), zie initDice
   DevCards.newGame(model, { enabled: !isBB() }); // stapel ontwikkelingskaarten volgens het menu (niet bij Burchten en Barbaren)
   sendDev();
@@ -1709,6 +1713,7 @@ function broadcastState() {
       victims: pirateVictims() }, // dorpen/steden aan zijn vak (deze beurt verzet): daar mag gestolen worden
     devBusy: DevCards.busy, // er wordt een ontwikkelingskaart gespeeld
     treasureRoads, // schat: zoveel straten moet de speler aan de beurt nog bouwen
+    barbarians: isBB() ? { pos: Barbarians.pos, attacks: Barbarians.attacks } : null, // Noormannenspoor (n / 7)
   });
   renderTestControls();
 }
@@ -2039,7 +2044,7 @@ function roll() {
   const d1 = 1 + Math.floor(Math.random() * 6); // bij Burchten en Barbaren de rode steen
   const d2 = 1 + Math.floor(Math.random() * 6); // de gele steen
   // Burchten en Barbaren: derde steen = gebeurtenissteen (1-3 schip, 4 blauw, 5 groen, 6 geel; zie EVENT_FACES)
-  const ev = isBB() ? 1 + Math.floor(Math.random() * 6) : 0;
+  const ev = !isBB() ? 0 : Barbarians.debug.ship ? 1 : 1 + Math.floor(Math.random() * 6);
   lastRoll = { red: d1, yellow: d2, sum: d1 + d2, event: ev ? EVENT_FACES[ev] : null, turn: turnSerial };
   const player = currentPlayer();
   const resultText = `${player ? player.name : "Worp"}: ${d1} + ${d2} = ${d1 + d2}${ev ? ` · ${EVENT_FACES[ev]}` : ""}`;
@@ -2049,12 +2054,24 @@ function roll() {
   Cards.clear();
   if (gameConfig.timer.enabled) startTimer();
   broadcastState();
-  const landed = () => { showToast(resultText); afterRoll(d1 + d2); };
+  const landed = () => {
+    showToast(resultText);
+    // Schip op de gebeurtenissteen: de Noormannen varen een plek dichterbij (js/barbarians.js)
+    if (lastRoll.event === "schip" && isBB()) { Barbarians.advance({ onAttack: barbarianAttack }); broadcastState(); }
+    afterRoll(d1 + d2);
+  };
   if (!throwDice(player, ev ? [d1, d2, ev] : [d1, d2], landed)) landed();
 }
 // Gebeurtenissteen (Burchten en Barbaren): wat elk vlak betekent. Schip = de Noormannen een boei dichterbij
 // (stap Noormannenspoor), poort = voortgangskaart in die kleur voor wie ver genoeg is (stap voortgangskaarten).
 const EVENT_FACES = { 1: "schip", 2: "schip", 3: "schip", 4: "blauw", 5: "groen", 6: "geel" };
+
+// De Noormannen bereiken de burchtpoort (plek 7 van het spoor). Verdedigen en steden verliezen volgen in de
+// stap "Noormannen vallen aan"; nu alleen: vanaf de eerste aanval zijn struikrover en zeerover wakker.
+function barbarianAttack() {
+  if (!gameStarted) return;
+  broadcastState();
+}
 
 // Na de worp: stenen even laten liggen, verdwijnen (js/dice-fx.js), dan de dans over het bord + finale op de tegel(s)
 const DICE_HOLD_MS = 700;
@@ -2078,8 +2095,11 @@ function afterRoll(sum) {
     FishGrounds.setRolled($("tokens"), model, sum);
     Cards.give(model, builds, sum, Rover.tile); // grondstof- en viskaarten vliegen naar de spelers (js/cards.js)
   };
-  // Burchten en Barbaren: bij een 7 kiest de speler struikrover óf zeerover
-  const opts = sum === 7 ? { onDone: () => { if (gameStarted && phase === "rolled") moveRover({ pirate: isBB() }); } } : { onDone: markRolled };
+  // Burchten en Barbaren: bij een 7 kiest de speler struikrover óf zeerover, maar pas na de eerste aanval
+  // van de Noormannen (daarvoor slapen ze: alleen de donkere dans; kaarten afleggen doen de spelers zelf)
+  const opts = sum === 7
+    ? { onDone: () => { if (gameStarted && phase === "rolled" && (!isBB() || Barbarians.awake)) moveRover({ pirate: isBB() }); } }
+    : { onDone: markRolled };
   // Volgorde: stenen verdwijnen en tegelijk begint de lichtdans op de tegels (Glow).
   // (Het grote getal na de worp, "Inslag", is op verzoek weggehaald.)
   const showNumber = () => { if (gameStarted) Glow.play(sum, opts); };
@@ -2346,6 +2366,7 @@ function goToMainMenu() {
   DevCards.clear();
   Treasures.clear();
   treasureRoads = 0;
+  Barbarians.reset();
   setTimeout(() => { if (!gameStarted) Boats.stop(); }, 1000); // na het uitfaden van het bord
   Lobby.close();
   $("side-host").hidden = true;

@@ -406,22 +406,25 @@ body.game-started .player-panel { animation: fade-in 1.5s ease forwards 2.4s; }
 
 /* ---------- Overzicht links tussen de spelers (Burchten en Barbaren, main.js updateOverview) ----------
    Variant A "Plaquette" uit het plan-artifact: mahonie met gouden inlegrand, vier even brede kolommen
-   (steden, inactieve ridders, actieve ridders, oordeel). Ontworpen als liggend vak van 184 x 96 ontwerp-px
+   (steden, inactieve ridders, actieve ridders, oordeel). Ontworpen als liggend vak van 184 x 136 ontwerp-px
    (--u zoals de spelershoeken) en 90° tegen de klok in gedraaid: de bovenkant ligt tegen de linkerrand, de
-   voet van de tekst wijst naar het bord. 184 past in de vrije ruimte tussen de zijbalken (833 - 2 x 318 = 197). */
+   voet van de tekst wijst naar het bord. 184 past in de vrije ruimte tussen de zijbalken (833 - 2 x 318 = 197).
+   Bovenaan (dus tegen de schermrand) de geul van het Noormannenspoor (js/barbarians.js, variant E "zijstrook
+   links met overzicht"), daaronder de kolommen. */
 .bb-ov {
   --u: 0.12vmin;
   --gold: #d9ae48;
   --wa: #521b11;
   --wb: #7e3322;
   position: absolute;
-  left: calc(-44 * var(--u));           /* (96 - 184) / 2: na het draaien ligt de bovenkant precies tegen de rand */
-  top: calc(50% - 48 * var(--u));
+  left: calc(-24 * var(--u));           /* (136 - 184) / 2: na het draaien ligt de bovenkant precies tegen de rand */
+  top: calc(50% - 68 * var(--u));
   width: calc(184 * var(--u));
-  height: calc(96 * var(--u));
+  height: calc(136 * var(--u));
   transform: rotate(-90deg);
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: calc(34 * var(--u)) minmax(0, 1fr);
+  row-gap: calc(5 * var(--u));
   padding: calc(9 * var(--u)) calc(7 * var(--u)) calc(8 * var(--u));
   border-radius: 0 0 calc(12 * var(--u)) calc(12 * var(--u));
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.12), transparent 45%),
@@ -435,6 +438,38 @@ body.game-started .player-panel { animation: fade-in 1.5s ease forwards 2.4s; }
   overflow: hidden;
 }
 body.game-started .bb-ov { animation: fade-in 1.5s ease forwards 2.4s; }
+.ov-cols {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  min-height: 0;
+  border-top: calc(1 * var(--u)) solid rgba(217, 174, 72, 0.5);
+  padding-top: calc(3 * var(--u));
+}
+/* Noormannenspoor: geul met gaten, burchtpoort en drakenschip (js/barbarians.js) */
+.ov-track { min-height: 0; }
+.bb-track { display: block; width: 100%; height: 100%; overflow: visible; }
+.bb-water { fill: #1f5f80; stroke: #2a1208; stroke-width: 1.2; }
+.bb-wave { fill: none; stroke: #bfe6ff; stroke-width: 0.8; stroke-dasharray: 5 9; opacity: 0.45; animation: bb-wave 2.4s linear infinite; }
+@keyframes bb-wave { to { stroke-dashoffset: 14; } }
+.bb-hole-off { fill: #0f3550; stroke: #d9ae48; stroke-width: 1.3; }
+.bb-hole-on { fill: #f6d77e; stroke: #fff3c4; stroke-width: 1; opacity: 0; transition: opacity 0.6s ease; filter: drop-shadow(0 0 1.5px rgba(255, 220, 120, 0.9)); }
+.bb-hole.lit .bb-hole-on { opacity: 1; }
+.bb-gate-glow { fill: #ff4a3d; opacity: 0; transition: opacity 0.4s ease; filter: blur(3px); mix-blend-mode: screen; }
+.bb-gate.lit .bb-gate-glow { opacity: 0.75; animation: bb-pulse 0.7s ease-in-out infinite; }
+@keyframes bb-pulse { 50% { opacity: 0.3; } }
+.bb-ship { transform-box: view-box; transform-origin: 0 0; }
+.bb-ship-bob { animation: bb-bob 3.2s ease-in-out infinite; }
+@keyframes bb-bob { 50% { transform: rotate(4deg) translateY(0.6px); } }
+.bb-oar { transform-box: fill-box; transform-origin: center; animation: bb-oar 1.2s ease-in-out infinite; }
+@keyframes bb-oar { 50% { transform: skewX(22deg); } }
+.bb-rings circle { fill: none; stroke: #ff4a3d; stroke-width: 2; opacity: 0; transform-box: fill-box; transform-origin: center; }
+.bb-attack .bb-rings circle { animation: bb-ring 1.3s ease-out infinite; }
+.bb-attack .bb-rings circle:nth-child(2) { animation-delay: 0.43s; stroke: #ffb02e; }
+.bb-attack .bb-rings circle:nth-child(3) { animation-delay: 0.86s; }
+@keyframes bb-ring { from { transform: scale(0.4); opacity: 1; } to { transform: scale(3); opacity: 0; } }
+/* Aanval: de plaquette schudt (translate, zodat de draaiing van transform blijft staan) */
+body.game-started .bb-ov.bb-attack { animation: fade-in 0s forwards, bb-shake 0.22s linear 6; }
+@keyframes bb-shake { 25% { translate: calc(2 * var(--u)) calc(-1.5 * var(--u)); } 75% { translate: calc(-2 * var(--u)) calc(1.5 * var(--u)); } }
 .ov-col {
   min-width: 0;
   overflow: hidden;

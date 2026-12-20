@@ -155,6 +155,7 @@ function onMessage(msg) {
       if (!roverActive()) { roverPick = null; piratePick = null; }
       roverSent = false;
       devBusy = Boolean(msg.devBusy);
+      barbarians = msg.barbarians || null; // Burchten en Barbaren: Noormannenspoor { pos, attacks }
       // Schat "2 straten": meteen het gereedschap Straat kiezen
       if ((msg.treasureRoads || 0) > treasureRoads && tool !== "straat") selectTool("straat");
       treasureRoads = msg.treasureRoads || 0;
@@ -199,6 +200,7 @@ function onMessage(msg) {
 // Knop "Kaart": paneel met de kaarten die meedoen; tik = kiezen, "Spelen" = naar het bord (voor de speler aan de beurt)
 let devCards = [];         // [{ id, name, vp, left, total }]
 let devBusy = false;       // bord speelt nog een kaart af
+let barbarians = null;     // Burchten en Barbaren: Noormannenspoor { pos, attacks } (null = basisspel)
 let devUsed = false;       // deze beurt al een kaart gespeeld (max. 1 per beurt; testbord: altijd false)
 let devOpen = false;
 let devPick = null;
@@ -789,6 +791,8 @@ function renderTurn() {
       sub = `Ridder van ${board?.players.find((p) => p.seat === knightPending.seat)?.name ?? "?"} weggeduwd: tik een nieuwe plek aan`;
     } else if (tool === "inzet" && knightPick) {
       sub = "Ridder: tik waarheen (of de struikrover)";
+    } else if (barbarians && phase !== "setup") {
+      sub = barbarians.pos >= 7 ? "De Noormannen vallen aan!" : `Noormannen ${barbarians.pos} / 7`;
     }
     $("turn-text").textContent = text;
     $("turn-sub").textContent = sub;
