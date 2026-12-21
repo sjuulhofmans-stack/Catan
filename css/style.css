@@ -415,12 +415,12 @@ body.game-started .player-panel { animation: fade-in 1.5s ease forwards 2.4s; }
    (steden, inactieve ridders, actieve ridders, oordeel). Ontworpen als liggend vak van 184 x 136 ontwerp-px
    (--u zoals de spelershoeken) en 90° tegen de klok in gedraaid: de bovenkant ligt tegen de linkerrand, de
    voet van de tekst wijst naar het bord. Sinds de lage spelershoeken (2026-12-21) is de vrije ruimte langs de
-   zijkant 833 - 2 x 127 = 579 spelershoek-px; de plaquette staat daarom op --u = 1,6 x die van de hoeken
-   (184 x 1,6 = 294). Groter/kleiner = alleen --u hieronder.
+   zijkant 833 - 2 x 127 = 579 spelershoek-px; de plaquette staat daarom op --u = 2 x die van de hoeken
+   (184 x 2 = 368). Groter/kleiner = alleen --u hieronder.
    Bovenaan (dus tegen de schermrand) de geul van het Noormannenspoor (js/barbarians.js, variant E "zijstrook
    links met overzicht"), daaronder de kolommen. */
 .bb-ov {
-  --u: 0.192vmin;
+  --u: 0.24vmin;
   --gold: #d9ae48;
   --wa: #521b11;
   --wb: #7e3322;
