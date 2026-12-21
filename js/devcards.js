@@ -214,7 +214,8 @@ const DevCards = (() => {
     }
     el.replaceChildren();
     if (!groups.length) return null;
-    // Vaste plek op de onderbalk van de spelershoek, zo breed als 3 kaarten; meer groepen schuiven over elkaar
+    // Vaste plek boven de plank van de spelershoek naast de zeshoek, zo breed als 3 kaarten; meer groepen
+    // schuiven over elkaar (de hand van deze beurt schuift erachter, cards.js)
     const slotEl = panelEl.querySelector(".pc-pile-anchor") || panelEl;
     const area = slotEl.getBoundingClientRect();
     const G = groups.length;

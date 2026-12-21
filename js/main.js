@@ -88,6 +88,9 @@ let lastRoll = null;   // laatste worp: { red, yellow, sum, event ("schip"|"blau
 let pirateTurn = -1;   // turnSerial van de beurt waarin de zeerover verzet is: host toont van wie gestolen mag worden
 // Ridders (Burchten en Barbaren, sectie "Ridders"): hoekpunt-id -> { seat, l (1-3), a (actief), turn, act, prom }
 const knights = new Map();
+// Stadsverbeteringen (Burchten en Barbaren): stoel -> [handel, politiek, wetenschap], niveau 0-5; op de plank
+// in de spelershoek als drie sporen van 5 vakjes. Wordt gevuld in de stap stadsverbeteringen.
+const improvements = new Map();
 const KNIGHT_PER_LEVEL = 2; // per speler max. 2 gewone, 2 sterke en 2 machtige ridders
 let knightPending = null; // weggeduwde ridder die nog een nieuwe plek moet krijgen: { seat, k, from, options }
 let treasureRoads = 0; // schat "2 straten": zoveel straten moet de speler aan de beurt nog bouwen (js/treasures.js)
@@ -107,6 +110,7 @@ document.body.classList.toggle("hide-pieces", !showPieces);
 function resetBuilds() {
   builds.clear();
   knights.clear();
+  improvements.clear();
   knightPending = null;
   buildHistory = [];
   // Stukkenlaag leeg en op dezelfde viewBox als het bord (newBoard roept dit na Board.render aan)
@@ -1014,11 +1018,20 @@ function updatePoints() {
   document.querySelectorAll(".player-panel").forEach((panel) => {
     const el = panel.querySelector(".player-points");
     if (el && cfg) el.textContent = String(pointsOf(panel.dataset.seat));
-    // Zijbalk: hoeveel dorpen, steden en straten deze speler op het bord heeft
-    const n = { dorp: 0, stad: 0, straat: 0 };
-    for (const b of builds.values()) if (b.seat === panel.dataset.seat && b.kind in n) n[b.kind]++;
-    n.ridder = knightStrength(panel.dataset.seat); // actieve riddersterkte (Burchten en Barbaren)
+    // Plank: hoeveel dorpen, steden, straten en boten deze speler op het bord heeft
+    const seat = panel.dataset.seat;
+    const n = { dorp: 0, stad: 0, straat: 0, boot: 0 };
+    for (const b of builds.values()) if (b.seat === seat && b.kind in n) n[b.kind]++;
+    // Ridders (Burchten en Barbaren): actief / totaal op het bord
+    let ka = 0, kt = 0;
+    for (const k of knights.values()) if (k.seat === seat) { kt++; if (k.a) ka++; }
+    n.ridder = `${ka}/${kt}`;
     panel.querySelectorAll(".pc-n").forEach((s) => { s.textContent = String(n[s.dataset.k]); });
+    // Voortgangssporen: niveau 0-5 per spoor (stadsverbeteringen volgen in een latere stap)
+    const lv = improvements.get(seat) || [0, 0, 0];
+    panel.querySelectorAll(".pc-track").forEach((t) => {
+      t.querySelectorAll(".pc-cell").forEach((c, j) => c.classList.toggle("on", j < (lv[+t.dataset.t] || 0)));
+    });
   });
   updateOverview();
 }
@@ -1264,20 +1277,26 @@ function applyConfig(config) {
     if (!player) return;
     panel.style.setProperty("--player-color", player.color);
     panel.style.setProperty("--pc-text", isLightColor(player.color) ? "#2a1a0c" : "#fff");
-    // bl en tr: zijbalk links in het vak; br en tl gespiegeld (zie css/style.css)
+    // bl en tr: zeshoek links in het vak; br en tl gespiegeld (zie css/style.css)
     panel.classList.toggle("pc-right", panel.dataset.seat === "br" || panel.dataset.seat === "tl");
-    panel.classList.toggle("pc-bb", config.expansion === "bb"); // vier stukken in de zijbalk: compacter
+    panel.classList.toggle("pc-bb", config.expansion === "bb");
     const item = (k, d) => `<div class="pc-item" title="${k}"><svg viewBox="0 0 28 24" aria-hidden="true"><path d="${d}"></path></svg><span class="pc-n" data-k="${k}">0</span></div>`;
+    // Burchten en Barbaren: ridders actief/totaal en drie sporen van 5 vakjes (handel, politiek, wetenschap)
+    const track = (t) => `<div class="pc-track" data-t="${t}">${'<span class="pc-cell"></span>'.repeat(5)}</div>`;
+    const bb = config.expansion === "bb" ? `
+          <div class="pc-div"></div>
+          ${item("ridder", "M7 2 H21 V12 C21 17 17.5 20.5 14 22.5 C10.5 20.5 7 17 7 12 Z")}
+          <div class="pc-div"></div>
+          <div class="pc-prog">${track(0)}${track(1)}${track(2)}</div>` : "";
     panel.innerHTML = `
-      <div class="pc-side">
+      <div class="pc-bar">
         <div class="pc-stock">
           ${item("dorp", "M4 22 V11 L14 3 L24 11 V22 Z")}
           ${item("stad", "M2 22 V13 L8 8 L14 13 V22 Z M14 22 V7 h2.5 v-3 h2 v3 h2 v-3 h2 v3 h2.5 V22 Z")}
           ${item("straat", "M3 17 L21 5 L25 10 L7 22 Z")}
-          ${config.expansion === "bb" ? item("ridder", "M7 2 H21 V12 C21 17 17.5 20.5 14 22.5 C10.5 20.5 7 17 7 12 Z") : ""}
-        </div>
+          ${item("boot", "M2 15 H26 L22 22 H6 Z M13 2 V13 H5 Z M15 4 V13 H22 Z")}
+        </div>${bb}
       </div>
-      <div class="pc-bar"></div>
       <div class="pc-pile-anchor"></div>
       <div class="pc-hand-anchor"></div>
       <div class="pc-hex">

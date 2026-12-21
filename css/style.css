@@ -258,11 +258,13 @@ body.show-debug .debug { display: inline; }
 .vertex { fill: var(--accent); opacity: 0.8; }
 
 /* ---------- Spelershoeken (mahonie met gouden inleg) ----------
-   Ontwerp: https://claude.ai/artifact/K6ye8ycW8dYgNhVHvWzUyP (variant 6, aangepast).
-   Elke hoek: zijbalk langs de schermrand (dorpen/steden/straten), zeshoek in de hoek (naam + punten),
-   onderbalk zo breed als 3 kaarten (daarop de blijvende kaarten, js/devcards.js), daarboven de
-   grondstoffen van deze beurt (js/cards.js). Maten in --u (ontwerp-px).
-   bl en tr: zijbalk links in het vak; br en tl: gespiegeld (direction: rtl, logische eigenschappen).
+   Ontwerp: variant 1 "Lage plank" uit https://claude.ai/artifact/UMnJskJD1YnEcQe8u9Z8z9 (2026-12-21;
+   daarvoor K6ye8ycW8dYgNhVHvWzUyP met een hoge zijbalk, die nam te veel ruimte langs de zijkant).
+   Elke hoek: zeshoek in de hoek (naam + punten) en één lage plank langs de onderrand met de stukken op het
+   bord (dorp/stad/straat/boot), bij Burchten en Barbaren ook ridders actief/totaal en drie sporen van 5
+   vakjes (stadsverbeteringen geel/blauw/groen). Boven de plank naast de zeshoek: eerst de blijvende kaarten
+   (js/devcards.js, .pc-pile-anchor), daarachter de grondstoffen van deze beurt (js/cards.js). Maten in --u.
+   bl en tr: zeshoek links; br en tl: gespiegeld (direction: rtl, logische eigenschappen).
    tl en tr staan op hun kop (180°), dus tr = bl gedraaid en tl = br gedraaid. */
 .player-panel {
   --u: 0.12vmin;
@@ -271,8 +273,8 @@ body.show-debug .debug { display: inline; }
   --grain: rgba(0, 0, 0, 0.25);
   --gold: #d9ae48;
   position: absolute;
-  width: calc(356 * var(--u));
-  height: calc(318 * var(--u));
+  width: calc(463 * var(--u));
+  height: calc(127 * var(--u));
   opacity: 0;
   pointer-events: none;
   filter: drop-shadow(0 0 calc(8 * var(--u)) rgba(0, 0, 0, 0.55));
@@ -292,25 +294,20 @@ body.game-started .player-panel { animation: fade-in 1.5s ease forwards 2.4s; }
 .corner-tl, .corner-tr { transform: rotate(180deg); }
 
 /* Hout: gelakt mahonie met nerf, glans bovenop en een gouden inlegrand */
-.pc-side, .pc-bar, .pc-hex {
+.pc-bar, .pc-hex {
   --gloss: linear-gradient(180deg, rgba(255, 255, 255, 0.14), transparent 45%);
 }
-.pc-side {
-  inset-inline-start: 0;
-  bottom: 0;
-  width: calc(50 * var(--u));
-  height: calc(318 * var(--u));
-  border-start-end-radius: calc(10 * var(--u));
-  background: var(--gloss), repeating-linear-gradient(90deg, var(--grain) 0 1px, transparent 1px calc(6 * var(--u))),
-    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.1) 0 calc(11 * var(--u)), transparent calc(11 * var(--u)) calc(23 * var(--u))),
-    linear-gradient(90deg, var(--wa), var(--wb) 55%, var(--wa));
-  box-shadow: inset 0 0 0 calc(4 * var(--u)) var(--wa), inset 0 0 0 calc(5 * var(--u)) var(--gold);
-}
+/* De plank: zo breed als de inhoud (basisspel korter dan Burchten en Barbaren) */
 .pc-bar {
   inset-inline-start: 0;
   bottom: 0;
-  width: calc(356 * var(--u));
-  height: calc(30 * var(--u));
+  width: max-content;
+  height: calc(65 * var(--u));
+  box-sizing: border-box;
+  padding-inline: calc(111 * var(--u)) calc(16 * var(--u));
+  display: flex;
+  align-items: center;
+  gap: calc(13 * var(--u));
   border-start-end-radius: calc(10 * var(--u));
   background: var(--gloss), repeating-linear-gradient(0deg, var(--grain) 0 1px, transparent 1px calc(6 * var(--u))),
     repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.1) 0 calc(9 * var(--u)), transparent calc(9 * var(--u)) calc(19 * var(--u))),
@@ -319,19 +316,19 @@ body.game-started .player-panel { animation: fade-in 1.5s ease forwards 2.4s; }
 }
 .pc-hex, .pc-ring, .pc-inner { clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); }
 .pc-hex {
-  inset-inline-start: calc(-60 * var(--u));
+  inset-inline-start: calc(-44 * var(--u));
   bottom: 0;
-  width: calc(166 * var(--u));
-  height: calc(144 * var(--u));
+  width: calc(146 * var(--u));
+  height: calc(126 * var(--u));
   background: var(--gloss), repeating-linear-gradient(35deg, var(--grain) 0 1px, transparent 1px calc(6 * var(--u))),
     linear-gradient(135deg, var(--wb), var(--wa));
   transform-origin: 36% 100%;
 }
-.pc-ring { position: absolute; inset: calc(9 * var(--u)); background: var(--gold); }
+.pc-ring { position: absolute; inset: calc(7 * var(--u)); background: var(--gold); }
 .pc-inner {
   position: absolute;
-  inset: calc(13 * var(--u));
-  padding-inline-start: calc(42 * var(--u));
+  inset: calc(10 * var(--u));
+  padding-inline-start: calc(35 * var(--u));
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -341,51 +338,60 @@ body.game-started .player-panel { animation: fade-in 1.5s ease forwards 2.4s; }
   color: var(--pc-text, #fff);
   direction: ltr;
 }
-.pc-right .pc-inner { padding-inline-start: 0; padding-right: calc(42 * var(--u)); }
+.pc-right .pc-inner { padding-inline-start: 0; padding-right: calc(35 * var(--u)); }
 .pc-hex { transform-origin: 36% 100%; }
 .pc-right .pc-hex { transform-origin: 64% 100%; }
 
 .player-name {
-  max-width: calc(100 * var(--u));
+  max-width: calc(84 * var(--u));
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
   font-family: Cinzel, Georgia, serif;
   font-weight: 800;
-  font-size: calc(17 * var(--u));
+  font-size: calc(15 * var(--u));
   letter-spacing: 0.03em;
 }
-.pc-score { display: flex; align-items: center; gap: calc(6 * var(--u)); }
-.pc-score svg { width: calc(34 * var(--u)); height: calc(34 * var(--u)); }
-.player-points { font-family: Cinzel, Georgia, serif; font-weight: 900; font-size: calc(32 * var(--u)); line-height: 1; font-variant-numeric: tabular-nums; }
-.player-timer, .player-start { font-weight: 700; font-size: calc(15 * var(--u)); line-height: 1; font-variant-numeric: tabular-nums; }
+.pc-score { display: flex; align-items: center; gap: calc(5 * var(--u)); }
+.pc-score svg { width: calc(24 * var(--u)); height: calc(24 * var(--u)); }
+.player-points { font-family: Cinzel, Georgia, serif; font-weight: 900; font-size: calc(30 * var(--u)); line-height: 1; font-variant-numeric: tabular-nums; }
+.player-timer, .player-start { font-weight: 700; font-size: calc(14 * var(--u)); line-height: 1; font-variant-numeric: tabular-nums; }
 
-/* Zijbalk: dorpen, steden en straten op het bord */
-.pc-stock {
-  position: absolute;
-  inset-inline: 0;
-  bottom: calc(150 * var(--u));
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: calc(12 * var(--u));
-  direction: ltr;
-  color: #f3d58a;
+/* Op de plank: stukken op het bord (icoon boven het getal), ridders actief/totaal, voortgangssporen */
+.pc-stock { display: flex; gap: calc(8 * var(--u)); }
+.pc-item { display: flex; flex-direction: column; align-items: center; gap: calc(3 * var(--u)); min-width: calc(24 * var(--u)); line-height: 1; }
+.pc-item svg { width: calc(23 * var(--u)); height: calc(20 * var(--u)); }
+.pc-item path { fill: var(--player-color, #888); stroke: #1c120a; stroke-width: 1.6; stroke-linejoin: round; }
+.pc-item[title="ridder"] svg path { stroke: #f2c14e; stroke-width: 2; }
+.pc-n {
   font-family: Cinzel, Georgia, serif;
   font-weight: 900;
   font-size: calc(17 * var(--u));
+  color: #f3d58a;
+  font-variant-numeric: tabular-nums;
+  direction: ltr;
+  unicode-bidi: isolate;
 }
-.pc-item { display: flex; flex-direction: column; align-items: center; gap: 1px; line-height: 1; }
-.pc-item svg { width: calc(28 * var(--u)); height: calc(24 * var(--u)); }
-.pc-item path { fill: var(--player-color, #888); stroke: #1c120a; stroke-width: 1.6; stroke-linejoin: round; }
-/* Burchten en Barbaren: vier stukken (ook de actieve riddersterkte), iets compacter */
-.pc-bb .pc-stock { gap: calc(6 * var(--u)); font-size: calc(15 * var(--u)); }
-.pc-bb .pc-item svg { width: calc(22 * var(--u)); height: calc(19 * var(--u)); }
-.pc-item[title="ridder"] svg path { stroke: #f2c14e; }
+.pc-div { width: 1px; height: calc(44 * var(--u)); background: rgba(217, 174, 72, 0.6); }
+.pc-prog { display: flex; flex-direction: column; gap: calc(3 * var(--u)); }
+.pc-track { display: flex; gap: calc(2 * var(--u)); }
+.pc-track:nth-child(1) { --tc: #f0c63c; }
+.pc-track:nth-child(2) { --tc: #4a86e8; }
+.pc-track:nth-child(3) { --tc: #4cb050; }
+.pc-cell {
+  width: calc(15 * var(--u));
+  height: calc(10 * var(--u));
+  border-radius: calc(2 * var(--u));
+  background: rgba(0, 0, 0, 0.42);
+  box-shadow: inset 0 0 0 1px var(--tc);
+  transition: background 0.5s ease, box-shadow 0.5s ease;
+}
+.pc-cell.on { background: var(--tc); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.55); }
 
-/* Plekken die js/cards.js en js/devcards.js uitmeten */
-.pc-pile-anchor { inset-inline-start: calc(112 * var(--u)); bottom: calc(12 * var(--u)); width: calc(234 * var(--u)); height: calc(101 * var(--u)); }
-.pc-hand-anchor { inset-inline-start: calc(50 * var(--u)); bottom: calc(150 * var(--u)); width: 0; height: 0; }
+/* Plekken die js/cards.js en js/devcards.js uitmeten: boven de plank naast de zeshoek. De blijvende kaarten
+   liggen het dichtst bij het vak; de hand van deze beurt schuift erachter (buildHand in cards.js). */
+.pc-pile-anchor { inset-inline-start: calc(113 * var(--u)); bottom: calc(72 * var(--u)); width: calc(190 * var(--u)); height: calc(88 * var(--u)); }
+.pc-hand-anchor { inset-inline-start: calc(113 * var(--u)); bottom: calc(72 * var(--u)); width: 0; height: 0; }
 
 /* Aan de beurt: de hoek gloeit in de spelerskleur, de gouden ring licht op */
 .player-panel.active-turn {
@@ -408,11 +414,13 @@ body.game-started .player-panel { animation: fade-in 1.5s ease forwards 2.4s; }
    Variant A "Plaquette" uit het plan-artifact: mahonie met gouden inlegrand, vier even brede kolommen
    (steden, inactieve ridders, actieve ridders, oordeel). Ontworpen als liggend vak van 184 x 136 ontwerp-px
    (--u zoals de spelershoeken) en 90° tegen de klok in gedraaid: de bovenkant ligt tegen de linkerrand, de
-   voet van de tekst wijst naar het bord. 184 past in de vrije ruimte tussen de zijbalken (833 - 2 x 318 = 197).
+   voet van de tekst wijst naar het bord. Sinds de lage spelershoeken (2026-12-21) is de vrije ruimte langs de
+   zijkant 833 - 2 x 127 = 579 spelershoek-px; de plaquette staat daarom op --u = 1,6 x die van de hoeken
+   (184 x 1,6 = 294). Groter/kleiner = alleen --u hieronder.
    Bovenaan (dus tegen de schermrand) de geul van het Noormannenspoor (js/barbarians.js, variant E "zijstrook
    links met overzicht"), daaronder de kolommen. */
 .bb-ov {
-  --u: 0.12vmin;
+  --u: 0.192vmin;
   --gold: #d9ae48;
   --wa: #521b11;
   --wb: #7e3322;

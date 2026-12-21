@@ -77,6 +77,12 @@ const Cards = (() => {
     const panel = (panelEl.querySelector(".pc-hand-anchor") || panelEl).getBoundingClientRect();
     const top = seat === "tl" || seat === "tr";
     const left = seat === "tl" || seat === "bl";
+    // De blijvende kaarten (devcards.js) liggen op dezelfde plank, het dichtst bij het vak: de hand begint erachter
+    let ax = left ? panel.left : panel.right;
+    for (const g of document.querySelectorAll(`.dev-pile.pile-${seat} .dev-group`)) {
+      const r = g.getBoundingClientRect();
+      if (r.width) ax = left ? Math.max(ax, r.right + 0.8 * vmin) : Math.min(ax, r.left - 0.8 * vmin);
+    }
     const G = groups.length;
     // Per grondstof één kaart: alle kaarten van die soort vliegen naar dezelfde plek en landen op elkaar;
     // het getal ("+3") zegt hoeveel het er zijn (gebruikerswens: geen waaier van kaarten meer).
@@ -92,7 +98,7 @@ const Cards = (() => {
       let room = Infinity;
       for (const b of boxes) {
         if (b.b < y0 || b.t > y1) continue;
-        room = Math.min(room, left ? b.l - panel.left : panel.right - b.r);
+        room = Math.min(room, left ? b.l - ax : ax - b.r);
       }
       return Math.max(panel.width, room - MARGIN);
     };
@@ -116,7 +122,7 @@ const Cards = (() => {
     Object.assign(el.style, {
       width: `${width}px`,
       height: `${height}px`,
-      left: `${left ? panel.left : panel.right - width}px`,
+      left: `${left ? ax : ax - width}px`,
       top: `${top ? panel.bottom + GAP : panel.top - GAP - height}px`,
     });
 
