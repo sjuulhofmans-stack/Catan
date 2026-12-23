@@ -118,6 +118,8 @@ let devTurn = -1;      // turnSerial van de beurt waarin al een ontwikkelingskaa
 const defenders = new Map(); // seat -> aantal keer "Beschermer van Gennep" (Noormannenaanval; staat hier: pointsOf draait al bij het laden)
 let attackBusy = false;      // Noormannenaanval loopt: niet bouwen, geen beurt eindigen
 let plunderPending = null;   // { seat, options: [stad-id], resolve } de host kiest welke stad een dorp wordt
+let volcanoBusy = false;     // vulkaan barst uit (sectie "Vulkaan"): niet bouwen, geen beurt eindigen
+let volcanoNow = null;       // { tile, n } welke vulkaan en welke hoek (voor de host)
 let turnSerial = 0;    // telt elke beurtwissel; ongedaan maken en weghalen alleen binnen de huidige beurt (staat hier: sendBuilds gebruikt hem al bij het laden)
 // Hostinstelling "stukken tonen" (zie sendHostSettings; staat hier: sendBoardToHost draait al bij het laden)
 const SHOW_PIECES_KEY = "hexbord-stukken-tonen";
@@ -169,7 +171,8 @@ function sendBoardToHost() {
     type: "board",
     size: model.size,
     viewBox: $("board").getAttribute("viewBox"),
-    tiles: model.tiles.map((t) => ({ id: t.id, x: t.center.x, y: t.center.y, terrain: t.terrain, variant: t.variant, number: t.number ?? null, land: Board.LAND.has(t.terrain) })),
+    tiles: model.tiles.map((t) => ({ id: t.id, x: t.center.x, y: t.center.y, terrain: t.terrain, variant: t.variant, number: t.number ?? null, land: Board.LAND.has(t.terrain),
+      ...(t.terrain === "vulkaan" ? { vstart: t.vstart } : {}) })), // vulkaan: hoek met de 1 (dan met de klok mee)
     // Host ziet ook de zee eromheen (boten): viewBox om alle hoekpunten, ook die in zee
     hostViewBox: hostViewBox(),
     vertices: [...model.vertices.map((v) => ({ id: v.id, x: v.x, y: v.y, t: v.tileIds, // t: ridder naast de struikrover?
@@ -370,6 +373,7 @@ function handleHostMessage(msg) {
   // Noormannen: de host kiest welke stad geplunderd wordt; tijdens de aanval verder niets bouwen
   if (msg.type === "plunder") { choosePlunder(msg.id); broadcastState(); return; }
   if (attackBusy) { rejectHost("Even wachten: de Noormannen vallen aan"); return; }
+  if (volcanoBusy) { rejectHost("Even wachten: de vulkaan barst uit"); return; }
   if (phase === "startroll" || phase === "busy") { rejectHost("Eerst wordt gedobbeld wie begint"); return; }
   if (msg.type === "dev") { playDevCard(msg.card); return; }
   if (msg.type === "prog") { playProgressCard(msg); return; }
@@ -468,6 +472,8 @@ function handleHostMessage(msg) {
     if (msg.kind === "boot" && pirateBlocks(spot)) { rejectHost("De zeerover blokkeert die rand: daar geen boot"); return; }
     if (msg.kind === "straat" && !isLandEdge(spot)) { rejectHost("Een straat komt op het land (of langs de kust)"); return; }
     if ((msg.kind === "dorp" || setupCity) && !landCount(spot.tileIds)) { rejectHost("Onder de mist ligt nog niets: eerst ontdekken"); return; }
+    // Vulkaan: in de opbouw geen dorp of stad op een hoek van de vulkaan (later mag het, op eigen risico)
+    if (inSetup && (msg.kind === "dorp" || msg.kind === "stad") && Volcano.touches(model, spot)) { rejectHost("In de opbouw niet op een hoek van de vulkaan"); return; }
     if (msg.kind === "stad" && !setupCity && have?.kind !== "dorp") { rejectHost("Een stad komt op een eigen dorp"); return; }
     if (msg.kind === "dorp" && have?.kind === "stad") { rejectHost("Een stad kan geen dorp meer worden"); return; }
     if (have && have.kind === msg.kind) { rejectHost(`Daar staat al ${BUILD_NAMES[msg.kind]}`); return; }
@@ -1621,9 +1627,11 @@ function newBoard() {
   if (playMap) MapGen.numbers(model, { bb: isBB() });
   else MapGen.generate(model, { bb: isBB() }); // Burchten en Barbaren: hout/wol/erts (handelsgoederen) wegen zwaarder
   FishGrounds.build(model, playMap); // visgronden (js/fishgrounds.js): na de havens en de mapgenerator
+  Volcano.setup(model); // vulkaan: hoeknummers 1-6 vanaf een willekeurige hoek (js/volcano.js)
   Board.render($("board"), model, { tokenSvg: $("tokens") });
   applyTileScale();
   FishGrounds.render($("tokens"), model, $("board"));
+  Volcano.render($("tokens"), model);
   // Verborgen schatten in zee (js/treasures.js), alleen in het zichtbare stuk zee: het bord (viewBox) past
   // precies in het scherm, op een breed scherm is links en rechts nog zee te zien
   const [vx, vy, vw, vh] = ($("board").getAttribute("viewBox") || "").split(/[\s,]+/).map(Number);
@@ -1815,6 +1823,7 @@ function startGame() {
   resetTurns();
   Barbarians.reset(); // Noormannenschip terug naar het begin van het spoor
   stopAttack(); defenders.clear(); // Noormannenaanval: overlay weg, geen beschermers
+  stopVolcano(); // geen uitbarsting meer bezig
   Progress.stop(); Progress.renderMerchant(model, null); // voortgangskaarten: geen vliegende kaarten, geen koopman
   initDice(); // nu pas de 3D-dobbelstenen (WebGL), zie initDice
   DevCards.newGame(model, { enabled: !isBB() }); // stapel ontwikkelingskaarten volgens het menu (niet bij Burchten en Barbaren)
@@ -2210,6 +2219,8 @@ function broadcastState() {
       plunder: plunderPending && { seat: plunderPending.seat, options: plunderPending.options } } : null,
     // Voortgangskaarten: wie na de poort van deze beurt mag trekken; Goudmaker gespeeld (worp ligt vast)
     progress: isBB() ? { draw: progDraw?.turn === turnSerial ? progDraw : null, alchemist: alchemist?.turn === turnSerial ? alchemist : null } : null,
+    // Vulkaan barst uit: busy = niets bouwen; tile + n (hoek, zodra de lavasteen ligt) om het steentje te laten gloeien
+    volcano: volcanoBusy ? { busy: true, tile: volcanoNow?.tile ?? null, n: volcanoNow?.n ?? null } : null,
   });
   renderTestControls();
 }
@@ -2243,6 +2254,9 @@ function renderTestControls() {
   } else if (st) {
     setButtonText(btn, "Beurt eindigen", st.ready ? "" : `host zet ${[st.needDorp && `${st.needDorp} dorp`, st.needStad && `${st.needStad} stad`, `${st.need} straat`].filter(Boolean).join(" + ")}`);
     btn.disabled = !st.ready;
+  } else if (volcanoBusy) {
+    setButtonText(btn, "Beurt eindigen", "de vulkaan barst uit");
+    btn.disabled = true;
   } else if (treasureRoads > 0 && Lobby.getSlots().host) {
     setButtonText(btn, "Beurt eindigen", `eerst ${treasureRoads === 2 ? "2 straten" : "1 straat"} van de schat`);
     btn.disabled = true;
@@ -2289,6 +2303,7 @@ function endTurn() {
   if (Treasures.busy) { showToast("Even wachten: er duikt een schat op"); return; }
   if (plunderPending && !Lobby.getSlots().host) choosePlunder(plunderPending.options[0]); // geen host meer: dan de eerste stad
   if (attackBusy || Barbarians.busy && Barbarians.pos >= 7) { showToast("Even wachten: de Noormannen vallen aan"); return; }
+  if (volcanoBusy) { showToast("Even wachten: de vulkaan barst uit"); return; }
   if (treasureRoads > 0 && Lobby.getSlots().host) {
     showToast(`Eerst ${treasureRoads === 2 ? "de 2 straten" : "de straat"} van de schat bouwen`);
     return;
@@ -2423,7 +2438,7 @@ function quickStart() {
     const ts = v.tileIds.map((id) => tileById.get(id)).filter((t) => t && tilePips(t) > 0);
     return ts.reduce((s, t) => s + tilePips(t), 0) + new Set(ts.map((t) => t.terrain)).size * 0.8;
   };
-  const free = (v) => !builds.has(v.id) && !neighbours(v.id).some((e) => {
+  const free = (v) => !builds.has(v.id) && !Volcano.touches(model, v) && !neighbours(v.id).some((e) => {
     const b = builds.get(other(e, v.id));
     return b && b.kind !== "straat";
   });
@@ -2699,6 +2714,12 @@ function afterRoll(sum, wait = null) {
     const list = Cards.gains(model, builds, sum, Rover.tile, { commodities: isBB() });
     if (isBB()) list.push(...aqueductGains(list));
     Cards.show(model, list);
+    // Vulkaan met dit getal (zonder struikrover): eerst vliegen de kaarten, dan de lavasteen en de uitbarsting
+    if (eruptingVolcanoes(sum).length) {
+      volcanoBusy = true;
+      broadcastState();
+      volcanoTimer = setTimeout(() => eruptVolcanoes(sum), VOLCANO_DELAY_MS);
+    }
   };
   // Burchten en Barbaren: bij een 7 kiest de speler struikrover óf zeerover, maar pas na de eerste aanval
   // van de Noormannen (daarvoor slapen ze: alleen de donkere dans; kaarten afleggen doen de spelers zelf)
@@ -2729,6 +2750,103 @@ function afterRoll(sum, wait = null) {
     diceRoller.hide();
     $("dice-layer").classList.remove("vanish");
   }, DICE_HOLD_MS + DICE_VANISH_MS));
+}
+
+// ---------- Vulkaan (js/volcano.js) ----------
+// Valt het getal van een vulkaan (en staat de struikrover er niet op), dan gooit het bord na de kaarten een
+// lavasteen (D6). De vulkaan barst uit en de rots landt op de hoek met dat cijfer: een dorp daar gaat terug naar
+// de voorraad, een stad wordt een dorp (een stadsmuur stort in), een stad met metropool is beschermd, een ridder
+// gaat terug naar de voorraad. Alles automatisch; de host hoeft niets te doen. Meer vulkanen met hetzelfde getal:
+// na elkaar, elk met een eigen worp. Niets hiervan is terug te draaien (barrière in buildHistory).
+const VOLCANO_DELAY_MS = 1600; // kaarten zijn dan grotendeels aangekomen
+let volcanoTimer = null;
+
+const eruptingVolcanoes = (sum) => model.tiles.filter((t) => t.terrain === "vulkaan" && t.number === sum && t.id !== Rover.tile);
+
+async function eruptVolcanoes(sum) {
+  volcanoTimer = null;
+  const myGame = gameSerial;
+  const alive = () => gameStarted && gameSerial === myGame;
+  const player = currentPlayer();
+  for (const t of eruptingVolcanoes(sum)) {
+    if (!alive()) return;
+    const n = Volcano.debug.corner ?? 1 + Math.floor(Math.random() * 6);
+    volcanoNow = { tile: t.id, n: null };
+    broadcastState();
+    await throwVolcanoDie(player, n);
+    if (!alive()) return;
+    volcanoNow = { tile: t.id, n };
+    Volcano.mark(t.id, n);
+    broadcastState();
+    const vid = Volcano.vertexOf(t, n);
+    const shield = builds.get(vid)?.kind === "stad" && metros.includes(vid);
+    await Volcano.erupt({ tile: { ...t, size: model.size }, vertex: vertexById(vid), shield, onImpact: () => { if (alive()) volcanoHit(vid, shield); } });
+    if (!alive()) return;
+    Volcano.mark(null);
+  }
+  volcanoNow = null;
+  volcanoBusy = false;
+  broadcastState();
+}
+
+// De rots landt op hoekpunt vid
+function volcanoHit(vid, shield) {
+  const b = builds.get(vid), k = knights.get(vid);
+  let changed = false;
+  if (b && (b.kind === "dorp" || b.kind === "stad") && !shield) {
+    const who = playerBySeat(b.seat)?.name ?? "?";
+    if (b.kind === "stad") {
+      const { from, wall, ...rest } = b;
+      builds.set(vid, { ...rest, kind: "dorp" });
+      if (wall != null) wallFall.add(vid); // muur stort in (renderCityExtras)
+      showToast(`De vulkaan treft de stad van ${who}: het wordt een dorp`);
+    } else {
+      builds.delete(vid);
+      showToast(`De vulkaan vernietigt het dorp van ${who}`);
+    }
+    changed = true;
+  } else if (shield) showToast("De metropool houdt stand tegen de vulkaan");
+  if (k) { knights.delete(vid); changed = true; } // ridder terug naar de voorraad
+  if (!changed) return;
+  buildHistory.push({ barrier: true, turn: -1 });
+  renderPieces(); updatePoints(); sendBuilds(); checkSpecials();
+}
+
+// De lavasteen: één losse 3D-steen vanuit de hoek van de speler (effecten: komeetstaart in vuurkleur, vonken,
+// rookwolk). Zonder 3D-stenen meteen door.
+function throwVolcanoDie(player, value) {
+  return new Promise((resolve) => {
+    initDice();
+    updateDiceView();
+    const g = diceGeometry();
+    if (!diceRoller || diceRoller.lost || !g) { setTimeout(resolve, 400); return; }
+    const [sx, sz] = SEAT_DIR[player?.seat] ?? [0, 1];
+    const from = Math.atan2(sz * diceRoller.hz, sx * diceRoller.hx);
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(safety);
+      DiceFx.landed(0);
+      setTimeout(() => {
+        const ms = DiceFx.vanish();
+        setTimeout(() => { diceRoller?.hide(); resolve(); }, ms || 300);
+      }, DICE_HOLD_MS + 500);
+    };
+    const safety = setTimeout(() => { console.warn("Lavasteen gaf geen uitslag; spel gaat door"); diceRoller?.hide(); finish(); }, 12000);
+    diceRoller.onResult = finish;
+    DiceFx.begin({ aanloop: "komeet", landing: "vonken", exit: "rook", sum: 0, rare: false, slow: false }, { color: "#ff6a1a", seat: player?.seat });
+    Sea.pause(true); // weer aan in diceRoller.hide()
+    diceRoller.roll([value], { from, landR: g.landR, count: 1, lava: true });
+  });
+}
+
+function stopVolcano() {
+  clearTimeout(volcanoTimer);
+  volcanoTimer = null;
+  volcanoBusy = false;
+  volcanoNow = null;
+  Volcano.stop();
 }
 
 // ---------- Rover (js/rover.js) ----------
@@ -3002,6 +3120,7 @@ function goToMainMenu() {
   gameSerial++;
   Barbarians.reset();
   stopAttack(); defenders.clear();
+  stopVolcano();
   Progress.stop();
   setTimeout(() => { if (!gameStarted) Boats.stop(); }, 1000); // na het uitfaden van het bord
   Lobby.close();

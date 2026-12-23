@@ -21,7 +21,9 @@ const Cards = (() => {
   const STAGGER_MS = 200;
   const src = (type) => (SVG.has(type) ? `assets/cards/${type}.svg` : `assets/cards/${IMG[type]}.webp`);
   // Welk kaartje levert een tegel bij deze worp? (null = niets)
-  const yieldOf = (t, sum) => (t.terrain === "meer" ? (Board.hits(t, sum) ? "vis" : null) : (t.number === sum && IMG[t.terrain] ? t.terrain : null));
+  // Vulkaan: net als goud een kaart naar keuze (achterkant), nooit een handelsgoed
+  const yieldOf = (t, sum) => (t.terrain === "meer" ? (Board.hits(t, sum) ? "vis" : null)
+    : t.number !== sum ? null : t.terrain === "vulkaan" ? "goud" : IMG[t.terrain] ? t.terrain : null);
 
   // Plaatjes alvast laden, zodat de eerste vlucht niet hapert
   [...Object.keys(IMG), ...SVG].forEach((t) => { new Image().src = src(t); });

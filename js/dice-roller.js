@@ -5,6 +5,8 @@ import * as THREE from 'https://esm.sh/three@0.160.0';
 import * as CANNON from 'https://esm.sh/cannon-es@0.20.0';
 const TAU=Math.PI*2,G=500,FPS=60,cl=(v,a,b)=>Math.max(a,Math.min(b,v)),R=Math.random,rr=(a,b)=>a+R()*(b-a);
 const RY={body:'#c4161b',pip:'#e9d01c',rough:.28},YR={body:'#f3cf0e',pip:'#c0221a',rough:.28};
+// Aanpassing De kolonisten van Gennep: lavasteen (vulkaan, js/volcano.js): basalt met gloeiende barsten en oranje ogen
+const LAVA={body:'#2b1a14',pip:'#ff8a1e',rough:.5,cracks:true};
 const SCHEMES={'rood/geel':[RY,YR],ivoor:[{body:'#efe6d1',pip:'#1c1915',rough:.36}],rood:[{body:'#9c1c17',pip:'#f5efe3',rough:.3}],zwart:[{body:'#1f1d1b',pip:'#ecdfc4',rough:.34}]};
 const A=.27,M=.5,Z=.73,PIPS={1:[[M,M]],2:[[A,A],[Z,Z]],3:[[A,A],[M,M],[Z,Z]],4:[[A,A],[Z,A],[A,Z],[Z,Z]],5:[[A,A],[Z,A],[A,Z],[Z,Z],[M,M]],6:[[A,A],[A,M],[A,Z],[Z,A],[Z,M],[Z,Z]]};
 const FACE_VALS=[1,6,2,5,3,4],FACE_N=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]].map(a=>new THREE.Vector3(...a));
@@ -16,6 +18,8 @@ function roundedBox(size,r,seg){const g=new THREE.BoxGeometry(size,size,size,seg
 function faceMaps(v,sc,N=512,aniso=8){const mk=()=>{const c=document.createElement('canvas');c.width=c.height=N;return[c,c.getContext('2d')];},[c1,x]=mk(),[c2,b]=mk();
   x.fillStyle=sc.body;x.fillRect(0,0,N,N);for(let i=0;i<2500;i++){x.fillStyle=R()<.5?'rgba(255,255,255,.035)':'rgba(0,0,0,.035)';x.fillRect(R()*N,R()*N,1+R()*3,1+R()*3);}
   b.fillStyle='#fff';b.fillRect(0,0,N,N);const pr=N*.082;
+  if(sc.cracks){x.lineCap='round';x.lineJoin='round';for(let k=0;k<6;k++){let px=R()*N,py=R()*N,a=R()*TAU;const pts=[[px,py]];for(let s=0;s<6;s++){a+=rr(-.8,.8);px+=Math.cos(a)*N*.07;py+=Math.sin(a)*N*.07;pts.push([px,py]);}
+    [['rgba(255,80,20,.5)',N*.016],['rgba(255,200,90,.75)',N*.005]].forEach(([c,w])=>{x.strokeStyle=c;x.lineWidth=w;x.beginPath();pts.forEach(([u,v],i)=>i?x.lineTo(u,v):x.moveTo(u,v));x.stroke();});}}
   PIPS[v].forEach(([u,w])=>{const px=u*N,py=w*N;let g=x.createRadialGradient(px,py,0,px,py,pr*1.12);g.addColorStop(0,sc.pip);g.addColorStop(.82,sc.pip);g.addColorStop(1,'rgba(0,0,0,0)');
     x.fillStyle=g;x.beginPath();x.arc(px,py,pr*1.12,0,TAU);x.fill();
     x.strokeStyle='rgba(0,0,0,.28)';x.lineWidth=pr*.14;x.beginPath();x.arc(px,py,pr*.98,Math.PI*1.05,Math.PI*1.95);x.stroke();x.strokeStyle='rgba(255,255,255,.35)';x.lineWidth=pr*.1;x.beginPath();x.arc(px,py,pr*.95,Math.PI*.1,Math.PI*.9);x.stroke();
@@ -91,7 +95,10 @@ export class DiceRoller{
         :new THREE.MeshPhysicalMaterial({map,bumpMap:bump,bumpScale:2.5,roughness:rough,clearcoat:.75,clearcoatRoughness:.15,sheen:.2,transparent:true});
     const sets=set.map(sc=>FACE_VALS.map(v=>mat(lite?faceMaps(v,sc,256,2):faceMaps(v,sc),sc.rough)));
     const ev=FACE_VALS.map(v=>mat(lite?eventMaps(v,256,2):eventMaps(v),.36));
-    this.dice.forEach((d,i)=>d.inner.material=i===2?ev:sets[i%sets.length]);this.mats=[...sets.flat(),...ev];if(old)old.forEach(m=>{m.map.dispose();m.bumpMap.dispose();m.dispose();});this.dirty=true;}
+    // Lavasteen: zelfde opbouw, de ogen en barsten gloeien licht op (emissive = de textuur zelf)
+    const lava=FACE_VALS.map(v=>{const m=mat(lite?faceMaps(v,LAVA,256,2):faceMaps(v,LAVA),LAVA.rough);m.emissive=new THREE.Color(0xff6a00);m.emissiveMap=m.map;m.emissiveIntensity=.45;return m;});
+    this.lavaMats=lava;this.base0=sets[0];
+    this.dice.forEach((d,i)=>d.inner.material=i===2?ev:sets[i%sets.length]);this.mats=[...sets.flat(),...ev,...lava];if(old)old.forEach(m=>{m.map.dispose();m.bumpMap.dispose();m.dispose();});this.dirty=true;}
   resize(){const w=this.host.clientWidth,h=this.host.clientHeight;if(!w||!h)return;this.renderer.setSize(w,h,false);this.aspect=w/h;this.updateCam();}
   setView(wd){if(Math.abs(wd-this.view)<.01)return;this.view=wd;this.updateCam();this.hide();}
   // Aanpassing De kolonisten van Gennep: verbergen tijdens het wegvagen voor een nieuwe worp mag die worp niet laten
@@ -126,7 +133,8 @@ export class DiceRoller{
     else{const o=rr(1.05,1.3)*sg;d2=mk(dx,dz,px*o,pz*o,rr(.97,1.03));d2.v[0]-=px*o*rr(1,4);d2.v[2]-=pz*o*rr(1,4);}
     // Aanpassing: derde steen (gebeurtenissteen) aan de andere kant van de eerste, iets later of iets achter
     const dice=[d1,d2];if((o.count||2)>2){const o3=-sg*rr(1.2,2.4),l=rr(0,.9);const d3=mk(dx,dz,px*o3-dx*l,pz*o3-dz*l,rr(.88,1.12));d3.delay=rr(0,.15);dice.push(d3);}
-    return{dice,landR:o.landR||0,info:{style:SNAME[st],from:DIRS[((Math.round(th/(Math.PI/4))%8)+8)%8],mode:MODE2[m2]}};}
+    // Aanpassing: count 1 = één losse steen (de lavasteen van de vulkaan)
+    return{dice:dice.slice(0,Math.max(1,o.count||2)),landR:o.landR||0,info:{style:SNAME[st],from:DIRS[((Math.round(th/(Math.PI/4))%8)+8)%8],mode:MODE2[m2]}};}
   run(P){const w=new CANNON.World({gravity:new CANNON.Vec3(0,-G,0)});w.allowSleep=true;w.solver.iterations=14;
     const mD=new CANNON.Material(),mT=new CANNON.Material();w.addContactMaterial(new CANNON.ContactMaterial(mD,mT,{friction:.34,restitution:.32}));w.addContactMaterial(new CANNON.ContactMaterial(mD,mD,{friction:.22,restitution:.45}));
     const g=new CANNON.Body({mass:0,shape:new CANNON.Plane(),material:mT});g.quaternion.setFromEuler(-Math.PI/2,0,0);w.addBody(g);
@@ -198,12 +206,13 @@ export class DiceRoller{
   resetLook(){this.exitFx=null;if(this.mats)this.mats.forEach(m=>{m.opacity=1;m.color.setRGB(1,1,1);});this.dice.forEach(d=>d.outer.scale.setScalar(1));}
   // Verdwijnen zonder de CSS-vervaging: 'sink' = krimpen, donker worden en vervagen; 'fade' = alleen vervagen
   exitAnim(kind,ms){if(!this.dice[0].outer.visible)return;this.exitFx={kind,ms,t0:null};this.dirty=true;}
-  roll(force,o){const res=this.simulate(o);res.slow=Boolean(o&&o.slow);this.pending={res,force:force||[]};if(this.dice[0].outer.visible&&!this.fade){this.fade=performance.now();this.play=null;}else if(!this.fade)this.start();this.dirty=true;return res.info;}
+  roll(force,o){const res=this.simulate(o);res.slow=Boolean(o&&o.slow);res.lava=Boolean(o&&o.lava);this.pending={res,force:force||[]};if(this.dice[0].outer.visible&&!this.fade){this.fade=performance.now();this.play=null;}else if(!this.fade)this.start();this.dirty=true;return res.info;}
   start(){const{res,force}=this.pending;this.pending=null;const vals=[],q=new THREE.Quaternion(),up=new THREE.Vector3();
     res.final.forEach((f,i)=>{q.set(f[3],f[4],f[5],f[6]).invert();up.set(0,1,0).applyQuaternion(q);let k=0,bd=-2;FACE_N.forEach((n,j)=>{const d=n.dot(up);if(d>bd){bd=d;k=j;}});
       const want=force[i]>=1&&force[i]<=6?force[i]:FACE_VALS[k],idx=FACE_VALS.indexOf(want);this.dice[i].inner.quaternion.setFromUnitVectors(FACE_N[idx],FACE_N[k]);vals.push(want);});
     // t0 pas bij de eerste getekende frame zetten, anders springt de animatie na een trage eerste frame vooruit
-    this.n=res.final.length;this.resetLook();this.dice.forEach((d,i)=>{d.outer.visible=d.blob.visible=i<this.n;});
+    this.n=res.final.length;this.resetLook();this.dice[0].inner.material=res.lava?this.lavaMats:this.base0; // o.lava: eerste steen = lavasteen
+this.dice.forEach((d,i)=>{d.outer.visible=d.blob.visible=i<this.n;});
     // Klappen voor de effecten; slow motion vlak voor de eerste flinke klap tot ~0,7 s (scènetijd) daarna
     const imp=this.impacts(res.frames),big=imp.find(x=>x.s>.3)||imp[0],slow=res.slow&&big?[Math.max(0,big.f-12),big.f+30]:null;
     this.play={res,t0:null,vals,imp,ii:0,slow};}
@@ -234,7 +243,7 @@ export class DiceRoller{
       if(this.onFrame||this.onImpact){const pos=this.positions();
         while(P.ii<P.imp.length&&P.imp[P.ii].f<=f){const e=P.imp[P.ii++],d=pos.dice[e.i];this.onImpact&&this.onImpact({x:d.gx,y:d.gy,s:e.s,i:e.i,unit:pos.unit});}
         let sv=0;if(P.slow){const a=P.slow[0],b=P.slow[1];sv=cl(Math.min((f-a+8)/8,(b+8-f)/8),0,1);}pos.slow=sv;this.onFrame&&this.onFrame(pos);}
-      if(done){const v=P.vals;this.play=null;const det={a:v[0],b:v[1],sum:v[0]+v[1],...(v.length>2?{ev:v[2]}:{}),...P.res.info};this.onResult&&this.onResult(det);window.dispatchEvent(new CustomEvent('dice-result',{detail:det}));}return;}
+      if(done){const v=P.vals;this.play=null;const det={a:v[0],b:v[1],sum:v[0]+v[1],...(v.length>2?{ev:v[2]}:{}),...(P.res.lava?{lava:true}:{}),...P.res.info};this.onResult&&this.onResult(det);window.dispatchEvent(new CustomEvent('dice-result',{detail:det}));}return;}
     if(this.exitFx){const E=this.exitFx;if(E.t0==null)E.t0=now;const k=cl((now-E.t0)/E.ms,0,1),e=k*k*(3-2*k);
       this.mats.forEach(m=>{m.opacity=1-e;if(E.kind==='sink')m.color.setRGB(1-.7*e,1-.6*e,1-.55*e);});
       this.dice.forEach(d=>{if(E.kind==='sink')d.outer.scale.setScalar(1-.55*e);d.blob.material.opacity=.5*(1-e);});

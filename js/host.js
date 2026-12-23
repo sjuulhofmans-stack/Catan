@@ -171,6 +171,8 @@ function onMessage(msg) {
       roverSent = false;
       devBusy = Boolean(msg.devBusy);
       barbarians = msg.barbarians || null; // Burchten en Barbaren: Noormannenspoor { pos, attacks }
+      volcano = msg.volcano || null; // vulkaan barst uit: { busy, tile, n }
+      renderVolcano();
       // Schat "2 straten": meteen het gereedschap Straat kiezen
       if ((msg.treasureRoads || 0) > treasureRoads && tool !== "straat") selectTool("straat");
       treasureRoads = msg.treasureRoads || 0;
@@ -219,6 +221,7 @@ function onMessage(msg) {
 let devCards = [];         // [{ id, name, vp, left, total }]
 let devBusy = false;       // bord speelt nog een kaart af
 let barbarians = null;     // Burchten en Barbaren: Noormannenspoor { pos, attacks } (null = basisspel)
+let volcano = null;        // vulkaan barst uit: { busy, tile, n } (null = niets aan de hand)
 let devUsed = false;       // deze beurt al een kaart gespeeld (max. 1 per beurt; testbord: altijd false)
 let devOpen = false;
 let devPick = null;
@@ -652,7 +655,21 @@ function renderBoard() {
       });
       tokens.append(g);
     }
+    // Vulkaan: cijfers 1-6 op de hoeken (de 1 op hoek vstart, dan met de klok mee; zelfde hoekvolgorde als het bord)
+    if (t.vstart != null) {
+      for (let n = 1; n <= 6; n++) {
+        const a = (Math.PI / 3) * ((t.vstart + n - 1) % 6);
+        const x = t.x + s * 0.72 * Math.cos(a), y = t.y + s * 0.72 * Math.sin(a);
+        const g = el("g", { class: "h-vc", "data-tile": t.id, "data-n": n, transform: `translate(${x} ${y}) rotate(${rotated ? 180 : 0})` });
+        g.append(el("circle", { class: "h-vc-stone", r: 0.1 }));
+        const txt = el("text", { class: "h-vc-num", y: 0.005 });
+        txt.textContent = n;
+        g.append(txt);
+        tokens.append(g);
+      }
+    }
   }
+  renderVolcano();
   // Visgronden: haak in zee langs twee kustranden met een klein fiche in de knik
   for (const f of board.fishgrounds ?? []) {
     tiles.prepend(el("polygon", { class: "h-fish", points: f.band.map((p) => `${p.x},${p.y}`).join(" ") }));
@@ -669,6 +686,11 @@ function renderBoard() {
   renderRover();
   renderMerchant();
   renderProgMarks();
+}
+
+// Vulkaan barst uit: het steentje van de gegooide hoek licht op (het bord doet de rest zelf)
+function renderVolcano() {
+  document.querySelectorAll("#h-tokens .h-vc").forEach((g) => g.classList.toggle("hit", Boolean(volcano?.n) && g.dataset.tile === volcano.tile && Number(g.dataset.n) === volcano.n));
 }
 
 // ---------- Struikrover ----------
@@ -1111,6 +1133,8 @@ function renderTurn() {
       sub = setup.dorp >= nd && st >= ns && setup.straat >= n
         ? "Klaar: speler eindigt de beurt"
         : [nd && `Dorp ${Math.min(setup.dorp, nd)}/${nd}`, ns && `stad ${Math.min(st, ns)}/${ns}`, `straat/boot ${Math.min(setup.straat, n)}/${n}`].filter(Boolean).join(" · ").replace(/^./, (c) => c.toUpperCase());
+    } else if (volcano?.busy) {
+      sub = volcano.n ? `De vulkaan barst uit: de rots valt op hoek ${volcano.n}` : "De vulkaan barst uit! De lavasteen rolt…";
     } else if (barbarians?.plunder) {
       sub = `Noormannen! ${board?.players.find((p) => p.seat === barbarians.plunder.seat)?.name ?? "?"}: tik de stad die een dorp wordt`;
     } else if (barbarians?.attacking) {

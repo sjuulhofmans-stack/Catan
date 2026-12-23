@@ -15,7 +15,8 @@
 const MapGen = (() => {
   const MIX = { hout: 4, wol: 4, graan: 4, steen: 3, erts: 3, woestijn: 1 }; // 19 tegels
   const NUMBERS = [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12];
-  const PRODUCES = new Set(["hout", "wol", "graan", "steen", "erts", "goud"]);
+  // Vulkaan: fiche zoals goud (grondstof naar keuze), maar barst uit als zijn getal valt (js/volcano.js)
+  const PRODUCES = new Set(["hout", "wol", "graan", "steen", "erts", "goud", "vulkaan"]);
   const VARIANTS = 6;
   const pips = (n) => (n ? 6 - Math.abs(7 - n) : 0);
   const hot = (n) => n === 6 || n === 8;

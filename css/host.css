@@ -465,3 +465,11 @@ body.exp-bb #btn-prog { order: 13; grid-column: 1 / -1; flex-direction: row; jus
 }
 
 button:disabled { opacity: 1; background: var(--btn-disabled-bg) !important; color: var(--btn-disabled-text) !important; border-color: var(--btn-disabled-bg) !important; cursor: default; }
+
+/* Vulkaan: cijfers 1-6 op de hoeken; de gegooide hoek licht op als hij uitbarst */
+.h-vc-stone { fill: #2a1d18; stroke: #0d0807; stroke-width: 0.012px; }
+.h-vc-num { font: 800 0.12px Cinzel, Georgia, serif; fill: #ffb04a; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.h-vc { pointer-events: none; }
+.h-vc.hit .h-vc-stone { fill: #ff5a1a; stroke: #fff3c4; stroke-width: 0.02px; animation: h-vc-hit 0.8s ease-in-out infinite; }
+.h-vc.hit .h-vc-num { fill: #fff; }
+@keyframes h-vc-hit { 50% { fill: #ffb04a; } }

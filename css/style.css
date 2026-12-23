@@ -1569,3 +1569,29 @@ body:has(.rover-hint.show) .test-controls { filter: opacity(0); pointer-events: 
   #screen-devcards .dev-count { font-size: calc(18 * var(--m)); }
   #screen-devcards .dev-toggle { font-size: calc(11 * var(--m)); padding: 0; }
 }
+
+/* ---------- Vulkaan: steentjes met de cijfers 1-6 op de hoeken (js/volcano.js) ---------- */
+#volcanofx { z-index: 6; } /* boven de stenen, onder de spelershoeken */
+.vc-stone { pointer-events: none; }
+.vc-shadow { fill: #000; opacity: 0.45; }
+.vc-rock { stroke: #0d0807; stroke-width: 0.008px; }
+.vc-num {
+  font: 800 0.105px Cinzel, Georgia, serif;
+  fill: #ffb04a;
+  text-anchor: middle;
+  dominant-baseline: central;
+  paint-order: stroke;
+  stroke: #1a0b06;
+  stroke-width: 0.02px;
+  stroke-linejoin: round;
+}
+.vc-halo { opacity: 0.55; }
+.vc-ring { fill: none; stroke: #ff6a1a; stroke-width: 0.022px; opacity: 0; }
+.vc-pulse { transform-box: fill-box; transform-origin: center; }
+/* De gegooide hoek: steentje gloeit en klopt, ring eromheen */
+.vc-stone.hit .vc-pulse { animation: vc-hit 0.8s ease-in-out infinite; }
+.vc-stone.hit .vc-num { fill: #fff3c4; }
+.vc-stone.hit .vc-halo { opacity: 1; }
+.vc-stone.hit .vc-ring { animation: vc-ring 0.8s ease-out infinite; }
+@keyframes vc-hit { 0%, 100% { transform: scale(1.15); } 50% { transform: scale(1.4); } }
+@keyframes vc-ring { 0% { opacity: 0.9; stroke-width: 0.03px; } 100% { opacity: 0; stroke-width: 0.004px; } }

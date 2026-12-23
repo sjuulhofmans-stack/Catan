@@ -258,9 +258,10 @@ const Board = (() => {
   }
 
   // Nummerfiches: 2–12 zonder 7, elk getal twee keer behalve 2 en 12. Geen 6 en 8 naast elkaar.
-  // Tegels zonder opbrengst (woestijn, meer, vulkaan) krijgen geen fiche.
+  // Tegels zonder opbrengst (woestijn, meer) krijgen geen fiche. De vulkaan wel: hij geeft een grondstof naar
+  // keuze en barst uit als zijn getal valt (js/volcano.js).
   const NUMBERS = [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12];
-  const NO_NUMBER = new Set(["woestijn", "meer", "vulkaan", MIST]); // mist krijgt pas een fiche bij het onthullen
+  const NO_NUMBER = new Set(["woestijn", "meer", MIST]); // mist krijgt pas een fiche bij het onthullen
 
   function assignNumbers(model) {
     const hot = (t) => t.number === 6 || t.number === 8;
