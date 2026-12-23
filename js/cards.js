@@ -2,6 +2,7 @@
 // en blijft (per grondstof één kaart met "+n"; de kaarten landen op elkaar) boven het spelersvak liggen
 // tot de beurt eindigt.
 // Dorp = 1 kaart, stad = 2 kaarten per tegel met het gegooide getal; de rovertegel levert niets.
+// Burchten en Barbaren: een stad op hout/wol/erts geeft 1 grondstof + 1 handelsgoed (papier/doeken/munten).
 // Kaarten: assets/cards/<naam>.webp (eigen ontwerp). Goud levert een kaart met de achterkant (vrije keuze).
 // Vis: aan een meer krijgt elk dorp 1 en elke stad 2 viskaarten bij 2, 3, 11 of 12 (Board.hits);
 // viskaart = klein vierkant kaartje (assets/cards/vis.svg), de speler pakt zelf een echt kaartje van de stapel.
@@ -38,8 +39,13 @@ const Cards = (() => {
     return (hands[seat] = h);
   }
 
+  // Burchten en Barbaren: een stad op hout, wol of erts geeft 1 grondstof + 1 handelsgoed
+  // (op graan, steen, goud en aan een meer gewoon 2 kaarten)
+  const COMMODITY_OF = { hout: "papier", wol: "doeken", erts: "munten" };
+
   // Wat krijgt wie? -> [{ seat, type, tileId }] in de volgorde van de tegels
-  function gains(model, builds, sum, blockedTile) {
+  // commodities: true = steden leveren handelsgoederen (Burchten en Barbaren)
+  function gains(model, builds, sum, blockedTile, { commodities = false } = {}) {
     const out = [];
     for (const t of model.tiles) {
       const type = yieldOf(t, sum);
@@ -47,7 +53,10 @@ const Cards = (() => {
       for (const vid of t.vertexIds) {
         const b = builds.get(vid);
         const n = b && PER_BUILD[b.kind];
-        for (let i = 0; i < (n || 0); i++) out.push({ seat: b.seat, type, tileId: t.id });
+        for (let i = 0; i < (n || 0); i++) {
+          const goods = commodities && i === 1 && COMMODITY_OF[type];
+          out.push({ seat: b.seat, type: goods || type, tileId: t.id });
+        }
       }
     }
     // Visgronden (js/fishgrounds.js): net als het meer, dorp 1 en stad 2 viskaarten
@@ -152,8 +161,8 @@ const Cards = (() => {
     });
   }
 
-  function give(model, builds, sum, blockedTile) {
-    return show(model, gains(model, builds, sum, blockedTile));
+  function give(model, builds, sum, blockedTile, opts) {
+    return show(model, gains(model, builds, sum, blockedTile, opts));
   }
 
   // Startgrondstoffen: elk tweede dorp uit de opbouw krijgt 1 kaart per aangrenzende grondstoftegel
@@ -196,7 +205,7 @@ const Cards = (() => {
     let k = 0;
     list.forEach((g) => {
       if (g.stay) { land(g, false); return; }
-      const delay = k++ * STAGGER_MS;
+      const delay = (g.delay || 0) + k++ * STAGGER_MS;
       timers.push(setTimeout(() => fly(g, tiles.get(g.tileId), ctm), delay));
     });
     return list;

@@ -770,6 +770,29 @@ function improveCity(msg, cur) {
   return true;
 }
 
+// Waterwerk (wetenschap niveau 3): wie na een productieworp (geen 7) niets krijgt, pakt 1 grondstof naar keuze.
+// Het bord laat een kaart met de achterkant (zoals goud) uit het groene spoor in de spelershoek naar de hand vliegen.
+// list = wat de worp al oplevert; geeft de extra kaarten terug.
+function aqueductGains(list) {
+  const out = [];
+  const inv = $("board").getScreenCTM()?.inverse();
+  if (!inv) return out;
+  for (const seat of turnOrder) {
+    if ((improvements.get(seat)?.[2] ?? 0) < 3 || list.some((g) => g.seat === seat)) continue;
+    const cells = document.querySelectorAll(`.player-panel[data-seat="${seat}"] .pc-track[data-t="2"] .pc-cell`);
+    const cell = cells[2];
+    if (!cell) continue;
+    const r = cell.getBoundingClientRect();
+    const p = new DOMPoint(r.left + r.width / 2, r.top + r.height / 2).matrixTransform(inv);
+    // De drie groene vakjes lichten op, dan vliegt de kaart
+    [...cells].slice(0, 3).forEach((c, i) => c.animate(
+      [{ transform: "scale(1)", filter: "brightness(1)" }, { transform: "scale(1.6)", filter: "brightness(2.2)" }, { transform: "scale(1)", filter: "brightness(1)" }],
+      { duration: 800, delay: i * 120, easing: "cubic-bezier(0.3, 1.4, 0.5, 1)" }));
+    out.push({ seat, type: "goud", from: { x: p.x, y: p.y }, delay: 500 });
+  }
+  return out;
+}
+
 // ---------- Stadsmuren en metropolen (Burchten en Barbaren) ----------
 // Muur (variant A "Kantelen" uit het plan-artifact): op een eigen stad, één per stad, max. WALL_MAX per speler.
 // Staat als veld `wall` op het stadsrecord, dus Terug, weghalen (stad van deze beurt) en plunderen nemen hem mee.
@@ -2645,7 +2668,10 @@ function afterRoll(sum, wait = null) {
     if (!gameStarted || phase !== "rolled") return;
     Board.setRolled($("tokens"), model, model.tiles.filter((t) => Board.hits(t, sum)).map((t) => t.id), sum);
     FishGrounds.setRolled($("tokens"), model, sum);
-    Cards.give(model, builds, sum, Rover.tile); // grondstof- en viskaarten vliegen naar de spelers (js/cards.js)
+    // Grondstof-, vis- en (Burchten en Barbaren) handelskaarten vliegen naar de spelers (js/cards.js)
+    const list = Cards.gains(model, builds, sum, Rover.tile, { commodities: isBB() });
+    if (isBB()) list.push(...aqueductGains(list));
+    Cards.show(model, list);
   };
   // Burchten en Barbaren: bij een 7 kiest de speler struikrover óf zeerover, maar pas na de eerste aanval
   // van de Noormannen (daarvoor slapen ze: alleen de donkere dans; kaarten afleggen doen de spelers zelf)
