@@ -581,13 +581,6 @@ function knightCount(seat, level) {
   return n;
 }
 
-// Actieve riddersterkte van een speler (spelershoek; straks de verdediging tegen de Noormannen)
-function knightStrength(seat) {
-  let n = 0;
-  for (const k of knights.values()) if (k.seat === seat && k.a) n += k.l;
-  return n;
-}
-
 // Hoekpunten die een ridder van `seat` vanaf `from` over eigen straten en boten bereikt. Een dorp, stad of
 // ridder van een ander is een eindpunt (daar kan hij wegduwen), maar hij komt er niet langs.
 function knightReach(from, seat) {
@@ -694,7 +687,7 @@ function handleKnight(msg, cur) {
         return true;
       }
       if (msg.action === "chase") {
-        if (Rover.choosing) return no("De struikrover wordt al verzet");
+        if (Rover.choosing || Pirate.choosing) return no("De struikrover of zeerover wordt al verzet");
         const v = model.vertices.find((x) => x.id === msg.id);
         if (Rover.tile == null || !v?.tileIds.includes(Rover.tile)) return no("De ridder staat niet aan de tegel van de struikrover");
         setKnights([[msg.id, { ...k, a: false }]]);
@@ -909,7 +902,7 @@ function progCheck(msg, cur) {
       } };
     }
     case "abt":
-      if (Rover.choosing) return no("De struikrover wordt al verzet");
+      if (Rover.choosing || Pirate.choosing) return no("De struikrover of zeerover wordt al verzet");
       return { player: cur, apply: () => moveRover() }; // ook vóór de eerste aanval van de Noormannen
     case "overloper": {
       const k = knights.get(msg.from);
@@ -962,7 +955,7 @@ function playProgressCard(msg) {
   if (!isBB()) { rejectHost("Voortgangskaarten horen bij Burchten en Barbaren"); return; }
   if (phase !== "roll" && phase !== "rolled") { rejectHost("Voortgangskaarten pas na de opbouw"); return; }
   if (DevCards.busy) { rejectHost("Even wachten: er wordt al een kaart gespeeld"); return; }
-  if (Rover.choosing && msg.card !== "goudmaker" && !PROG_POINTS.has(msg.card)) { rejectHost("Eerst de struikrover verzetten"); return; }
+  if ((Rover.choosing || Pirate.choosing) && msg.card !== "goudmaker" && !PROG_POINTS.has(msg.card)) { rejectHost("Eerst de struikrover of zeerover verzetten"); return; }
   if (knightPending && !PROG_POINTS.has(msg.card)) { rejectHost(`Zet eerst de weggeduwde ridder van ${playerBySeat(knightPending.seat)?.name} neer`); return; }
   const first = progCheck(msg, currentPlayer());
   if (first.err) { rejectHost(first.err); return; }
@@ -1712,7 +1705,7 @@ function explore(tileIds, player = null) {
 
 $("board").addEventListener("click", (e) => {
   const g = e.target.closest?.(`.tile[data-terrain="${Board.MIST}"]`);
-  if (!g || !gameStarted || Rover.choosing) return;
+  if (!g || !gameStarted || Rover.choosing || Pirate.choosing) return;
   explore([g.dataset.tile]);
 });
 
@@ -2746,6 +2739,7 @@ const TERRAIN_NAMES = { hout: "Hout", wol: "Wol", graan: "Graan", steen: "Steen"
 // gekozen wordt, gaat; de ander blijft staan.
 function moveRover({ pirate = false } = {}) {
   if (!gameStarted) return;
+  if (Pirate.choosing) return; // de zeerover wordt al verzet (ridder): anders annuleert een keuze voor de struikrover hem
   const host = Boolean(Lobby.getSlots().host);
   const color = currentPlayer()?.color;
   const withPirate = pirate && Pirate.choose({
@@ -2997,6 +2991,7 @@ function goToMainMenu() {
   StartFx.stop();
   Rover.hide();
   Pirate.hide();
+  $("rover-hint").classList.remove("show"); // Pirate.hide annuleert stil: de aanwijzing van movePirate() blijft anders staan
   setTimeout(() => { if (!gameStarted) { Weather.stop(); TileLife.stop(); Mist.stop(); } }, 1000); // na het uitfaden van het bord
   clearAfterRoll();
   Board.setRolled($("tokens"), model, []); FishGrounds.setRolled($("tokens"), model, null);
@@ -3018,5 +3013,3 @@ function goToMainMenu() {
     Music.start(); // menumuziek weer aan
   }, 1000);
 }
-
-console.log(`Bord: ${model.tiles.length} tegels, ${model.vertices.length} hoekpunten, ${model.edges.length} randen`);
