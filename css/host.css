@@ -377,6 +377,23 @@ body.exp-bb .tool svg { width: 24px; height: 24px; }
 /* Noormannen plunderen: de steden waaruit de speler kiest (welke wordt een dorp) */
 .h-plunder { fill: rgba(230, 40, 30, 0.35); stroke: #ff3b2e; stroke-width: 0.07; animation: h-target 0.9s ease-in-out infinite; pointer-events: none; }
 .h-kn-rover { fill: rgba(230, 60, 50, 0.22); stroke: #ff6b5e; stroke-width: 0.05; animation: h-target 1.4s ease-in-out infinite; pointer-events: none; }
+/* Metropool: de steden waaruit de speler kiest pulseren goud */
+.h-metro { fill: rgba(255, 210, 90, 0.3); stroke: #ffd36b; stroke-width: 0.06; animation: h-target 0.9s ease-in-out infinite; pointer-events: none; }
+/* Knoppen bij Burchten en Barbaren (13 stuks): Dorp Stad Muur Straat · Boot Verzetten Weghalen Terug ·
+   Ridder Activeren Promoveren Inzetten · Voortgang over de hele breedte (liggend 3 per rij) */
+body.exp-bb .tool[data-tool="dorp"] { order: 1; }
+body.exp-bb .tool[data-tool="stad"] { order: 2; }
+body.exp-bb .tool[data-tool="muur"] { order: 3; }
+body.exp-bb .tool[data-tool="straat"] { order: 4; }
+body.exp-bb .tool[data-tool="boot"] { order: 5; }
+body.exp-bb .tool[data-tool="verzet"] { order: 6; }
+body.exp-bb .tool[data-tool="weg"] { order: 7; }
+body.exp-bb #btn-undo { order: 8; }
+body.exp-bb .tool[data-tool="ridder"] { order: 9; }
+body.exp-bb .tool[data-tool="activeer"] { order: 10; }
+body.exp-bb .tool[data-tool="promoveer"] { order: 11; }
+body.exp-bb .tool[data-tool="inzet"] { order: 12; }
+body.exp-bb #btn-prog { order: 13; grid-column: 1 / -1; flex-direction: row; justify-content: center; gap: 8px; }
 @media (orientation: landscape) {
   body.exp-bb .tools { grid-template-columns: 1fr 1fr 1fr; gap: 3px; }
   body.exp-bb .tool { gap: 3px; padding: 1px 4px; font-size: 11px; }

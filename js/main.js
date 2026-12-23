@@ -91,6 +91,15 @@ const knights = new Map();
 // Stadsverbeteringen (Burchten en Barbaren): stoel -> [handel, politiek, wetenschap], niveau 0-5; op de plank
 // in de spelershoek als drie sporen van 5 vakjes. Wordt gevuld in de stap stadsverbeteringen.
 const improvements = new Map();
+// Metropolen (Burchten en Barbaren): per spoor [handel, politiek, wetenschap] het hoekpunt van de stad waar
+// hij op staat (of null). Wie het eerst niveau 4 haalt krijgt hem; niveau 5 pakt hem af van een houder op 4.
+const metros = [null, null, null];
+let metroPending = null;      // { seat, t, options } de host kiest op welke stad de metropool komt
+// Stadsmuren: veld `wall` (turnSerial van het bouwen) op het stadsrecord in `builds`, max. 3 per speler
+const WALL_MAX = 3;
+const TRACK_LABELS = ["Handel", "Politiek", "Wetenschap"];
+const TRACK_COLORS = ["#e0a91b", "#2d63c8", "#2f8f46"]; // edelstenen in de kroon van de metropool
+const wallFall = new Set();   // steden waarvan de muur net door de Noormannen is neergehaald (renderPieces: instorten)
 // Voortgangskaarten (Burchten en Barbaren, sectie "Voortgangskaarten"; staan hier: pointsOf/sendBuilds draaien al bij het laden)
 let merchant = null;          // koopman: { tile, seat } (1 punt voor wie hem heeft)
 let alchemist = null;         // Goudmaker: { red, yellow, turn } de volgende worp in die beurt
@@ -116,6 +125,7 @@ function resetBuilds() {
   builds.clear();
   knights.clear();
   improvements.clear();
+  metros.fill(null); metroPending = null; wallFall.clear();
   merchant = null; alchemist = null; progDraw = null; progUsed.clear();
   knightPending = null;
   buildHistory = [];
@@ -130,8 +140,9 @@ function pointsOf(seat) {
   let n = 0;
   for (const b of builds.values()) if (b.seat === seat) n += BUILD_POINTS[b.kind];
   // + gespeelde overwinningspuntkaarten + Beschermer van Gennep (Noormannen afgeslagen, 1 punt per kaart)
-  // + koopman (1 punt zolang hij van deze speler is)
-  return n + DevCards.vpOf(seat) + (defenders.get(seat) ?? 0) + (merchant?.seat === seat ? 1 : 0);
+  // + koopman (1 punt zolang hij van deze speler is) + metropolen (2 punten per stuk, bovenop de stad)
+  const metro = metros.filter((id) => id && builds.get(id)?.seat === seat).length;
+  return n + DevCards.vpOf(seat) + (defenders.get(seat) ?? 0) + (merchant?.seat === seat ? 1 : 0) + 2 * metro;
 }
 
 function buildList() {
@@ -248,7 +259,9 @@ function sendBuilds() {
     knights: [...knights].map(([id, k]) => ({ id, ...k })), knightPerLevel: KNIGHT_PER_LEVEL,
     knightPending: knightPending && { seat: knightPending.seat, options: knightPending.options },
     // Burchten en Barbaren: niveaus van de stadsverbeteringen, koopman, gespeelde puntenkaarten
-    improvements: Object.fromEntries(improvements), merchant, progUsed: [...progUsed] });
+    improvements: Object.fromEntries(improvements), merchant, progUsed: [...progUsed],
+    // Stadsmuren (veld wall op de stad) en metropolen
+    wallMax: WALL_MAX, metros: [...metros], metroPending: metroPending && { seat: metroPending.seat, t: metroPending.t, options: metroPending.options } });
 }
 
 function setBuild(id, value) {
@@ -357,6 +370,7 @@ function handleHostMessage(msg) {
   if (phase === "startroll" || phase === "busy") { rejectHost("Eerst wordt gedobbeld wie begint"); return; }
   if (msg.type === "dev") { playDevCard(msg.card); return; }
   if (msg.type === "prog") { playProgressCard(msg); return; }
+  if (msg.type === "metro") { chooseMetro(msg.id); return; }
   const cur = currentPlayer();
   const inSetup = phase === "setup";
 
@@ -369,6 +383,8 @@ function handleHostMessage(msg) {
       const lv = [...(improvements.get(seat) ?? [0, 0, 0])];
       lv[t] = prev;
       improvements.set(seat, lv);
+      // Metropool die met deze verbetering kwam (of overging) terug naar waar hij was
+      if (last.metros) { metros.splice(0, 3, ...last.metros); metroPending = last.metroPending ?? null; }
     } else if (last.knights) {
       // Ridderactie terugdraaien (bouwen, activeren, promoveren, verplaatsen, wegduwen, neerzetten)
       for (const [id, prev] of [...last.knights].reverse()) prev ? knights.set(id, prev) : knights.delete(id);
@@ -383,6 +399,8 @@ function handleHostMessage(msg) {
     if (!handleKnight(msg, cur)) return;
   } else if (msg.type === "improve") {
     if (!improveCity(msg, cur)) return;
+  } else if (msg.type === "wall") {
+    if (!handleWall(msg, cur)) return;
   } else if (msg.type === "move") {
     // Boot verzetten: max. één per beurt, een boot aan het open einde van een vaarroute,
     // niet een die deze beurt gebouwd is; de nieuwe plek volgt de gewone regels voor een boot.
@@ -416,6 +434,7 @@ function handleHostMessage(msg) {
     if (b.turn !== turnSerial) { rejectHost("Alleen stukken die deze beurt gebouwd zijn"); return; }
     if (b.explored) { rejectHost(`Deze ${BUILD_NAMES[b.kind].replace(/^(een|de) /, "")} heeft mist ontdekt en blijft liggen`); return; }
     if (b.found) { rejectHost("Deze boot heeft een schat gevonden en blijft liggen"); return; }
+    if (metros.includes(msg.id)) { rejectHost("Op deze stad staat een metropool: gebruik Terug"); return; }
     if (b.free) treasureRoads++; // gratis straat van een schat: weer open
     // Stad van deze beurt op een ouder dorp: weer dat dorp
     setBuild(msg.id, b.kind === "stad" && b.from ? b.from : null);
@@ -728,10 +747,20 @@ function improveCity(msg, cur) {
   if (![...builds.values()].some((b) => b.seat === cur.seat && b.kind === "stad")) return no(`${cur.name} heeft nog geen stad`);
   const lv = [...(improvements.get(cur.seat) ?? [0, 0, 0])];
   if (lv[t] >= 5) return no(`${cur.name} heeft ${TRACK_NAMES[t]} al op het hoogste niveau`);
-  buildHistory.push({ improve: { seat: cur.seat, t, prev: lv[t] }, turn: turnSerial });
+  // Metropool: de eerste op niveau 4 krijgt hem; niveau 5 pakt hem af van een houder die op 4 staat
+  const next = lv[t] + 1, holder = metros[t] ? builds.get(metros[t])?.seat : null;
+  const gets = (next === 4 && !metros[t]) ||
+    (next === 5 && holder && holder !== cur.seat && (improvements.get(holder)?.[t] ?? 0) < 5);
+  if (gets && !metroCities(cur.seat).length) return no(`${cur.name} heeft geen stad vrij voor de metropool`);
+  buildHistory.push({ improve: { seat: cur.seat, t, prev: lv[t] }, metros: [...metros], metroPending, turn: turnSerial });
   if (buildHistory.length > 200) buildHistory.shift();
   lv[t]++;
   improvements.set(cur.seat, lv);
+  if (gets) {
+    const options = metroCities(cur.seat);
+    if (options.length > 1 && Lobby.getSlots().host) metroPending = { seat: cur.seat, t, options };
+    else setMetro(t, options[0]);
+  }
   // Het nieuwe vakje in de spelershoek licht op (na updatePoints in handleHostMessage)
   requestAnimationFrame(() => {
     const cell = document.querySelectorAll(`.player-panel[data-seat="${cur.seat}"] .pc-track[data-t="${t}"] .pc-cell`)[lv[t] - 1];
@@ -739,6 +768,66 @@ function improveCity(msg, cur) {
       { duration: 900, easing: "cubic-bezier(0.3, 1.4, 0.5, 1)" });
   });
   return true;
+}
+
+// ---------- Stadsmuren en metropolen (Burchten en Barbaren) ----------
+// Muur (variant A "Kantelen" uit het plan-artifact): op een eigen stad, één per stad, max. WALL_MAX per speler.
+// Staat als veld `wall` op het stadsrecord, dus Terug, weghalen (stad van deze beurt) en plunderen nemen hem mee.
+// De extra handkaarten bij een 7 houden de spelers zelf bij.
+// Metropool (variant C "Kroon"): gouden kroon om de stad met edelstenen in de kleur van de verbetering, +2 punten,
+// kan niet geplunderd worden. Heeft de speler meer vrije steden, dan tikt de host er een aan (metroPending).
+// (TRACK_LABELS en TRACK_COLORS staan bovenin)
+// Eigen steden zonder metropool (daar kan er een komen)
+const metroCities = (seat) => [...builds].filter(([id, b]) => b.kind === "stad" && b.seat === seat && !metros.includes(id)).map(([id]) => id);
+const wallCount = (seat) => [...builds.values()].filter((b) => b.kind === "stad" && b.seat === seat && b.wall != null).length;
+
+// Bericht wall { id } van de host: muur om een eigen stad, of (zelfde stad, muur van deze beurt) weer weg
+function handleWall(msg, cur) {
+  const no = (text) => { rejectHost(text); return false; };
+  if (!isBB()) return no("Stadsmuren horen bij Burchten en Barbaren");
+  if (phase !== "roll" && phase !== "rolled") return no("Muren bouwen kan pas na de opbouw");
+  const b = builds.get(msg.id);
+  if (!cur || !b || b.kind !== "stad") return no("Een muur komt om een stad");
+  if (b.seat !== cur.seat) return no(`Alleen om steden van ${cur.name} (aan de beurt)`);
+  if (msg.remove || b.wall != null) {
+    if (b.wall !== turnSerial) return no(msg.remove ? "Alleen een muur van deze beurt" : "Deze stad heeft al een muur");
+    const { wall, ...rest } = b;
+    setBuild(msg.id, rest);
+    showToast(`${cur.name}: muur weggehaald`);
+    return true;
+  }
+  if (wallCount(cur.seat) >= WALL_MAX) return no(`${cur.name} heeft geen muren meer (max. ${WALL_MAX})`);
+  setBuild(msg.id, { ...b, wall: turnSerial });
+  pingBuild(msg.id, "stad", cur.color);
+  showToast(`${cur.name} bouwt een stadsmuur`);
+  return true;
+}
+
+// Metropool van spoor t op stad id zetten (of overzetten): kroon verschijnt, bij overpakken vliegt het licht mee
+function setMetro(t, id) {
+  const prev = metros[t];
+  metros[t] = id;
+  metroPending = null;
+  if (prev && prev !== id) metroDelay.set(id, 1100); // overgepakt: kroon pas als het licht aankomt
+  requestAnimationFrame(() => pingMetro(prev, id, t));
+  const p = playerBySeat(builds.get(id)?.seat);
+  showToast(`${p?.name ?? "?"} krijgt de metropool ${TRACK_LABELS[t]}`);
+}
+
+// Host: op welke stad komt de metropool (bij meer vrije steden)
+function chooseMetro(id) {
+  if (!metroPending) { rejectHost("Er hoeft nu geen metropool geplaatst te worden"); return; }
+  if (!metroPending.options.includes(id)) { rejectHost("Tik een van de gouden steden aan"); return; }
+  setMetro(metroPending.t, id);
+  renderPieces(); updatePoints(); sendBuilds(); broadcastState(); checkSpecials();
+}
+
+// Beurt eindigen terwijl de host nog niet gekozen heeft: dan de eerste stad
+function resolveMetroPending() {
+  if (!metroPending) return;
+  const opts = metroPending.options.filter((id) => builds.get(id)?.kind === "stad" && !metros.includes(id));
+  if (opts.length) setMetro(metroPending.t, opts[0]); else metroPending = null;
+  renderPieces(); updatePoints();
 }
 
 // Rand met een straat/boot die aan één kant open is: daar heeft de eigenaar geen dorp/stad en geen andere straat of boot
@@ -1106,11 +1195,140 @@ function pieceLayers() {
     const pings = svg.querySelector("#layer-builds");
     if (pings) pings.before(roads, towns); else svg.append(roads, towns);
   }
-  return { roads, towns };
+  // Burchten en Barbaren: muren (en de gloed van een metropool) onder de steden, kronen erover
+  let walls = svg.querySelector("#layer-walls"), metro = svg.querySelector("#layer-metro");
+  if (!walls) { walls = svgEl("g", { id: "layer-walls" }); towns.before(walls); }
+  if (!metro) { metro = svgEl("g", { id: "layer-metro" }); towns.after(metro); }
+  return { roads, towns, walls, metro };
+}
+
+// Stadsmuur, variant A "Kantelen" (plan-artifact): ronde muur van 12 stenen stukken (r 0,42) met kantelen
+// aan de buitenkant. Elk stuk een eigen groep: bij bouwen komen ze een voor een op hun plek, bij plunderen
+// vliegen ze uit elkaar (CSS .wall-seg in style.css).
+const WALL_R = 0.42;
+function wallMarkup() {
+  const f = (v) => +v.toFixed(4), rad = (a) => (a * Math.PI) / 180;
+  const pol = (r, a) => [f(r * Math.cos(rad(a))), f(r * Math.sin(rad(a)))];
+  const arc = (r, a0, a1) => { const [x0, y0] = pol(r, a0), [x1, y1] = pol(r, a1); return `M${x0} ${y0}A${r} ${r} 0 0 1 ${x1} ${y1}`; };
+  const merlon = (b) => { const [x, y] = pol(WALL_R + 0.052, b); return `<rect x="-0.024" y="-0.019" width="0.048" height="0.038" rx="0.006" transform="translate(${x} ${y}) rotate(${f(b + 90)})" fill="#cfc6b8" stroke="#3a342e" stroke-width="0.007"/>`; };
+  let o = `<circle class="wall-sh" r="${WALL_R}" fill="none" stroke="#000" stroke-opacity="0.5" stroke-width="0.1" filter="url(#pc-sh)" transform="translate(0.03 0.045)"/>`;
+  for (let i = 0; i < 12; i++) {
+    const a = i * 30, p = arc(WALL_R, a - 15.5, a + 15.5), [fx, fy] = pol(0.26, a);
+    o += `<g class="wall-seg" style="--d:${f(i * 0.05)}s;--fx:${fx}px;--fy:${fy}px;--fr:${i % 2 ? 32 : -28}deg">` +
+      `<path d="${p}" fill="none" stroke="#2b1d12" stroke-width="0.1"/><path d="${p}" fill="none" stroke="#b3aa9c" stroke-width="0.082"/>` +
+      `<path d="${p}" fill="none" stroke="#857d71" stroke-width="0.082" stroke-dasharray="0.008 0.055"/>` +
+      `<path d="${arc(WALL_R - 0.026, a - 15.5, a + 15.5)}" fill="none" stroke="#e4ddd1" stroke-width="0.012"/>` +
+      merlon(a - 7.5) + merlon(a + 7.5) + `</g>`;
+  }
+  return o;
+}
+// Stof en puin als de Noormannen de muur neerhalen
+function wallDust() {
+  let o = "";
+  for (let i = 0; i < 10; i++) {
+    const a = ((i * 36 + 10) * Math.PI) / 180;
+    o += `<circle class="wall-dust" cx="${(0.44 * Math.cos(a)).toFixed(3)}" cy="${(0.44 * Math.sin(a)).toFixed(3)}" r="0.07" fill="#d9d0c0" style="--d:${(0.15 + i * 0.04).toFixed(2)}s;--fx:${(0.18 * Math.cos(a)).toFixed(3)}px;--fy:${(0.18 * Math.sin(a)).toFixed(3)}px"/>`;
+  }
+  return o;
+}
+
+// Metropool, variant C "Kroon" (plan-artifact): gouden kroon met zes punten om de stad (ring r 0,35),
+// edelstenen in de kleur van de verbetering; daaronder een zachte gouden gloed (in de murenlaag)
+function crownMarkup(t) {
+  const f = (v) => +v.toFixed(4), pol = (r, a) => [f(r * Math.cos((a * Math.PI) / 180)), f(r * Math.sin((a * Math.PI) / 180))];
+  const O = "#2b1d12", c = TRACK_COLORS[t];
+  let pts = "", jw = "";
+  for (let i = 0; i < 6; i++) {
+    const a = i * 60 + 30, A = pol(0.35, a - 15), B = pol(0.5, a), C = pol(0.35, a + 15), [jx, jy] = pol(0.35, a);
+    pts += `<polygon points="${A} ${B} ${C}" fill="#f2c14e" stroke="${O}" stroke-width="0.01" stroke-linejoin="round"/><circle cx="${B[0]}" cy="${B[1]}" r="0.02" fill="#fff1b8" stroke="${O}" stroke-width="0.006"/>`;
+    jw += `<circle cx="${jx}" cy="${jy}" r="0.034" fill="${c}" stroke="${O}" stroke-width="0.008"/><circle cx="${f(jx - 0.01)}" cy="${f(jy - 0.01)}" r="0.01" fill="#fff" opacity="0.8"/>`;
+  }
+  return pts + `<circle r="0.35" fill="none" stroke="${O}" stroke-width="0.062"/><circle r="0.35" fill="none" stroke="#f2c14e" stroke-width="0.046"/>` +
+    `<circle r="0.35" fill="none" stroke="#fff3c4" stroke-opacity="0.8" stroke-width="0.008" stroke-dasharray="0.02 0.03"/>` + jw;
+}
+
+// Gelaagd tekenen met sleutels: wat er al staat blijft staan, wat weg is vervaagt (of stort in), nieuw ploft op
+function syncLayer(layer, want, draw, leave) {
+  for (const g of [...layer.children]) {
+    if (g.classList.contains("out") || g.classList.contains("wall-fall")) continue;
+    if (want.has(g.dataset.key)) want.delete(g.dataset.key);
+    else leave(g);
+  }
+  for (const [key, item] of want) {
+    const g = draw(item);
+    if (!g) continue;
+    g.dataset.key = key;
+    layer.append(g);
+  }
+}
+
+const metroDelay = new Map(); // stad-id -> ms: de kroon verschijnt pas als het licht van de vorige houder er is
+function renderCityExtras(walls, metro, players) {
+  const at = (id) => model.vertices.find((x) => x.id === id);
+  const fade = (g) => { g.classList.add("out"); setTimeout(() => g.remove(), 600); };
+  // Muren + gloed onder de metropool (zelfde laag, onder de steden)
+  const want = new Map();
+  for (const [id, b] of builds) if (b.kind === "stad" && b.wall != null) want.set(`w|${id}|${b.seat}`, { id, wall: true });
+  metros.forEach((id, t) => { if (id && builds.get(id)?.kind === "stad") want.set(`h|${id}|${t}`, { id, halo: true }); });
+  syncLayer(walls, want, (it) => {
+    const v = at(it.id);
+    if (!v) return null;
+    const g = svgEl("g", { class: `piece ${it.wall ? "piece-wall wall-build" : "metro-halo"}`, transform: `translate(${v.x} ${v.y})` });
+    g.innerHTML = it.wall ? wallMarkup() : `<circle r="0.55" fill="url(#pc-halo)"/>`;
+    if (it.wall) setTimeout(() => g.classList.remove("wall-build"), 1400);
+    return g;
+  }, (g) => {
+    const id = g.dataset.key.split("|")[1];
+    if (g.dataset.key.startsWith("w|") && wallFall.has(id)) {
+      // Geplunderd: de stenen vliegen uit elkaar, stof wolkt op
+      wallFall.delete(id);
+      g.classList.add("wall-fall");
+      g.insertAdjacentHTML("beforeend", wallDust());
+      g.dataset.key = "";
+      setTimeout(() => g.remove(), 2000);
+    } else fade(g);
+  });
+  // Kronen boven de steden
+  const crowns = new Map();
+  metros.forEach((id, t) => { if (id && builds.get(id)?.kind === "stad") crowns.set(`m|${id}|${t}`, { id, t }); });
+  syncLayer(metro, crowns, (it) => {
+    const v = at(it.id);
+    if (!v) return null;
+    const g = svgEl("g", { class: "piece piece-metro", transform: `translate(${v.x} ${v.y})` });
+    const pop = svgEl("g", { class: "piece-pop metro-pop" });
+    pop.innerHTML = crownMarkup(it.t);
+    const d = metroDelay.get(it.id);
+    if (d) { pop.style.animationDelay = `${d}ms`; metroDelay.delete(it.id); }
+    g.append(pop);
+    return g;
+  }, fade);
+}
+
+// Metropool erbij: gouden ringen om de stad; overgepakt: een gouden licht vliegt van de oude naar de nieuwe stad
+function pingMetro(fromId, toId, t) {
+  const svg = $("pieces");
+  let layer = svg.querySelector("#layer-builds");
+  if (!layer) { layer = svgEl("g", { id: "layer-builds" }); svg.append(layer); }
+  const to = model.vertices.find((x) => x.id === toId);
+  if (!to) return;
+  const from = fromId && fromId !== toId ? model.vertices.find((x) => x.id === fromId) : null;
+  const delay = from ? 1.1 : 0;
+  const g = svgEl("g", { class: "metro-ping" });
+  if (from) {
+    const midY = Math.min(from.y, to.y) - 1.2;
+    g.innerHTML = `<g opacity="0"><circle r="0.2" fill="url(#pc-halo)"/><circle r="0.06" fill="#fff"/>` +
+      `<animateMotion dur="1.1s" fill="freeze" path="M${from.x} ${from.y}Q${(from.x + to.x) / 2} ${midY} ${to.x} ${to.y}"/>` +
+      `<animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.12;0.85;1" dur="1.1s" fill="freeze"/></g>`;
+  }
+  const rings = svgEl("g", { transform: `translate(${to.x} ${to.y})` });
+  for (const x of [0, 0.22, 0.44]) rings.append(svgEl("circle", { class: "metro-ring", r: 0.22, style: `--d:${delay + x}s;--c:${TRACK_COLORS[t]}` }));
+  g.append(rings);
+  layer.append(g);
+  setTimeout(() => g.remove(), 3200);
 }
 
 function renderPieces() {
-  const { roads, towns } = pieceLayers();
+  const { roads, towns, walls, metro } = pieceLayers();
   const players = window.gameConfig?.players ?? [];
   const want = new Map([...builds].map(([id, b]) => [`${id}|${b.kind}|${b.seat}`, { id, ...b }]));
   // Weg of veranderd (bijv. dorp -> stad): vervagen
@@ -1148,6 +1366,7 @@ function renderPieces() {
       towns.append(g);
     }
   }
+  renderCityExtras(walls, metro, players);
   renderKnights(players);
 }
 
@@ -1221,7 +1440,9 @@ function updatePoints() {
     // Voortgangssporen: niveau 0-5 per spoor (stadsverbeteringen volgen in een latere stap)
     const lv = improvements.get(seat) || [0, 0, 0];
     panel.querySelectorAll(".pc-track").forEach((t) => {
-      t.querySelectorAll(".pc-cell").forEach((c, j) => c.classList.toggle("on", j < (lv[+t.dataset.t] || 0)));
+      // Metropool van dit spoor: kroontje op het vierde vakje
+      const metro = metros[+t.dataset.t] && builds.get(metros[+t.dataset.t])?.seat === seat;
+      t.querySelectorAll(".pc-cell").forEach((c, j) => { c.classList.toggle("on", j < (lv[+t.dataset.t] || 0)); c.classList.toggle("metro", metro && j === 3); });
     });
   });
   updateOverview();
@@ -1261,7 +1482,8 @@ function updateOverview() {
   if (!el || el.hidden || !el.firstChild || !gameConfig) return;
   const per = new Map(gameConfig.players.map((p) => [p.seat, { p, steden: 0, kracht: 0 }]));
   const n = { steden: 0, inact: 0, act: 0 };
-  for (const b of builds.values()) if (b.kind === "stad") { n.steden++; const r = per.get(b.seat); if (r) r.steden++; }
+  // r.steden = steden die geplunderd kunnen worden (een metropool niet); de Noormannen tellen alle steden
+  for (const [id, b] of builds) if (b.kind === "stad") { n.steden++; const r = per.get(b.seat); if (r && !metros.includes(id)) r.steden++; }
   let kracht = 0;
   for (const k of knights.values()) {
     if (!k.a) { n.inact++; continue; }
@@ -2028,6 +2250,7 @@ function endTurn() {
   Cards.clear();
   DevCards.endTurn(); // gespeelde actiekaarten weg; ridders en punten blijven liggen
   resolveKnightPending(); // weggeduwde ridder zonder nieuwe plek: naar de dichtstbijzijnde vrije plek
+  resolveMetroPending();  // metropool nog niet geplaatst: op de eerste vrije stad
   const prevSeat = curSeat();
   turnIndex = (turnIndex + 1) % turnOrder.length;
   phase = "roll";
@@ -2328,7 +2551,8 @@ async function barbarianAttack() {
   const cities = [...builds].filter(([, b]) => b.kind === "stad");
   const actives = [...knights].filter(([, k]) => k.a);
   const per = new Map(players.map((p) => [p.seat, { p, cities: [], k: 0 }]));
-  for (const [id, b] of cities) per.get(b.seat)?.cities.push(id);
+  // Een stad met een metropool kan niet geplunderd worden: wie alleen metropolen heeft, loopt geen gevaar
+  for (const [id, b] of cities) if (!metros.includes(id)) per.get(b.seat)?.cities.push(id);
   for (const [, k] of actives) { const r = per.get(k.seat); if (r) r.k += k.l; }
   const strength = actives.reduce((n, [, k]) => n + k.l, 0);
   const safe = strength >= cities.length;
@@ -2370,7 +2594,8 @@ async function barbarianAttack() {
       await BarbarianAttack.burn(screenOf(id));
       if (!alive()) return;
       const b = builds.get(id);
-      if (b?.kind === "stad") { const { from, ...rest } = b; builds.set(id, { ...rest, kind: "dorp" }); }
+      // Stad wordt een dorp; een stadsmuur valt mee (stort in op de projectie)
+      if (b?.kind === "stad") { const { from, wall, ...rest } = b; builds.set(id, { ...rest, kind: "dorp" }); if (wall != null) wallFall.add(id); }
       renderPieces(); updatePoints(); sendBuilds();
       showToast(`De Noormannen plunderen een stad van ${r.p.name}`);
     }

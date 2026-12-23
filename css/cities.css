@@ -1,0 +1,58 @@
+/* Stadsmuren en metropolen (Burchten en Barbaren, main.js renderCityExtras / pingMetro).
+   Muur = variant A "Kantelen", metropool = variant C "Kroon" uit het plan-artifact. */
+
+/* Hostinstelling "Stukken op het bord tonen" uit: ook muren en kronen weg (echte stukken op tafel) */
+#layer-walls, #layer-metro { transition: opacity 0.6s ease; }
+body.hide-pieces #layer-walls, body.hide-pieces #layer-metro { opacity: 0; }
+
+/* Muur bouwen: de twaalf stukken komen een voor een op hun plek */
+.wall-seg, .wall-dust { transform-box: fill-box; transform-origin: center; }
+.wall-build .wall-seg { animation: wall-seg 0.55s cubic-bezier(0.3, 1.5, 0.5, 1) var(--d, 0s) both; }
+@keyframes wall-seg { from { transform: scale(0); opacity: 0; } }
+.wall-build .wall-sh { animation: wall-fade-in 1s 0.3s both; }
+@keyframes wall-fade-in { from { opacity: 0; } }
+
+/* Geplunderd: de stukken vliegen uit elkaar, stof wolkt op */
+.wall-fall .wall-seg { animation: wall-fall 1s cubic-bezier(0.5, 0, 0.8, 0.6) var(--d, 0s) forwards; }
+@keyframes wall-fall {
+  0% { transform: none; }
+  15% { transform: translate(0.012px, -0.012px); }
+  100% { transform: translate(var(--fx), var(--fy)) rotate(var(--fr)) scale(0.5); opacity: 0; }
+}
+.wall-fall .wall-sh { animation: wall-fade-out 0.8s 0.4s forwards; }
+@keyframes wall-fade-out { to { opacity: 0; } }
+.wall-dust { opacity: 0; animation: wall-dust 1.4s ease-out var(--d, 0s) forwards; }
+@keyframes wall-dust {
+  0% { transform: scale(0.3); opacity: 0; }
+  20% { opacity: 0.85; }
+  100% { transform: translate(var(--fx), var(--fy)) scale(1.6); opacity: 0; }
+}
+
+/* Metropool: zachte gouden gloed onder de stad die rustig ademt; kroon ploft op (piece-pop) */
+.metro-halo { animation: metro-halo 2.8s ease-in-out infinite; }
+@keyframes metro-halo { 50% { opacity: 0.45; } }
+.metro-pop { animation-fill-mode: backwards; }
+.metro-ring {
+  fill: none; stroke: #f6d77e; stroke-width: 0.03; opacity: 0;
+  transform-box: fill-box; transform-origin: center;
+  animation: metro-ring 1.3s ease-out var(--d, 0s) forwards;
+}
+@keyframes metro-ring {
+  0% { transform: scale(0.4); opacity: 0; }
+  10% { opacity: 1; }
+  100% { transform: scale(3.2); opacity: 0; }
+}
+
+/* Spelershoek: metropool van dit spoor = kroontje op het vierde vakje */
+.pc-cell.metro {
+  position: relative;
+  box-shadow: inset 0 0 0 1px #fff3c4, 0 0 calc(5 * var(--u)) #f2c14e;
+}
+.pc-cell.metro::after {
+  content: ""; position: absolute; inset: calc(1 * var(--u)) calc(2 * var(--u));
+  background: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 16'%3E%3Cpath d='M2 14L1 3l6 5 5-7 5 7 6-5-1 11z' fill='%23f2c14e' stroke='%232b1d12' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wall-seg, .wall-sh, .wall-dust, .metro-halo, .metro-ring { animation: none !important; }
+}

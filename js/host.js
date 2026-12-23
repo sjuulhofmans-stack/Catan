@@ -40,6 +40,12 @@ let knightPerLevel = 2;
 let knightPick = null;     // Inzetten: gekozen ridder (hoekpunt-id), wacht op de actie
 let expansion = "basis";
 const KNIGHT_TOOLS = new Set(["ridder", "activeer", "promoveer", "inzet"]);
+// Stadsmuren en metropolen (Burchten en Barbaren): muur = veld `wall` op de stad in builds
+let wallMax = 3;
+let metros = [null, null, null];  // per spoor [handel, politiek, wetenschap] de stad met de metropool
+let metroPending = null;          // { seat, t, options } tik een van de gouden steden aan
+const TRACK_LABELS = ["Handel", "Politiek", "Wetenschap"];
+const TRACK_COLORS = ["#e0a91b", "#2d63c8", "#2f8f46"];
 const EDGE_KINDS = new Set(["straat", "boot"]);
 let eById = new Map();
 
@@ -121,7 +127,7 @@ function onMessage(msg) {
       if (!board.players.some((p) => p.seat === buildSeat)) buildSeat = current?.seat ?? board.players[0]?.seat ?? null;
       expansion = msg.expansion ?? "basis";
       document.body.classList.toggle("exp-bb", expansion === "bb");
-      if (expansion !== "bb" && KNIGHT_TOOLS.has(tool)) selectTool("dorp");
+      if (expansion !== "bb" && (KNIGHT_TOOLS.has(tool) || tool === "muur")) selectTool("dorp");
       renderBoard();
       renderPlayers();
       break;
@@ -141,6 +147,9 @@ function onMessage(msg) {
       improvements = msg.improvements || {};
       merchant = msg.merchant || null;
       progUsed = msg.progUsed || [];
+      if (msg.wallMax) wallMax = msg.wallMax;
+      metros = msg.metros || [null, null, null];
+      metroPending = msg.metroPending || null;
       $("btn-undo").disabled = !msg.canUndo;
       renderTools();
       renderBuilds();
@@ -148,6 +157,7 @@ function onMessage(msg) {
       renderStock();
       renderMerchant();
       renderProg();
+      renderTurn(); // metropool kiezen: regel in de beurtbalk
       break;
     case "state": {
       started = msg.started !== false;
@@ -556,7 +566,7 @@ function renderTools() {
   const noDorp = phase === "setup" && setup && (setup.needDorp ?? setup.need) === 0;
   document.querySelectorAll("#tools [data-tool]").forEach((b) => {
     const t = b.dataset.tool;
-    b.disabled = noBuild || (phase === "setup" && (t === "verzet" || KNIGHT_TOOLS.has(t) || (t === "stad" && !setupCity()) || (t === "dorp" && noDorp))) || (t === "verzet" && shipMoved);
+    b.disabled = noBuild || (phase === "setup" && (t === "verzet" || KNIGHT_TOOLS.has(t) || t === "muur" || (t === "stad" && !setupCity()) || (t === "dorp" && noDorp))) || (t === "verzet" && shipMoved);
   });
   if (document.querySelector(`#tools [data-tool="${tool}"]`)?.disabled && !noBuild) selectTool(noDorp ? "stad" : "dorp");
   if (noBuild) $("btn-undo").disabled = true;
@@ -570,12 +580,13 @@ function renderStock() {
   document.querySelectorAll("#tools [data-tool]").forEach((b) => {
     const kind = b.dataset.tool;
     let badge = b.querySelector(".tool-left");
-    const isKnight = kind === "ridder" && expansion === "bb";
-    if (!current || (!isKnight && (!buildMax || !(kind in buildMax)))) { badge?.remove(); return; }
+    const isKnight = kind === "ridder" && expansion === "bb", isWall = kind === "muur" && expansion === "bb";
+    if (!current || (!isKnight && !isWall && (!buildMax || !(kind in buildMax)))) { badge?.remove(); return; }
     if (!badge) { badge = document.createElement("span"); badge.className = "tool-left"; b.append(badge); }
-    // Ridder: hoeveel gewone ridders (niveau 1) de speler nog kan bouwen
+    // Ridder: hoeveel gewone ridders (niveau 1) de speler nog kan bouwen; Muur: hoeveel muren nog
     const left = isKnight
       ? knightPerLevel - knights.filter((k) => k.seat === current.seat && k.l === 1).length
+      : isWall ? wallMax - (builds || []).filter((x) => x.seat === current.seat && x.kind === "stad" && x.wall != null).length
       : buildMax[kind] - (builds || []).filter((x) => x.seat === current.seat && x.kind === kind).length;
     badge.textContent = Math.max(0, left);
     badge.classList.toggle("empty", left <= 0);
@@ -877,11 +888,42 @@ function renderBuilds() {
       if (tool === "stad" && !setupCity() && b.kind === "dorp" && b.seat === buildSeat) {
         towns.append(el("circle", { class: "h-target", cx: v.x, cy: v.y, r: 0.3 * board.size }));
       }
+      // Muur gekozen: eigen steden zonder muur (of met een muur van deze beurt: nog eens = weg)
+      if (tool === "muur" && b.kind === "stad" && b.seat === buildSeat && (b.wall == null || b.wall === turnNo)) {
+        towns.append(el("circle", { class: "h-target", cx: v.x, cy: v.y, r: 0.5 * board.size }));
+      }
+      const metroT = b.kind === "stad" ? metros.indexOf(b.id) : -1;
+      const extra = el("g", { transform: `translate(${v.x} ${v.y}) scale(${board.size})` });
+      if (b.kind === "stad" && b.wall != null) extra.innerHTML += hostWall();
+      if (metroT >= 0) extra.innerHTML += hostCrown(metroT);
+      if (extra.childNodes.length) towns.append(extra);
       g.append(el("path", { class: "h-town", d, fill: c, stroke: o }));
       towns.append(g);
+      if (metroT >= 0) { const j = el("g", { transform: `translate(${v.x} ${v.y}) scale(${board.size})` }); j.innerHTML = hostJewels(metroT); towns.append(j); }
     }
   }
   renderKnights();
+}
+
+// Stadsmuur plat (variant A "Kantelen"): grijze ring met kantelen. Metropool plat (variant C "Kroon"):
+// gouden kroon om de stad met edelstenen in de kleur van de verbetering (stenen bovenop, hostJewels).
+function hostWall() {
+  return `<circle r="0.42" fill="none" stroke="#fff" stroke-width="0.11"/><circle r="0.42" fill="none" stroke="#9a948a" stroke-width="0.08"/>` +
+    `<circle r="0.48" fill="none" stroke="#9a948a" stroke-width="0.04" stroke-dasharray="0.045 0.066"/>`;
+}
+const crownPol = (r, a) => [+(r * Math.cos((a * Math.PI) / 180)).toFixed(3), +(r * Math.sin((a * Math.PI) / 180)).toFixed(3)];
+function hostCrown() {
+  let p = "";
+  for (let i = 0; i < 6; i++) {
+    const a = i * 60 + 30;
+    p += `<polygon points="${crownPol(0.35, a - 15)} ${crownPol(0.5, a)} ${crownPol(0.35, a + 15)}" fill="#f2c14e" stroke="#fff" stroke-width="0.018" stroke-linejoin="round"/>`;
+  }
+  return p + `<circle r="0.35" fill="none" stroke="#fff" stroke-width="0.07"/><circle r="0.35" fill="none" stroke="#f2c14e" stroke-width="0.048"/>`;
+}
+function hostJewels(t) {
+  let j = "";
+  for (let i = 0; i < 6; i++) { const [x, y] = crownPol(0.35, i * 60 + 30); j += `<circle cx="${x}" cy="${y}" r="0.04" fill="${TRACK_COLORS[t]}" stroke="#fff" stroke-width="0.012"/>`; }
+  return j;
 }
 
 // ---------- Ridders (Burchten en Barbaren) ----------
@@ -940,6 +982,8 @@ function renderKnights() {
   const ring = (id, cls, r = 0.27) => { const v = vById.get(id); if (v) layer.append(el("circle", { class: cls, cx: v.x, cy: v.y, r: r * board.size })); };
   // Noormannen: de steden waaruit gekozen wordt (welke wordt een dorp) pulseren rood
   if (barbarians?.plunder) barbarians.plunder.options.forEach((id) => ring(id, "h-plunder", 0.36));
+  // Metropool: de steden waaruit gekozen wordt pulseren goud
+  else if (metroPending) metroPending.options.forEach((id) => ring(id, "h-metro", 0.5));
   // Markeringen: wat er met het gekozen gereedschap kan
   else if (knightPending) {
     for (const id of knightPending.options) if (vertexFree(id)) ring(id, "h-kn-go", 0.2);
@@ -1060,6 +1104,8 @@ function renderTurn() {
       sub = `Noormannen! ${board?.players.find((p) => p.seat === barbarians.plunder.seat)?.name ?? "?"}: tik de stad die een dorp wordt`;
     } else if (barbarians?.attacking) {
       sub = "De Noormannen vallen aan!";
+    } else if (metroPending) {
+      sub = `Metropool ${TRACK_LABELS[metroPending.t]}: tik de stad van ${board?.players.find((p) => p.seat === metroPending.seat)?.name ?? "?"} aan`;
     } else if (treasureRoads > 0) {
       sub = `Schat! Bouw nog ${treasureRoads === 2 ? "2 straten" : "1 straat"}`;
     } else if (roverActive()) {
@@ -1168,6 +1214,13 @@ function onTap(e) {
     return;
   }
   if (started && barbarians?.attacking) { flash("Even wachten: de Noormannen vallen aan"); return; }
+  // Metropool: tik een van de goud omcirkelde steden aan
+  if (started && metroPending) {
+    let best = null, bd = SNAP * 1.6 * board.size;
+    for (const id of metroPending.options) { const v = vById.get(id); const d = v && Math.hypot(v.x - p.x, v.y - p.y); if (v && d < bd) { bd = d; best = id; } }
+    if (best) { send({ type: "metro", id: best }); hint(best, "stad"); } else flash("Tik een van de gouden steden aan");
+    return;
+  }
   if (started && roverActive()) { roverTap(p); return; } // na een 7: eerst de struikrover (of de zeerover)
   if (progTap(p)) return; // voortgangskaart met een plek op het bord
   const built = (id) => builds.find((b) => b.id === id);
@@ -1177,7 +1230,9 @@ function onTap(e) {
     // Dichtstbijzijnde stuk (hoekpunt of rand) dat de speler aan de beurt deze beurt gebouwd heeft
     let best = null, bd = SNAP * board.size;
     const freshKnights = knights.filter((k) => k.seat === buildSeat && k.turn === turnNo).map((k) => ({ ...k, kind: "ridder" }));
-    const fresh = [...builds.filter((x) => x.seat === buildSeat && x.turn === turnNo), ...freshKnights];
+    // Muur van deze beurt eerst (staat op dezelfde plek als zijn stad: eerst de muur weg, dan pas de stad)
+    const freshWalls = builds.filter((x) => x.seat === buildSeat && x.kind === "stad" && x.wall === turnNo).map((x) => ({ id: x.id, kind: "muur" }));
+    const fresh = [...freshWalls, ...builds.filter((x) => x.seat === buildSeat && x.turn === turnNo), ...freshKnights];
     for (const b of fresh) {
       let x, y;
       if (EDGE_KINDS.has(b.kind)) {
@@ -1189,7 +1244,8 @@ function onTap(e) {
       if (d < bd) { bd = d; best = b; }
     }
     if (best) {
-      send(best.kind === "ridder" ? { type: "knight", action: "remove", id: best.id } : { type: "remove", id: best.id });
+      send(best.kind === "ridder" ? { type: "knight", action: "remove", id: best.id }
+        : best.kind === "muur" ? { type: "wall", id: best.id, remove: true } : { type: "remove", id: best.id });
       hint(best.id, best.kind);
     }
     else flash(fresh.length ? "Tik op een stuk van deze beurt" : "Deze beurt is nog niets gebouwd");
@@ -1223,6 +1279,20 @@ function onTap(e) {
     movePick = best.id;
     navigator.vibrate?.(20);
     renderBuilds();
+    return;
+  }
+  // Muur: om een eigen stad (de tik springt naar de dichtstbijzijnde eigen stad); nog eens = weer weg
+  if (tool === "muur") {
+    let best = null, bd = SNAP * 1.6 * board.size;
+    for (const b of builds) {
+      if (b.kind !== "stad" || b.seat !== buildSeat) continue;
+      const v = vById.get(b.id), d = Math.hypot(v.x - p.x, v.y - p.y);
+      if (d < bd) { bd = d; best = b; }
+    }
+    if (!best) { flash(builds.some((b) => b.kind === "stad" && b.seat === buildSeat) ? "Tik op een eigen stad" : "Een muur komt om een eigen stad"); return; }
+    if (best.wall != null && best.wall !== turnNo) { flash("Deze stad heeft al een muur"); return; }
+    send({ type: "wall", id: best.id, ...(best.wall === turnNo ? { remove: true } : {}) });
+    hint(best.id, "stad");
     return;
   }
   // Stad: alleen op een eigen dorp (de tik springt naar het dichtstbijzijnde eigen dorp)
