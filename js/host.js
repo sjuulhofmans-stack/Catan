@@ -138,11 +138,16 @@ function onMessage(msg) {
       knightPending = msg.knightPending || null;
       if (msg.knightPerLevel) knightPerLevel = msg.knightPerLevel;
       if (knightPick && !knights.some((k) => k.id === knightPick && canInzet(k))) knightPick = null;
+      improvements = msg.improvements || {};
+      merchant = msg.merchant || null;
+      progUsed = msg.progUsed || [];
       $("btn-undo").disabled = !msg.canUndo;
       renderTools();
       renderBuilds();
       renderPlayers();
       renderStock();
+      renderMerchant();
+      renderProg();
       break;
     case "state": {
       started = msg.started !== false;
@@ -159,7 +164,8 @@ function onMessage(msg) {
       // Schat "2 straten": meteen het gereedschap Straat kiezen
       if ((msg.treasureRoads || 0) > treasureRoads && tool !== "straat") selectTool("straat");
       treasureRoads = msg.treasureRoads || 0;
-      if (current?.seat !== devSeat) { devSeat = current?.seat ?? null; devOpen = false; devPick = null; }
+      if (current?.seat !== devSeat) { devSeat = current?.seat ?? null; devOpen = false; devPick = null; closeProg(); }
+      progress = msg.progress || null; // Burchten en Barbaren: wie trekt een voortgangskaart, Goudmaker
       // Opbouw: na het dorp (of de stad) meteen door naar de straat, daarna het volgende stuk.
       // Burchten en Barbaren: heen een dorp, terug een stad, de laatste speler allebei.
       if (setup) {
@@ -175,6 +181,7 @@ function onMessage(msg) {
       renderBuilds(); // oplichtende dorpen volgen de speler aan de beurt
       renderRover();
       renderDev();
+      renderProg();
       break;
     }
     case "reject":
@@ -192,6 +199,7 @@ function onMessage(msg) {
       if (devPick && !devCards.some((c) => c.id === devPick && c.left > 0)) devPick = null;
       renderTools();
       renderDev();
+      renderProg();
       break;
   }
 }
@@ -210,13 +218,15 @@ function canPlayDev() {
   return started && (phase === "roll" || phase === "rolled") && devCards.length > 0 && !devUsed;
 }
 
-// Welk paneel staat er onder de spelers: gereedschap, struikrover of kaarten
+// Welk paneel staat er onder de spelers: gereedschap, struikrover, kaarten of voortgang
 function renderPanels() {
   const choosing = started && roverActive();
   const dev = devOpen && !choosing;
+  const prog = progOpen && !choosing && !dev;
   $("rover-panel").hidden = !choosing;
   $("dev-panel").hidden = !dev;
-  $("tools").hidden = choosing || dev;
+  $("prog-panel").hidden = !prog;
+  $("tools").hidden = choosing || dev || prog;
 }
 
 function renderDev() {
@@ -252,6 +262,268 @@ $("btn-dev-play").addEventListener("click", () => {
   if (!devPick || devBusy) return;
   if (send({ type: "dev", card: devPick })) { devOpen = false; devPick = null; renderDev(); }
 });
+
+// ---------- Voortgang (Burchten en Barbaren) ----------
+// Knop "Voortgang": stad verbeteren (niveau 1-5 per kleur, bepaalt wie na een poort mag trekken) en de
+// voortgangskaarten die het bord veranderen. De rest van de kaarten regelen de spelers zelf aan tafel.
+// Kaarten met een plek op het bord: kies de kaart, tik op het bord (markeringen in #h-prog), dan "Spelen".
+const PROG_CARDS = [
+  { id: "goudmaker", name: "Goudmaker", c: "groen", how: "dice" },
+  { id: "uitvinder", name: "Uitvinder", c: "groen", how: "tiles" },
+  { id: "drukpers", name: "Drukpers", c: "groen", how: "seat" },
+  { id: "abt", name: "Abt", c: "blauw", how: "none" },
+  { id: "overloper", name: "Overloper", c: "blauw", how: "desert" },
+  { id: "gezant", name: "Gezant", c: "blauw", how: "way" },
+  { id: "samenzwering", name: "Samenzwering", c: "blauw", how: "plot" },
+  { id: "handvest", name: "Handvest", c: "blauw", how: "seat" },
+  { id: "koopman", name: "Koopman", c: "geel", how: "tile" },
+];
+const PROG_COLORS = { geel: "#e0a91b", blauw: "#2d63c8", groen: "#2f8f46" };
+const TRACKS = [["geel", "Handel"], ["blauw", "Politiek"], ["groen", "Wetenschap"]];
+const RESOURCES = new Set(["hout", "wol", "graan", "steen", "erts"]);
+let improvements = {};   // stoel -> [handel, politiek, wetenschap]
+let merchant = null;     // koopman { tile, seat }
+let progUsed = [];       // gespeelde puntenkaarten
+let progress = null;     // state: { draw: { color, red, seats }, alchemist: { red, yellow } }
+let progOpen = false, progPick = null, progArgs = {};
+
+const progCard = () => PROG_CARDS.find((c) => c.id === progPick);
+const canOpenProg = () => started && expansion === "bb" && (phase === "roll" || phase === "rolled");
+const touches = (edgeId, vid) => { const e = eById.get(edgeId); return e && (e.a === vid || e.b === vid); };
+const ownWayAt = (vid, seat) => builds.some((b) => EDGE_KINDS.has(b.kind) && b.seat === seat && touches(b.id, vid));
+const hasCity = (seat) => builds.some((b) => b.kind === "stad" && b.seat === seat);
+// Straat/boot die aan één kant open is (zelfde regel als het bord)
+function wayOpen(b) {
+  const e = eById.get(b.id);
+  return Boolean(e) && [e.a, e.b].some((vid) => {
+    const town = builds.find((x) => x.id === vid);
+    if (town && town.seat === b.seat) return false;
+    return !builds.some((x) => x.id !== b.id && EDGE_KINDS.has(x.kind) && x.seat === b.seat && touches(x.id, vid));
+  });
+}
+
+// Wat er op het bord gekozen kan worden voor de gekozen kaart
+const progTiles = () => (board?.tiles ?? []).filter((t) => t.land && typeof t.number === "number" && ![2, 12, 6, 8].includes(t.number));
+const progMerchantTiles = () => (board?.tiles ?? []).filter((t) => RESOURCES.has(t.terrain)
+  && board.vertices.some((v) => v.t?.includes(t.id) && builds.some((b) => b.id === v.id && b.seat === buildSeat)));
+const progForeign = () => knights.filter((k) => k.seat !== buildSeat);
+const progPlot = () => progForeign().filter((k) => ownWayAt(k.id, buildSeat));
+const progWays = () => builds.filter((b) => EDGE_KINDS.has(b.kind) && wayOpen(b));
+const progDesertSpots = () => board.vertices.filter((v) => !v.sea && vertexFree(v.id) && ownWayAt(v.id, buildSeat));
+
+// Klaar om te spelen? (alle keuzes gemaakt)
+function progReady() {
+  const c = progCard();
+  if (!c) return false;
+  const a = progArgs;
+  switch (c.how) {
+    case "dice": return a.red && a.yellow;
+    case "seat": return Boolean(a.seat);
+    case "tiles": return a.tiles?.length === 2;
+    case "desert": return Boolean(a.from && a.to);
+    case "way": case "plot": return Boolean(a.id);
+    case "tile": return Boolean(a.tile);
+    default: return true;
+  }
+}
+
+function progHelp() {
+  const c = progCard();
+  if (!c) return "Kies een kaart, of verbeter een stad";
+  const a = progArgs;
+  switch (c.how) {
+    case "tiles": return a.tiles?.length === 2 ? `Wissel ${tileOf(a.tiles[0])?.number} en ${tileOf(a.tiles[1])?.number}` : `Tik twee getalfiches aan (${a.tiles?.length ?? 0}/2, geen 2, 12, 6, 8)`;
+    case "desert": return !a.from ? "Tik de ridder van een ander aan die weggaat" : !a.to ? "Tik een vrije plek aan een eigen straat" : "Ridder wisselt van kant";
+    case "way": return a.id ? "Deze straat/boot gaat weg" : "Tik een straat of boot die aan één kant open is";
+    case "plot": return a.id ? "Deze ridder wordt weggeduwd" : "Tik een ridder van een ander aan je eigen straat";
+    case "tile": return a.tile ? `Koopman op ${TERRAIN_NAMES[tileOf(a.tile)?.terrain] ?? "deze tegel"}` : "Tik een grondstoftegel aan een eigen dorp of stad";
+    case "none": return "Daarna verzet je de struikrover (ook vóór de eerste aanval)";
+    case "seat": return "Wie heeft de kaart? (+1 punt)";
+    case "dice": return "Kies de rode en de gele steen";
+  }
+  return "";
+}
+
+function renderProg() {
+  if (progOpen && !canOpenProg()) closeProg();
+  $("btn-prog").disabled = !canOpenProg() || roverActive();
+  renderPanels();
+  renderProgMarks();
+  if (!progOpen) return;
+  $("prog-title").textContent = current ? `Voortgang voor ${current.name}` : "Voortgang";
+  // Stad verbeteren: drie knoppen in de kleur van het spoor met het niveau als vakjes
+  const lv = improvements[buildSeat] ?? [0, 0, 0];
+  const city = hasCity(buildSeat);
+  $("prog-improve").replaceChildren(...TRACKS.map(([col, name], t) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "prog-imp";
+    b.style.setProperty("--c", PROG_COLORS[col]);
+    b.disabled = !city || lv[t] >= 5;
+    b.innerHTML = `<span class="prog-imp-name"></span><span class="prog-cells">${[0, 1, 2, 3, 4].map((i) => `<i class="${i < lv[t] ? "on" : ""}"></i>`).join("")}</span>`;
+    b.querySelector(".prog-imp-name").textContent = `${name} +1`;
+    b.title = city ? `${name}: niveau ${lv[t]} van 5` : "Eerst een stad bouwen";
+    b.addEventListener("click", () => send({ type: "improve", track: t }));
+    return b;
+  }));
+  // Kaarten: knop in de kleur van de stapel
+  $("prog-grid").replaceChildren(...PROG_CARDS.map((c) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = `prog-card${c.id === progPick ? " picked" : ""}`;
+    b.style.setProperty("--c", PROG_COLORS[c.c]);
+    const used = progUsed.includes(c.id);
+    b.disabled = used || (c.id === "goudmaker" && phase !== "roll");
+    b.textContent = used ? `${c.name} ✓` : c.name;
+    b.addEventListener("click", () => { progPick = c.id === progPick ? null : c.id; progArgs = {}; navigator.vibrate?.(20); renderProg(); });
+    return b;
+  }));
+  // Wat er bij de kaart hoort: stenen, speler, of een aanwijzing voor het bord
+  const opts = $("prog-opts");
+  opts.replaceChildren();
+  const help = document.createElement("span");
+  help.className = "prog-help";
+  help.textContent = progHelp();
+  opts.append(help);
+  const c = progCard();
+  const row = (label, items) => {
+    const r = document.createElement("div");
+    r.className = "prog-row";
+    if (label) { const s = document.createElement("span"); s.className = "prog-row-label"; s.textContent = label; r.append(s); }
+    r.append(...items);
+    opts.append(r);
+  };
+  const pickBtn = (text, on, click, color) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = `prog-pick${on ? " on" : ""}`;
+    if (color) b.style.setProperty("--c", color);
+    b.textContent = text;
+    b.addEventListener("click", () => { click(); navigator.vibrate?.(15); renderProg(); });
+    return b;
+  };
+  if (c?.how === "dice") {
+    row("Rood", [1, 2, 3, 4, 5, 6].map((n) => pickBtn(n, progArgs.red === n, () => { progArgs.red = n; }, "#c0262e")));
+    row("Geel", [1, 2, 3, 4, 5, 6].map((n) => pickBtn(n, progArgs.yellow === n, () => { progArgs.yellow = n; }, "#e0a91b")));
+  } else if (c?.how === "seat") {
+    row("", (board?.players ?? []).map((p) => pickBtn(p.name, progArgs.seat === p.seat, () => { progArgs.seat = p.seat; }, p.color)));
+  }
+  $("btn-prog-play").disabled = !progReady() || devBusy;
+  $("btn-prog-play").textContent = devBusy ? "Even wachten…" : c ? `${c.name} spelen` : "Spelen";
+}
+
+// Markeringen op het bord voor de gekozen kaart
+function renderProgMarks() {
+  const layer = $("h-prog");
+  if (!layer || !board) return;
+  layer.replaceChildren();
+  const c = progOpen && progCard();
+  if (!c) return;
+  const s = board.size;
+  const hex = (t, picked) => layer.append(el("polygon", { class: `h-prog-tile${picked ? " picked" : ""}`, points: hexPoints(t.x, t.y, s * 0.9) }));
+  const ring = (id, picked, r = 0.27) => { const v = vById.get(id); if (v) layer.append(el("circle", { class: `h-prog-ring${picked ? " picked" : ""}`, cx: v.x, cy: v.y, r: r * s })); };
+  const a = progArgs;
+  if (c.how === "tiles") progTiles().forEach((t) => hex(t, a.tiles?.includes(t.id)));
+  else if (c.how === "tile") progMerchantTiles().forEach((t) => hex(t, a.tile === t.id));
+  else if (c.how === "plot") progPlot().forEach((k) => ring(k.id, a.id === k.id));
+  else if (c.how === "desert") {
+    if (!a.from) progForeign().forEach((k) => ring(k.id, false));
+    else { ring(a.from, true); progDesertSpots().forEach((v) => ring(v.id, a.to === v.id, 0.2)); }
+  } else if (c.how === "way") {
+    for (const b of progWays()) {
+      const e = eById.get(b.id), p = vById.get(e.a), q = vById.get(e.b);
+      layer.append(el("line", { class: `h-prog-way${a.id === b.id ? " picked" : ""}`, x1: p.x, y1: p.y, x2: q.x, y2: q.y }));
+    }
+  }
+}
+
+// Tik op het bord terwijl een kaart met een plek gekozen is. true = afgehandeld.
+function progTap(p) {
+  const c = progOpen && progCard();
+  if (!c || ["dice", "seat", "none"].includes(c.how)) return false;
+  const s = board.size, a = progArgs;
+  const nearestTile = (list) => {
+    let best = null, bd = 0.75 * s;
+    for (const t of list) { const d = Math.hypot(t.x - p.x, t.y - p.y); if (d < bd) { bd = d; best = t; } }
+    return best;
+  };
+  if (c.how === "tiles") {
+    const t = nearestTile(progTiles());
+    if (!t) { flash("Tik op een getalfiche (geen 2, 12, 6 of 8)"); return true; }
+    const list = a.tiles ?? [];
+    a.tiles = list.includes(t.id) ? list.filter((x) => x !== t.id) : [...list, t.id].slice(-2);
+  } else if (c.how === "tile") {
+    const t = nearestTile(progMerchantTiles());
+    if (!t) { flash("Tik op een grondstoftegel aan een eigen dorp of stad"); return true; }
+    a.tile = t.id;
+  } else if (c.how === "plot") {
+    const k = nearestKnight(p, (x) => progPlot().includes(x));
+    if (!k) { flash("Tik op een ridder van een ander die aan je eigen straat staat"); return true; }
+    a.id = k.id;
+  } else if (c.how === "desert") {
+    if (!a.from) {
+      const k = nearestKnight(p, (x) => x.seat !== buildSeat);
+      if (!k) { flash("Tik op een ridder van een ander"); return true; }
+      a.from = k.id;
+    } else {
+      const v = nearestVertex(p);
+      if (v?.id === a.from) { a.from = null; a.to = null; }
+      else if (!v || !progDesertSpots().includes(v)) { flash("Tik een vrije plek aan een eigen straat"); return true; }
+      else a.to = v.id;
+    }
+  } else if (c.how === "way") {
+    let best = null, bd = SNAP * s;
+    for (const b of progWays()) {
+      const e = eById.get(b.id), m = vById.get(e.a), n = vById.get(e.b);
+      const d = Math.hypot((m.x + n.x) / 2 - p.x, (m.y + n.y) / 2 - p.y);
+      if (d < bd) { bd = d; best = b; }
+    }
+    if (!best) { flash("Tik op een straat of boot die aan één kant open is"); return true; }
+    a.id = best.id;
+  }
+  navigator.vibrate?.(20);
+  renderProg();
+  return true;
+}
+
+function closeProg() { progOpen = false; progPick = null; progArgs = {}; }
+
+$("btn-prog").addEventListener("click", () => {
+  if (!canOpenProg()) return;
+  progOpen = true;
+  progPick = null;
+  progArgs = {};
+  renderProg();
+});
+$("btn-prog-cancel").addEventListener("click", () => { closeProg(); renderProg(); });
+$("btn-prog-play").addEventListener("click", () => {
+  const c = progCard();
+  if (!c || !progReady() || devBusy) return;
+  const a = progArgs;
+  const msg = { type: "prog", card: c.id };
+  if (c.how === "dice") Object.assign(msg, { red: a.red, yellow: a.yellow });
+  else if (c.how === "seat") msg.seat = a.seat;
+  else if (c.how === "tiles") Object.assign(msg, { a: a.tiles[0], b: a.tiles[1] });
+  else if (c.how === "desert") Object.assign(msg, { from: a.from, to: a.to });
+  else if (c.how === "way" || c.how === "plot") msg.id = a.id;
+  else if (c.how === "tile") msg.tile = a.tile;
+  if (send(msg)) { closeProg(); renderProg(); }
+});
+
+// Koopman op de host: kraampje op een schijfje in de spelerskleur boven het getal
+function renderMerchant() {
+  const layer = $("h-merchant");
+  if (!layer || !board) return;
+  layer.replaceChildren();
+  const t = merchant && tileOf(merchant.tile);
+  if (!t) return;
+  const s = board.size, c = colorOf(merchant.seat);
+  const g = el("g", { class: "h-merchant", transform: `translate(${t.x} ${t.y}) rotate(${rotated ? 180 : 0}) translate(0 ${-0.56 * s}) scale(${s})` });
+  g.innerHTML = `<circle r="0.2" fill="#4a2810" stroke="#d9a93f" stroke-width="0.025"/><circle r="0.165" fill="none" stroke="${c}" stroke-width="0.035"/>
+    <path d="M-0.15 -0.1H0.15L0.13 -0.03H-0.13Z" fill="${c}" stroke="#2a1208" stroke-width="0.015"/>
+    <rect x="-0.13" y="0.02" width="0.26" height="0.08" rx="0.015" fill="#a8743a" stroke="#2a1208" stroke-width="0.015"/>`;
+  layer.append(g);
+}
 
 let phase = null;
 let setup = null;          // opbouw: { need, dorp, straat, ready }
@@ -384,6 +656,8 @@ function renderBoard() {
   if (board.seaGrid) tiles.prepend(el("path", { class: "h-sea-grid", d: board.seaGrid }));
   renderBuilds();
   renderRover();
+  renderMerchant();
+  renderProgMarks();
 }
 
 // ---------- Struikrover ----------
@@ -797,6 +1071,12 @@ function renderTurn() {
       sub = `Ridder van ${board?.players.find((p) => p.seat === knightPending.seat)?.name ?? "?"} weggeduwd: tik een nieuwe plek aan`;
     } else if (tool === "inzet" && knightPick) {
       sub = "Ridder: tik waarheen (of de struikrover)";
+    } else if (progress?.alchemist && phase === "roll") {
+      sub = `Goudmaker: rood ${progress.alchemist.red} · geel ${progress.alchemist.yellow}`;
+    } else if (progress?.draw) {
+      const d = progress.draw, names = d.seats.map((s) => board?.players.find((p) => p.seat === s)?.name ?? "?");
+      const track = { geel: "Handel", blauw: "Politiek", groen: "Wetenschap" }[d.color];
+      sub = `${track} (rood ${d.red}): ${names.length ? `${names.join(" en ")} ${names.length > 1 ? "pakken" : "pakt"} een kaart` : "niemand pakt een kaart"}`;
     } else if (barbarians && phase !== "setup") {
       sub = barbarians.attacking || barbarians.pos >= 7 ? "De Noormannen vallen aan!" : `Noormannen ${barbarians.pos} / 7`;
     }
@@ -889,6 +1169,7 @@ function onTap(e) {
   }
   if (started && barbarians?.attacking) { flash("Even wachten: de Noormannen vallen aan"); return; }
   if (started && roverActive()) { roverTap(p); return; } // na een 7: eerst de struikrover (of de zeerover)
+  if (progTap(p)) return; // voortgangskaart met een plek op het bord
   const built = (id) => builds.find((b) => b.id === id);
   if (tool !== "weg" && knightTap(p)) return;
 

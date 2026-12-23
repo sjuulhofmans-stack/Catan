@@ -9,9 +9,12 @@ const Cards = (() => {
   const IMG = { hout: "hout", wol: "wol", graan: "graan", steen: "steen", erts: "erts", goud: "achterkant" };
   // Handelsgoederen (Burchten en Barbaren): doeken (uit wol), munten (uit erts), papier (uit hout), eigen SVG-ontwerp
   const COMMODITIES = ["doeken", "munten", "papier"];
-  const ORDER = ["hout", "wol", "graan", "steen", "erts", "goud", ...COMMODITIES, "vis"];
+  // Kaartrug van een voortgangskaart (Burchten en Barbaren, js/progress.js): wie na een poort mag trekken.
+  // Blijft liggen tot het einde van de beurt, ook als daarna de grondstofkaarten van de worp aankomen (keep).
+  const PROGRESS = ["vg-geel", "vg-blauw", "vg-groen"];
+  const ORDER = ["hout", "wol", "graan", "steen", "erts", "goud", ...COMMODITIES, "vis", ...PROGRESS];
   const SQUARE = new Set(["vis"]); // vierkante kaartjes: even breed, minder hoog, onderkant gelijk
-  const SVG = new Set(["vis", ...COMMODITIES]);
+  const SVG = new Set(["vis", ...COMMODITIES, ...PROGRESS]);
   const PER_BUILD = { dorp: 1, stad: 2 };
   const FLY_MS = 1800;
   const STAGGER_MS = 200;
@@ -168,7 +171,10 @@ const Cards = (() => {
 
   // Een lijst kaarten [{ seat, type, tileId }] laten vliegen en bij de spelers neerleggen
   function show(model, list) {
+    // Kaartruggen van voortgangskaarten (keep) blijven liggen: ze komen meteen weer in de hand, zonder vlucht
+    const kept = current.filter((g) => g.keep && g.landed && !g.dropped).map((g) => ({ seat: g.seat, type: g.type, keep: true, stay: true }));
     clear(true);
+    list = [...kept, ...list];
     current = list;
     if (!list.length) return list;
     ensureLayer();
@@ -187,8 +193,11 @@ const Cards = (() => {
 
     const tiles = new Map(model.tiles.map((t) => [t.id, t]));
     for (const f of model.fishgrounds || []) tiles.set(f.id, { center: f.token }); // viskaarten vliegen vanaf het fiche
-    list.forEach((g, k) => {
-      timers.push(setTimeout(() => fly(g, tiles.get(g.tileId), ctm), k * STAGGER_MS));
+    let k = 0;
+    list.forEach((g) => {
+      if (g.stay) { land(g, false); return; }
+      const delay = k++ * STAGGER_MS;
+      timers.push(setTimeout(() => fly(g, tiles.get(g.tileId), ctm), delay));
     });
     return list;
   }
@@ -201,8 +210,10 @@ const Cards = (() => {
   }
 
   // Kaarten erbij zonder wat er al ligt weg te halen (bijv. een schat: 3 grondstoffen naar keuze).
-  // list = [{ seat, type }], from = { x, y } in bordeenheden (daar vliegen ze vandaan)
-  function add(model, list, from) {
+  // list = [{ seat, type }], from = { x, y } in bordeenheden (daar vliegen ze vandaan).
+  // fly: false = alleen de plek in de hand klaarzetten (onzichtbaar); de beller laat zelf iets vliegen en
+  // roept daarna land(g) aan (js/progress.js: grote kaartrug vanuit het midden).
+  function add(model, list, from, { fly: flyIn = true } = {}) {
     if (!list.length) return list;
     ensureLayer();
     const ctm = $("board").getScreenCTM();
@@ -228,7 +239,7 @@ const Cards = (() => {
       }
     }
     current = [...current, ...list];
-    list.forEach((g, k) => timers.push(setTimeout(() => fly(g, null, ctm), k * STAGGER_MS)));
+    if (flyIn) list.forEach((g, k) => timers.push(setTimeout(() => fly(g, null, ctm), k * STAGGER_MS)));
     return list;
   }
 
@@ -264,20 +275,26 @@ const Cards = (() => {
     ], { duration: FLY_MS, easing: "cubic-bezier(0.45, 0.05, 0.35, 1)", fill: "forwards" });
     anim.onfinish = () => {
       c.remove();
-      g.landed = true;
-      if (!g.slot.isConnected) return;
-      // Elke kaart die op de stapel landt, laat hem even oplichten (animatie opnieuw starten)
-      g.slot.classList.remove("pending", "landed");
-      void g.slot.offsetWidth;
-      g.slot.classList.add("landed");
-      const badge = g.group.querySelector(".card-count");
-      const n = Number(badge.dataset.n) + 1;
-      badge.dataset.n = String(n);
-      badge.textContent = `+${n}`;
-      badge.classList.remove("bump");
-      void badge.offsetWidth;
-      badge.classList.add("bump");
+      land(g);
     };
+  }
+
+  // Kaart ligt in de hand: zichtbaar maken en het getal ophogen (pop = even oplichten)
+  function land(g, pop = true) {
+    g.landed = true;
+    if (g.dropped || !g.slot?.isConnected) return;
+    g.slot.classList.remove("pending", "landed");
+    const badge = g.group.querySelector(".card-count");
+    const n = Number(badge.dataset.n) + 1;
+    badge.dataset.n = String(n);
+    badge.textContent = `+${n}`;
+    if (!pop) return;
+    // Elke kaart die op de stapel landt, laat hem even oplichten (animatie opnieuw starten)
+    void g.slot.offsetWidth;
+    g.slot.classList.add("landed");
+    badge.classList.remove("bump");
+    void badge.offsetWidth;
+    badge.classList.add("bump");
   }
 
   // Kaarten weg (beurt eindigen, nieuwe worp, menu). now = meteen, anders vervagen.
@@ -297,5 +314,5 @@ const Cards = (() => {
     }
   }
 
-  return { give, show, add, clear, gains, startGains };
+  return { give, show, add, land, clear, gains, startGains, src };
 })();

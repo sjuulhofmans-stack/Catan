@@ -91,6 +91,11 @@ const knights = new Map();
 // Stadsverbeteringen (Burchten en Barbaren): stoel -> [handel, politiek, wetenschap], niveau 0-5; op de plank
 // in de spelershoek als drie sporen van 5 vakjes. Wordt gevuld in de stap stadsverbeteringen.
 const improvements = new Map();
+// Voortgangskaarten (Burchten en Barbaren, sectie "Voortgangskaarten"; staan hier: pointsOf/sendBuilds draaien al bij het laden)
+let merchant = null;          // koopman: { tile, seat } (1 punt voor wie hem heeft)
+let alchemist = null;         // Goudmaker: { red, yellow, turn } de volgende worp in die beurt
+let progDraw = null;          // wie na de laatste poort mag trekken: { turn, color, seats }
+const progUsed = new Set();   // gespeelde puntenkaarten (Drukpers, Handvest: elk één keer)
 const KNIGHT_PER_LEVEL = 2; // per speler max. 2 gewone, 2 sterke en 2 machtige ridders
 let knightPending = null; // weggeduwde ridder die nog een nieuwe plek moet krijgen: { seat, k, from, options }
 let treasureRoads = 0; // schat "2 straten": zoveel straten moet de speler aan de beurt nog bouwen (js/treasures.js)
@@ -111,6 +116,7 @@ function resetBuilds() {
   builds.clear();
   knights.clear();
   improvements.clear();
+  merchant = null; alchemist = null; progDraw = null; progUsed.clear();
   knightPending = null;
   buildHistory = [];
   // Stukkenlaag leeg en op dezelfde viewBox als het bord (newBoard roept dit na Board.render aan)
@@ -124,7 +130,8 @@ function pointsOf(seat) {
   let n = 0;
   for (const b of builds.values()) if (b.seat === seat) n += BUILD_POINTS[b.kind];
   // + gespeelde overwinningspuntkaarten + Beschermer van Gennep (Noormannen afgeslagen, 1 punt per kaart)
-  return n + DevCards.vpOf(seat) + (defenders.get(seat) ?? 0);
+  // + koopman (1 punt zolang hij van deze speler is)
+  return n + DevCards.vpOf(seat) + (defenders.get(seat) ?? 0) + (merchant?.seat === seat ? 1 : 0);
 }
 
 function buildList() {
@@ -239,7 +246,9 @@ function sendBuilds() {
   Lobby.send("host", { type: "builds", builds: buildList(), points, canUndo: canUndo(), turn: turnSerial, max: BUILD_MAX, shipMoved: shipMoveTurn === turnSerial, treasures: Treasures.found(),
     hiddenTreasures: Treasures.list.filter((t) => !t.found).map((t) => ({ id: t.id, x: t.x, y: t.y })),
     knights: [...knights].map(([id, k]) => ({ id, ...k })), knightPerLevel: KNIGHT_PER_LEVEL,
-    knightPending: knightPending && { seat: knightPending.seat, options: knightPending.options } });
+    knightPending: knightPending && { seat: knightPending.seat, options: knightPending.options },
+    // Burchten en Barbaren: niveaus van de stadsverbeteringen, koopman, gespeelde puntenkaarten
+    improvements: Object.fromEntries(improvements), merchant, progUsed: [...progUsed] });
 }
 
 function setBuild(id, value) {
@@ -347,13 +356,20 @@ function handleHostMessage(msg) {
   if (attackBusy) { rejectHost("Even wachten: de Noormannen vallen aan"); return; }
   if (phase === "startroll" || phase === "busy") { rejectHost("Eerst wordt gedobbeld wie begint"); return; }
   if (msg.type === "dev") { playDevCard(msg.card); return; }
+  if (msg.type === "prog") { playProgressCard(msg); return; }
   const cur = currentPlayer();
   const inSetup = phase === "setup";
 
   if (msg.type === "undo") {
     if (!canUndo()) { rejectHost("Niets meer ongedaan te maken in deze beurt"); return; }
     const last = buildHistory.pop();
-    if (last.knights) {
+    if (last.improve) {
+      // Stadsverbetering terugdraaien
+      const { seat, t, prev } = last.improve;
+      const lv = [...(improvements.get(seat) ?? [0, 0, 0])];
+      lv[t] = prev;
+      improvements.set(seat, lv);
+    } else if (last.knights) {
       // Ridderactie terugdraaien (bouwen, activeren, promoveren, verplaatsen, wegduwen, neerzetten)
       for (const [id, prev] of [...last.knights].reverse()) prev ? knights.set(id, prev) : knights.delete(id);
       knightPending = last.pending ?? null;
@@ -365,6 +381,8 @@ function handleHostMessage(msg) {
     showToast("Bouwen: laatste actie ongedaan gemaakt");
   } else if (msg.type === "knight") {
     if (!handleKnight(msg, cur)) return;
+  } else if (msg.type === "improve") {
+    if (!improveCity(msg, cur)) return;
   } else if (msg.type === "move") {
     // Boot verzetten: max. één per beurt, een boot aan het open einde van een vaarroute,
     // niet een die deze beurt gebouwd is; de nieuwe plek volgt de gewone regels voor een boot.
@@ -631,6 +649,8 @@ function handleKnight(msg, cur) {
       const err = own(); if (err) return no(err);
       if (k.l >= 3) return no("Deze ridder is al machtig");
       if (k.prom === turnSerial) return no("Een ridder promoveert één keer per beurt");
+      // Machtig kan pas met de burcht: politiek (blauw) niveau 3
+      if (k.l === 2 && (improvements.get(cur.seat)?.[1] ?? 0) < 3) return no("Een machtige ridder kan pas met politiek niveau 3");
       if (knightCount(cur.seat, k.l + 1) >= KNIGHT_PER_LEVEL) return no(`${cur.name} heeft geen ${KNIGHT_NAMES[k.l + 1]} ridders meer (max. ${KNIGHT_PER_LEVEL})`);
       setKnights([[msg.id, { ...k, l: k.l + 1, prom: turnSerial }]]);
       pingBuild(msg.id, "ridder", cur.color);
@@ -683,6 +703,177 @@ function handleKnight(msg, cur) {
     }
   }
   return false;
+}
+
+// ---------- Voortgangskaarten en stadsverbeteringen (Burchten en Barbaren, js/progress.js) ----------
+// De spelers hebben de echte voortgangskaarten aan tafel. Het bord:
+// - houdt de stadsverbeteringen bij (host: "Stad verbeteren", niveau 1-5 per kleur; grondstoffen en
+//   handelskaarten betalen de spelers zelf); die bepalen wie na een poort mag trekken
+// - laat na een poort op de gebeurtenissteen kaartruggen vliegen naar wie mag trekken (drawProgress)
+// - speelt de kaarten die het bord veranderen (host stuurt prog { card, ... }): Goudmaker, Uitvinder, Abt,
+//   Overloper, Gezant, Samenzwering, Koopman, en de puntenkaarten Drukpers en Handvest (elk één keer).
+//   De kaart vliegt eerst open naar het midden (DevCards.playProgress), bij de landing gebeurt het effect.
+const TRACK_NAMES = ["handel", "politiek", "wetenschap"];
+const PROG_RESOURCES = new Set(["hout", "wol", "graan", "steen", "erts"]); // koopman: alleen op een grondstoftegel
+const PROG_POINTS = new Set(["drukpers", "handvest"]);
+
+// Bericht improve { track } van de host: stad van de speler aan de beurt een niveau verbeteren
+function improveCity(msg, cur) {
+  const no = (text) => { rejectHost(text); return false; };
+  if (!isBB()) return no("Stadsverbeteringen horen bij Burchten en Barbaren");
+  if (phase !== "roll" && phase !== "rolled") return no("Steden verbeteren kan pas na de opbouw");
+  if (!cur) return false;
+  const t = msg.track;
+  if (![0, 1, 2].includes(t)) return false;
+  if (![...builds.values()].some((b) => b.seat === cur.seat && b.kind === "stad")) return no(`${cur.name} heeft nog geen stad`);
+  const lv = [...(improvements.get(cur.seat) ?? [0, 0, 0])];
+  if (lv[t] >= 5) return no(`${cur.name} heeft ${TRACK_NAMES[t]} al op het hoogste niveau`);
+  buildHistory.push({ improve: { seat: cur.seat, t, prev: lv[t] }, turn: turnSerial });
+  if (buildHistory.length > 200) buildHistory.shift();
+  lv[t]++;
+  improvements.set(cur.seat, lv);
+  // Het nieuwe vakje in de spelershoek licht op (na updatePoints in handleHostMessage)
+  requestAnimationFrame(() => {
+    const cell = document.querySelectorAll(`.player-panel[data-seat="${cur.seat}"] .pc-track[data-t="${t}"] .pc-cell`)[lv[t] - 1];
+    cell?.animate([{ transform: "scale(1)", filter: "brightness(1)" }, { transform: "scale(1.6)", filter: "brightness(2.2)" }, { transform: "scale(1)", filter: "brightness(1)" }],
+      { duration: 900, easing: "cubic-bezier(0.3, 1.4, 0.5, 1)" });
+  });
+  return true;
+}
+
+// Rand met een straat/boot die aan één kant open is: daar heeft de eigenaar geen dorp/stad en geen andere straat of boot
+function wayIsOpen(e, seat) {
+  return [e.a, e.b].some((vid) => {
+    const b = builds.get(vid);
+    if (b && b.seat === seat) return false;
+    return !ownWaysAt(vid, seat).some((x) => x.id !== e.id);
+  });
+}
+
+// Kan kaart msg.card nu gespeeld worden? -> { err } of { player, apply } (apply voert het effect uit).
+// Wordt bij het versturen én bij de landing van de kaart nagelopen (er kan intussen iets veranderd zijn).
+function progCheck(msg, cur) {
+  const no = (err) => ({ err });
+  const id = msg.card;
+  const d = DevCards.PROG?.find((x) => x.id === id);
+  if (!d) return no("Onbekende voortgangskaart");
+  if (PROG_POINTS.has(id)) {
+    const p = playerBySeat(msg.seat);
+    if (!p) return no("Kies de speler die de kaart heeft");
+    if (progUsed.has(id)) return no(`${d.name} is al gespeeld`);
+    return { player: p, apply: () => { progUsed.add(id); } };
+  }
+  if (!cur) return no("Niemand aan de beurt");
+  switch (id) {
+    case "goudmaker": {
+      if (phase !== "roll") return no("De Goudmaker speel je vóór het dobbelen");
+      const red = +msg.red, yellow = +msg.yellow;
+      if (!(red >= 1 && red <= 6 && yellow >= 1 && yellow <= 6)) return no("Kies de rode en de gele steen (1-6)");
+      return { player: cur, apply: () => { alchemist = { red, yellow, turn: turnSerial }; } };
+    }
+    case "uitvinder": {
+      const ta = model.tiles.find((t) => t.id === msg.a), tb = model.tiles.find((t) => t.id === msg.b);
+      const ok = (t) => t && Board.LAND.has(t.terrain) && typeof t.number === "number" && ![2, 12, 6, 8].includes(t.number);
+      if (!ok(ta) || !ok(tb)) return no("Kies twee getalfiches (geen 2, 12, 6 of 8)");
+      if (ta.id === tb.id) return no("Kies twee verschillende tegels");
+      return { player: cur, apply: () => {
+        [ta.number, tb.number] = [tb.number, ta.number];
+        Glow.setModel(model);
+        Progress.swapTokens(model, ta.id, tb.id);
+        sendBoardToHost();
+      } };
+    }
+    case "abt":
+      if (Rover.choosing) return no("De struikrover wordt al verzet");
+      return { player: cur, apply: () => moveRover() }; // ook vóór de eerste aanval van de Noormannen
+    case "overloper": {
+      const k = knights.get(msg.from);
+      if (!k || k.seat === cur.seat) return no("Kies een ridder van een andere speler");
+      const to = msg.to;
+      if (!to || !isLandVertex(to) || !knightFree(to)) return no("Kies een lege plek op het land voor de nieuwe ridder");
+      if (!ownWaysAt(to, cur.seat).length) return no("De nieuwe ridder moet aan een eigen straat staan");
+      if (knightCount(cur.seat, k.l) >= KNIGHT_PER_LEVEL) return no(`${cur.name} heeft geen ${KNIGHT_NAMES[k.l]} ridders meer`);
+      return { player: cur, apply: () => {
+        knights.delete(msg.from);
+        knights.set(to, { seat: cur.seat, l: k.l, a: k.a, turn: turnSerial }); // zelfde sterkte en stand
+        pingBuild(msg.from, "ridder", playerBySeat(k.seat)?.color ?? "#fff");
+        pingBuild(to, "ridder", cur.color);
+      } };
+    }
+    case "gezant": {
+      const e = edgeById(msg.id), b = builds.get(msg.id);
+      if (!e || !b || !EDGE_KINDS.has(b.kind)) return no("Kies een straat of boot");
+      if (!wayIsOpen(e, b.seat)) return no("Alleen een straat of boot die aan één kant open is");
+      return { player: cur, apply: () => { builds.delete(msg.id); pingBuild(msg.id, b.kind, playerBySeat(b.seat)?.color ?? "#fff"); } };
+    }
+    case "samenzwering": {
+      const k = knights.get(msg.id);
+      if (!k || k.seat === cur.seat) return no("Kies een ridder van een andere speler");
+      if (!ownWaysAt(msg.id, cur.seat).length) return no("De ridder moet aan een straat of boot van " + cur.name + " staan");
+      if (knightPending) return no("Er moet eerst een weggeduwde ridder neergezet worden");
+      return { player: cur, apply: () => {
+        knights.delete(msg.id);
+        const options = knightRefuge(msg.id, k.seat);
+        if (options.length) knightPending = { seat: k.seat, k, from: msg.id, options };
+        pingBuild(msg.id, "ridder", playerBySeat(k.seat)?.color ?? "#fff");
+      } };
+    }
+    case "koopman": {
+      const t = model.tiles.find((x) => x.id === msg.tile);
+      if (!t || !PROG_RESOURCES.has(t.terrain)) return no("De koopman komt op een grondstoftegel");
+      const own = model.vertices.some((v) => v.tileIds.includes(t.id) && builds.get(v.id)?.seat === cur.seat);
+      if (!own) return no(`De tegel moet aan een dorp of stad van ${cur.name} liggen`);
+      return { player: cur, apply: () => {
+        merchant = { tile: t.id, seat: cur.seat };
+        Progress.renderMerchant(model, merchant, cur.color, { pop: true });
+      } };
+    }
+  }
+  return no("Deze kaart regelen jullie zelf aan tafel");
+}
+
+// Bericht prog { card, ... } van de host
+function playProgressCard(msg) {
+  if (!isBB()) { rejectHost("Voortgangskaarten horen bij Burchten en Barbaren"); return; }
+  if (phase !== "roll" && phase !== "rolled") { rejectHost("Voortgangskaarten pas na de opbouw"); return; }
+  if (DevCards.busy) { rejectHost("Even wachten: er wordt al een kaart gespeeld"); return; }
+  if (Rover.choosing && msg.card !== "goudmaker" && !PROG_POINTS.has(msg.card)) { rejectHost("Eerst de struikrover verzetten"); return; }
+  if (knightPending && !PROG_POINTS.has(msg.card)) { rejectHost(`Zet eerst de weggeduwde ridder van ${playerBySeat(knightPending.seat)?.name} neer`); return; }
+  const first = progCheck(msg, currentPlayer());
+  if (first.err) { rejectHost(first.err); return; }
+  const serial = turnSerial, game = gameSerial;
+  const err = DevCards.playProgress(first.player, msg.card, {
+    onLanded: () => {
+      if (!gameStarted || gameSerial !== game) return;
+      // Niet meer dezelfde beurt (puntenkaarten mogen altijd): niets doen
+      if (turnSerial !== serial && !PROG_POINTS.has(msg.card)) return;
+      const now = progCheck(msg, currentPlayer());
+      if (now.err) { rejectHost(now.err); sendDev(); broadcastState(); return; }
+      now.apply();
+      buildHistory.push({ barrier: true, turn: -1 }); // een gespeelde kaart draai je niet terug
+      renderPieces();
+      updatePoints();
+      sendBuilds();
+      sendDev();
+      broadcastState();
+      checkSpecials(); // Gezant kan een handelsroute breken
+    },
+  });
+  if (err) { rejectHost(err); return; }
+  sendDev();
+  broadcastState();
+}
+
+// Na een poort (geel/blauw/groen) op de gebeurtenissteen: kaartruggen naar wie mag trekken, dan verder (next)
+function drawProgress(next) {
+  const color = isBB() && lastRoll?.turn === turnSerial ? lastRoll.event : null;
+  if (!["geel", "blauw", "groen"].includes(color) || !gameConfig) { next(); return; }
+  const players = Progress.winners(gameConfig.players, improvements, color, lastRoll.red);
+  progDraw = { turn: turnSerial, color, red: lastRoll.red, seats: players.map((p) => p.seat) };
+  broadcastState();
+  if (!players.length) { next(); return; }
+  const game = gameSerial;
+  Progress.draw({ model, color, players, onDone: () => { if (gameStarted && gameSerial === game) next(); } });
 }
 
 // ---------- Schatten (js/treasures.js) ----------
@@ -1353,6 +1544,7 @@ function startGame() {
   resetTurns();
   Barbarians.reset(); // Noormannenschip terug naar het begin van het spoor
   stopAttack(); defenders.clear(); // Noormannenaanval: overlay weg, geen beschermers
+  Progress.stop(); Progress.renderMerchant(model, null); // voortgangskaarten: geen vliegende kaarten, geen koopman
   initDice(); // nu pas de 3D-dobbelstenen (WebGL), zie initDice
   DevCards.newGame(model, { enabled: !isBB() }); // stapel ontwikkelingskaarten volgens het menu (niet bij Burchten en Barbaren)
   sendDev();
@@ -1745,6 +1937,8 @@ function broadcastState() {
     // Noormannenspoor (n / 7); attacking = krachtmeting loopt; plunder = de host kiest welke stad een dorp wordt
     barbarians: isBB() ? { pos: Barbarians.pos, attacks: Barbarians.attacks, attacking: attackBusy,
       plunder: plunderPending && { seat: plunderPending.seat, options: plunderPending.options } } : null,
+    // Voortgangskaarten: wie na de poort van deze beurt mag trekken; Goudmaker gespeeld (worp ligt vast)
+    progress: isBB() ? { draw: progDraw?.turn === turnSerial ? progDraw : null, alchemist: alchemist?.turn === turnSerial ? alchemist : null } : null,
   });
   renderTestControls();
 }
@@ -2074,8 +2268,11 @@ function roll() {
   if (DevCards.busy) { showToast("Even wachten: er wordt een ontwikkelingskaart gespeeld"); return; }
   if (Rover.choosing) { showToast("Eerst de struikrover verzetten, dan dobbelen"); return; }
   // Het bord bepaalt de uitslag; de 3D-stenen worden zo gegooid dat ze daarop landen
-  const d1 = 1 + Math.floor(Math.random() * 6); // bij Burchten en Barbaren de rode steen
-  const d2 = 1 + Math.floor(Math.random() * 6); // de gele steen
+  // Goudmaker (voortgangskaart): de speler heeft de rode en de gele steen zelf gekozen
+  const gold = alchemist?.turn === turnSerial ? alchemist : null;
+  alchemist = null;
+  const d1 = gold ? gold.red : 1 + Math.floor(Math.random() * 6); // bij Burchten en Barbaren de rode steen
+  const d2 = gold ? gold.yellow : 1 + Math.floor(Math.random() * 6); // de gele steen
   // Burchten en Barbaren: derde steen = gebeurtenissteen (1-3 schip, 4 blauw, 5 groen, 6 geel; zie EVENT_FACES)
   const ev = !isBB() ? 0 : Barbarians.debug.ship ? 1 : 1 + Math.floor(Math.random() * 6);
   lastRoll = { red: d1, yellow: d2, sum: d1 + d2, event: ev ? EVENT_FACES[ev] : null, turn: turnSerial };
@@ -2232,10 +2429,12 @@ function afterRoll(sum, wait = null) {
     : { onDone: markRolled };
   // Volgorde: stenen verdwijnen en tegelijk begint de lichtdans op de tegels (Glow).
   // (Het grote getal na de worp, "Inslag", is op verzoek weggehaald.)
+  // Burchten en Barbaren, poort op de gebeurtenissteen: eerst vliegen de kaartruggen naar wie mag trekken
+  const game = gameSerial;
+  const glow = () => { if (gameStarted && gameSerial === game && phase === "rolled") drawProgress(() => Glow.play(sum, opts)); };
   const showNumber = () => {
-    if (!wait) { if (gameStarted) Glow.play(sum, opts); return; }
-    const game = gameSerial;
-    wait.then(() => { if (gameStarted && gameSerial === game && phase === "rolled") Glow.play(sum, opts); });
+    if (!wait) { glow(); return; }
+    wait.then(glow);
   };
   if (!diceRoller) { showNumber(); return; } // zonder 3D-stenen meteen het getal
   // Eigen verdwijn-effect (wegzinken of rookwolk)
@@ -2503,6 +2702,7 @@ function goToMainMenu() {
   gameSerial++;
   Barbarians.reset();
   stopAttack(); defenders.clear();
+  Progress.stop();
   setTimeout(() => { if (!gameStarted) Boats.stop(); }, 1000); // na het uitfaden van het bord
   Lobby.close();
   $("side-host").hidden = true;

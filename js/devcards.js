@@ -26,11 +26,24 @@ const DevCards = (() => {
     { id: "havenmeester", name: "Havenmeester", special: true },
   ];
   const SPECIAL_POINTS = 2;
-  const BY_ID = Object.fromEntries([...DEFS, ...SPECIALS].map((d) => [d.id, d]));
+  // Voortgangskaarten (Burchten en Barbaren, js/progress.js) die via de host gespeeld worden. De spelers hebben
+  // de echte kaarten; het bord speelt alleen de animatie (assets/progress/<id>.svg). Punten (vp) gaan naar de stapel.
+  const PROG = [
+    { id: "goudmaker", name: "Goudmaker", prog: "groen" },
+    { id: "uitvinder", name: "Uitvinder", prog: "groen" },
+    { id: "drukpers", name: "Drukpers", prog: "groen", vp: true },
+    { id: "abt", name: "Abt", prog: "blauw" },
+    { id: "overloper", name: "Overloper", prog: "blauw" },
+    { id: "gezant", name: "Gezant", prog: "blauw" },
+    { id: "samenzwering", name: "Samenzwering", prog: "blauw" },
+    { id: "handvest", name: "Handvest", prog: "blauw", vp: true },
+    { id: "koopman", name: "Koopman", prog: "geel" },
+  ];
+  const BY_ID = Object.fromEntries([...DEFS, ...SPECIALS, ...PROG].map((d) => [d.id, d]));
   const KEY = "hexbord-devcards";
   const MAX_COUNT = 20;
-  const src = (id) => (BY_ID[id]?.special ? `assets/specials/${id}.webp` : `assets/devcards/${id}.webp`);
-  [...DEFS, ...SPECIALS].forEach((d) => { new Image().src = src(d.id); }); // vooraf laden: de eerste vlucht hapert niet
+  const src = (id) => (BY_ID[id]?.special ? `assets/specials/${id}.webp` : BY_ID[id]?.prog ? `assets/progress/${id}.svg` : `assets/devcards/${id}.webp`);
+  [...DEFS, ...SPECIALS, ...PROG].forEach((d) => { new Image().src = src(d.id); }); // vooraf laden: de eerste vlucht hapert niet
 
   // Tijden van de animatie (ms)
   const FLY_IN = 1150, HOLD = 3600, FLY_OUT = 1100;
@@ -308,6 +321,25 @@ const DevCards = (() => {
     return null;
   }
 
+  // Voortgangskaart `id` (PROG) voor `player`: dicht (kaartrug in de kleur van de stapel) vanuit de spelershoek
+  // naar het midden, omdraaien en schitteren. Puntenkaart: daarna naar de stapel (+1 punt via vpOf); anders
+  // verdwijnt hij in het midden. onLanded(def) als hij klaar is; main.js doet dan wat de kaart doet.
+  function playProgress(player, id, { onLanded } = {}) {
+    const d = BY_ID[id];
+    if (!d?.prog) return "Onbekende kaart";
+    if (busy) return "Er wordt al een kaart gespeeld";
+    const panel = (document.querySelector(`.player-panel[data-seat="${player.seat}"] .pc-score`)
+      || document.querySelector(`.player-panel[data-seat="${player.seat}"]`)).getBoundingClientRect();
+    showCard({
+      id, seat: d.vp ? player.seat : null, fromSeat: player.seat, color: player.color,
+      caption: `${player.name} speelt ${d.name}`,
+      fromRect: panel, backSrc: `assets/cards/vg-${d.prog}.svg`,
+      onLand: () => { if (d.vp) (played[player.seat] ||= []).push(id); },
+      onLanded: () => onLanded?.(d),
+    });
+    return null;
+  }
+
   // Speciale kaart `id` naar `player` (of null = niemand meer). prevSeat = wie hem nu heeft (target).
   // Wacht als er al een kaart vliegt. onLanded() als hij ligt (punten bijwerken).
   function award(id, player, { onLanded } = {}) {
@@ -337,7 +369,7 @@ const DevCards = (() => {
 
   // De animatie: dicht (of open, bij overpakken) naar het midden van het eiland, omdraaien en schitteren,
   // dan naar de stapel van `seat` (seat null: verdwijnt in het midden).
-  function showCard({ id, seat, color, caption, fromRect = null, faceUp = false, fromSeat = null, onLand, onLanded }) {
+  function showCard({ id, seat, color, caption, fromRect = null, faceUp = false, fromSeat = null, backSrc = null, onLand, onLanded }) {
     busy = true;
     ensureStage();
     const v = vmin();
@@ -369,7 +401,7 @@ const DevCards = (() => {
           <img src="${src(id)}" alt="">
           <div class="dev-shine" style="-webkit-mask-image:url(${src(id)});mask-image:url(${src(id)})"></div>
         </div>
-        <div class="dev-face dev-back"><span class="dev-back-hex"></span></div>
+        ${backSrc ? `<div class="dev-face dev-back-img"><img src="${backSrc}" alt=""></div>` : `<div class="dev-face dev-back"><span class="dev-back-hex"></span></div>`}
       </div>
       <div class="dev-caption"></div>`;
     card.querySelector(".dev-caption").textContent = caption;
@@ -491,7 +523,7 @@ const DevCards = (() => {
   return {
     DEFS, renderMenu, resetConfig, summary,
     count: (id) => config[id] || 0, // hoeveel van deze kaart meedoen (menu)
-    SPECIALS, newGame, check, play, award, whenIdle, clear, endTurn, info, vpOf, knightsOf,
+    SPECIALS, PROG, newGame, check, play, playProgress, award, whenIdle, clear, endTurn, info, vpOf, knightsOf,
     holderOf: (id) => target[id] ?? null, // wie hem heeft of krijgt
     get busy() { return busy; },
     get played() { return played; },

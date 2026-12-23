@@ -384,4 +384,67 @@ body.exp-bb .tool svg { width: 24px; height: 24px; }
   body.exp-bb .tool-left { top: 1px; right: 2px; font-size: 10px; line-height: 13px; min-width: 14px; }
 }
 
+/* ---------- Voortgang (Burchten en Barbaren): stad verbeteren + voortgangskaarten ---------- */
+.tool-prog { color: var(--gold-light); }
+.prog-panel {
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 8px; border-radius: 10px;
+  background: #24170e; border: 2px solid var(--gold);
+}
+.prog-panel .dev-title { color: var(--gold-light); }
+.prog-improve { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+.prog-imp {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 6px 2px; border-radius: 9px;
+  background: #1c1410; border: 2px solid var(--c); color: var(--text); font-size: 13px; font-weight: 700;
+}
+.prog-cells { display: flex; gap: 3px; }
+.prog-cells i { width: 9px; height: 9px; border-radius: 2px; background: #3a2d22; box-shadow: inset 0 0 0 1px #00000080; }
+.prog-cells i.on { background: var(--c); box-shadow: 0 0 4px var(--c); }
+.prog-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+.prog-card {
+  padding: 8px 2px; border-radius: 9px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  background: #1c1410; border: 2px solid #1c1410; border-left: 6px solid var(--c);
+  color: var(--text); font-size: 13px; font-weight: 700;
+}
+.prog-card.picked { background: #3a2616; border-color: var(--gold); border-left-color: var(--c); color: var(--gold-light); }
+.prog-opts { display: flex; flex-direction: column; gap: 4px; }
+.prog-help { font-size: 13px; font-weight: 600; color: var(--gold-light); text-align: center; min-height: 1.3em; }
+.prog-row { display: flex; align-items: center; gap: 4px; }
+.prog-row-label { width: 38px; font-size: 13px; font-weight: 700; color: var(--muted); }
+.prog-pick {
+  flex: 1; min-width: 0; padding: 6px 2px; border-radius: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  background: #1c1410; border: 2px solid #3a2d22; color: var(--text); font-size: 14px; font-weight: 800;
+}
+.prog-pick.on { background: var(--c); border-color: var(--gold-light); color: #fff; text-shadow: 0 1px 2px #000; }
+/* Markeringen op het bord: wat er voor de gekozen kaart aangetikt kan worden */
+#h-prog { pointer-events: none; }
+.h-prog-tile { fill: rgba(255, 210, 90, 0.12); stroke: #ffd36b; stroke-width: 0.05; stroke-dasharray: 0.12 0.08; animation: h-target 1.4s ease-in-out infinite; }
+.h-prog-tile.picked { fill: rgba(255, 210, 90, 0.4); stroke-width: 0.08; stroke-dasharray: none; animation: none; }
+.h-prog-ring { fill: rgba(255, 210, 90, 0.25); stroke: #ffd36b; stroke-width: 0.045; animation: h-target 1.4s ease-in-out infinite; }
+.h-prog-ring.picked { fill: rgba(255, 210, 90, 0.55); stroke-width: 0.07; animation: none; }
+.h-prog-way { stroke: #ffd36b; stroke-width: 0.16; stroke-opacity: 0.5; stroke-linecap: round; animation: h-pulse 1s ease-in-out infinite alternate; }
+.h-prog-way.picked { stroke-opacity: 0.9; stroke-width: 0.2; animation: none; }
+.h-merchant { pointer-events: none; }
+/* Staand en niet zo hoog (kleinere telefoons): compacter, zodat het bord erboven zichtbaar blijft */
+@media (orientation: portrait) and (max-height: 800px) {
+  .prog-panel { gap: 4px; padding: 6px; }
+  .prog-panel .dev-title { font-size: 13px; }
+  .prog-imp { gap: 2px; padding: 3px 2px; font-size: 12px; white-space: nowrap; }
+  .prog-cells i { width: 7px; height: 7px; }
+  .prog-card { padding: 5px 2px; font-size: 12px; }
+  .prog-help { font-size: 12px; min-height: 0; }
+  .prog-pick { padding: 3px 2px; font-size: 13px; }
+  .prog-panel .dev-cancel, .prog-panel .dev-play { padding: 7px; font-size: 15px; }
+}
+@media (orientation: landscape) {
+  .prog-panel { flex: 1; min-height: 0; gap: 3px; padding: 5px; }
+  .prog-imp { padding: 3px 2px; font-size: 11px; gap: 2px; }
+  .prog-cells i { width: 7px; height: 7px; }
+  .prog-card { padding: 4px 2px; font-size: 11px; }
+  .prog-help { font-size: 11px; }
+  .prog-pick { padding: 3px 2px; font-size: 12px; }
+  .prog-row-label { width: 30px; font-size: 11px; }
+}
+
 button:disabled { opacity: 1; background: var(--btn-disabled-bg) !important; color: var(--btn-disabled-text) !important; border-color: var(--btn-disabled-bg) !important; cursor: default; }
