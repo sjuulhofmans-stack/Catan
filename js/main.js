@@ -1409,8 +1409,10 @@ function renderPieces() {
 
 // Ridder op de projectie: schild in de spelerskleur met 1-3 sterren (gekozen variant A uit het plan-artifact),
 // sterren met een zwarte omlijning (gebruikerswens). Actief = gouden rand + sterren + zachte gloed,
-// inactief = grijze rand en sterren, flets. Bovenste spelers: schild op z'n kop. Eigen laag #layer-knights,
-// valt ook onder "Stukken op het bord tonen" uit (body.hide-pieces).
+// inactief = grijze rand en sterren, flets. Bovenste spelers: schild op z'n kop. Eigen laag #layer-knights.
+// Fysieke ridders (gebruikerskeuze 2026-12-23): bij "Stukken op het bord tonen" uit (body.hide-pieces) verdwijnt
+// het schild en blijft een ring om het echte riddertje: spelerskleur, actief = doorgetrokken + gouden buitenrand en
+// ademende gloed, inactief = gestippeld en flets; 1-3 sterren op de ring aan de kant van de speler = niveau.
 const KNIGHT_SHIELD = "M-.17 -.19H.17V0C.17 .11 .08 .18 0 .22C-.08 .18 -.17 .11 -.17 0Z";
 const KNIGHT_STARS = [[[0, -0.01]], [[-0.075, -0.03], [0.075, -0.03]], [[-0.08, -0.07], [0.08, -0.07], [0, 0.07]]];
 function knightStar(x, y, r) {
@@ -1425,14 +1427,33 @@ function knightMarkup(k) {
   const rot = k.seat === "tl" || k.seat === "tr" ? 180 : 0;
   const rim = k.a ? "#f2c14e" : "#a39d92", star = k.a ? "#f2c14e" : "#d6d0c4";
   const stars = KNIGHT_STARS[k.l - 1].map(([x, y]) => `<path d="${knightStar(x, y, 0.065)}" fill="${star}" stroke="#111" stroke-width="0.014" stroke-linejoin="round"/>`).join("");
-  return (k.a ? `<circle class="kn-halo" r="0.34" fill="url(#pc-halo)"/>` : "") +
+  const shield = `<g class="kn-shield">` + (k.a ? `<circle class="kn-halo" r="0.34" fill="url(#pc-halo)"/>` : "") +
     `<path d="${KNIGHT_SHIELD}" transform="translate(.03 .045) rotate(${rot})" fill="#000" opacity="0.5" filter="url(#pc-sh)"/>` +
     `<g transform="rotate(${rot})"${k.a ? "" : ' class="kn-off"'}>` +
     `<path d="${KNIGHT_SHIELD}" fill="currentColor"/>` +
     `<path d="${KNIGHT_SHIELD}" fill="url(#pc-cone)" opacity="0.55"/>` +
     `<path d="${KNIGHT_SHIELD}" fill="none" stroke="${rim}" stroke-width="0.032"/>` +
     `<path d="${KNIGHT_SHIELD}" transform="scale(1.1)" fill="none" stroke="#2b1d12" stroke-width="0.008"/>` +
-    stars + `</g>`;
+    stars + `</g></g>`;
+  return shield + knightRing(k, rot, star);
+}
+// Ring om een fysiek riddertje (zichtbaar bij body.hide-pieces). Sterren onderaan de ring (bovenste spelers: bovenaan).
+const KNIGHT_RING_R = 0.27;
+const KNIGHT_RING_STARS = [[90], [74, 106], [60, 90, 120]];
+function knightRing(k, rot, star) {
+  const R = KNIGHT_RING_R;
+  const dash = k.a ? "" : ` stroke-dasharray="0.07 0.05"`;
+  const stars = KNIGHT_RING_STARS[k.l - 1].map((deg) => {
+    const a = ((deg + rot) * Math.PI) / 180;
+    return `<path d="${knightStar(R * Math.cos(a), R * Math.sin(a), 0.072)}" fill="${star}" stroke="#111" stroke-width="0.016" stroke-linejoin="round"/>`;
+  }).join("");
+  return `<g class="kn-ring">` +
+    (k.a ? `<circle class="kn-halo" r="0.42" fill="url(#pc-halo)"/>` : "") +
+    `<circle r="${R}" fill="none" stroke="#000" stroke-opacity="0.5" stroke-width="0.075"/>` +
+    `<g${k.a ? "" : ' class="kn-off"'}>` +
+    `<circle r="${R}" fill="none" stroke="currentColor" stroke-width="0.048"${dash}/>` +
+    (k.a ? `<circle r="${R + 0.04}" fill="none" stroke="#f2c14e" stroke-width="0.016"/><circle r="${R - 0.034}" fill="none" stroke="#f2c14e" stroke-opacity="0.7" stroke-width="0.01"/>` : "") +
+    stars + `</g></g>`;
 }
 function renderKnights(players) {
   const svg = $("pieces");

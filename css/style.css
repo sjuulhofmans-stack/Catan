@@ -137,8 +137,13 @@ body.sea-fallback { background: radial-gradient(ellipse at center, #0b3a52 0%, #
 @keyframes piece-fade { 0% { opacity: 0; } }
 /* Hostinstelling "Stukken op het bord tonen" uit: echte stukken op tafel, de projectie laat ze weg.
    De lichtpuls bij bouwen (#layer-builds) blijft: die wijst aan waar het stuk moet komen. */
-#layer-roads, #layer-towns, #layer-knights { transition: opacity 0.6s ease; }
-body.hide-pieces #layer-roads, body.hide-pieces #layer-towns, body.hide-pieces #layer-knights { opacity: 0; }
+#layer-roads, #layer-towns { transition: opacity 0.6s ease; }
+body.hide-pieces #layer-roads, body.hide-pieces #layer-towns { opacity: 0; }
+/* Ridders: met stukken uit staat er een fysiek riddertje; dan alleen een ring met sterren eromheen (main.js knightRing) */
+.kn-shield, .kn-ring { transition: opacity 0.6s ease; }
+.kn-ring { opacity: 0; }
+body.hide-pieces .kn-shield { opacity: 0; }
+body.hide-pieces .kn-ring { opacity: 1; }
 /* Ridders (Burchten en Barbaren, main.js renderKnights): actief = zachte gouden gloed die rustig ademt;
    inactief = flets */
 .kn-halo { animation: kn-halo 2.8s ease-in-out infinite; }
