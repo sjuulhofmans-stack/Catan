@@ -85,6 +85,9 @@ const BUILD_PLURAL = { dorp: "dorpen", stad: "steden", straat: "straten", boot: 
 const EDGE_KINDS = new Set(["straat", "boot"]);
 let shipMoveTurn = -1; // turnSerial van de beurt waarin al een boot verzet is (max. 1 per beurt)
 let lastRoll = null;   // laatste worp: { red, yellow, sum, event ("schip"|"blauw"|"groen"|"geel"|null), turn }
+let gameConfig = null; // spelconfig uit de instellingen (applyConfig)
+// Uitbreiding Burchten en Barbaren (instelling in stap 1): opbouw met een stad, geen ontwikkelingskaarten
+const isBB = () => gameConfig?.expansion === "bb";
 let pirateTurn = -1;   // turnSerial van de beurt waarin de zeerover verzet is: host toont van wie gestolen mag worden
 // Ridders (Burchten en Barbaren, sectie "Ridders"): hoekpunt-id -> { seat, l (1-3), a (actief), turn, act, prom }
 const knights = new Map();
@@ -993,7 +996,8 @@ function drawProgress(next) {
 // "Terug" meer voorbij de vondst en de boot blijft liggen. Beloning (Treasures kiest):
 //   straten: meteen 2 straten bouwen (van de eigen voorraad; 1 over = die ene; 0 = helaas); de beurt kan pas
 //            eindigen als ze staan (tenzij er geen plek meer is of er geen hosttelefoon is)
-//   ontwikkeling: de speler pakt zelf een ontwikkelingskaart van de stapel
+//   ontwikkeling: de speler pakt zelf een ontwikkelingskaart van de stapel (Burchten en Barbaren: een
+//                 voortgangskaart van een stapel naar keuze)
 //   grondstoffen: 3 kaarten naar keuze (achterkant) in de hand, net als na een worp
 function findTreasure(edge, player) {
   const found = Treasures.at([edge.a, edge.b]);
@@ -1005,7 +1009,7 @@ function findTreasure(edge, player) {
   const roadsLeft = BUILD_MAX.straat - [...builds.values()].filter((x) => x.seat === player.seat && x.kind === "straat").length;
   showToast(`${player.name} vindt een schat!`);
   Treasures.reveal(model, t, player, {
-    info: { roads: roadsLeft },
+    info: { roads: roadsLeft, bb: isBB() },
     onReward: (reward, from) => {
       if (!gameStarted) return;
       if (reward === "straten") {
@@ -1013,7 +1017,7 @@ function findTreasure(edge, player) {
         showToast(treasureRoads ? `${player.name} bouwt meteen ${treasureRoads === 2 ? "2 straten" : "zijn laatste straat"}` : `${player.name} heeft geen straten meer: helaas!`);
         checkTreasureRoads();
       } else if (reward === "ontwikkeling") {
-        showToast(`${player.name} pakt 1 ontwikkelingskaart van de stapel`);
+        showToast(isBB() ? `${player.name} pakt 1 voortgangskaart naar keuze` : `${player.name} pakt 1 ontwikkelingskaart van de stapel`);
       } else {
         Cards.add(model, [0, 1, 2].map(() => ({ seat: player.seat, type: "goud" })), from);
         showToast(`${player.name} kiest 3 grondstoffen`);
@@ -1590,8 +1594,8 @@ function newBoard() {
   for (const k of Object.keys(model)) delete model[k];
   Object.assign(model, Board.createModel({ radius: 2, size: 1, map: playMap }));
   // Gebalanceerd bord (js/mapgen.js); een kaart uit de editor houdt zijn terrein en krijgt alleen eerlijke fiches
-  if (playMap) MapGen.numbers(model);
-  else MapGen.generate(model);
+  if (playMap) MapGen.numbers(model, { bb: isBB() });
+  else MapGen.generate(model, { bb: isBB() }); // Burchten en Barbaren: hout/wol/erts (handelsgoederen) wegen zwaarder
   FishGrounds.build(model, playMap); // visgronden (js/fishgrounds.js): na de havens en de mapgenerator
   Board.render($("board"), model, { tokenSvg: $("tokens") });
   applyTileScale();
@@ -1695,9 +1699,7 @@ TileLife.init($("life"), $("board"), model, { skipTile: () => Rover.tile });
 Mist.init($("mist"), $("board"), model);
 
 // ---------- Spelinstellingen ----------
-let gameConfig = null;
-// Uitbreiding Burchten en Barbaren (instelling in stap 1): opbouw met een stad, geen ontwikkelingskaarten
-const isBB = () => gameConfig?.expansion === "bb";
+// (gameConfig en isBB staan bovenin: newBoard() draait al bij het laden en vraagt isBB())
 
 function formatTime(seconds) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;

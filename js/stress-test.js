@@ -3,6 +3,9 @@
 // zee + 3D-dobbelstenen samen).
 //
 // Starten:  index.html?zee=video&stresstest=100   (of in de console: StressTest.run(100))
+// Burchten en Barbaren (uitbreiding in de instellingen): drie stenen, Noormannenschip + aanvallen, kaartruggen na een
+// poort; na een 7 (na de eerste aanval) wordt de struikrover of de zeerover echt verzet. Per worp ook gebeurtenis,
+// plek van de Noormannen en of er een aanval was. Meer aanvallen: Barbarians.debug.ship = true.
 // Stoppen:  StressTest.stop()
 // Uitslag:  StressTest.report()  — ook na een crash/herladen, want elke worp wordt in localStorage bewaard.
 //
@@ -75,6 +78,7 @@ const StressTest = (() => {
     }
     withPhones = false; // testbord: startposities automatisch, dobbelknop op het bord
     applyConfig(Settings.getConfig());
+    newBoard(); // met de uitbreiding uit de instellingen (Burchten en Barbaren weegt de mapgenerator anders)
     startGame();
     await until(() => phase === "roll", 15000);
     await sleep(5000); // intro (tegels, rover, eerste beurt) laten uitspelen
@@ -86,18 +90,38 @@ const StressTest = (() => {
     const t0 = performance.now();
     const results0 = diceResults;
     const glow = $("glow");
+    const attacks0 = isBB() ? Barbarians.attacks : 0;
     roll();
     // stenen landen (dice-result) of de 12 s-vangnet in throwDice
     const landed = await until(() => diceResults > results0, 13000);
+    // Burchten en Barbaren: eerst een eventuele aanval van de Noormannen (krachtmeting, plunderen, terugvaren)
+    // en de kaartruggen van een poort; pas daarna begint de lichtdans (vandaar ook langer wachten op de dans)
+    if (isBB()) await until(() => !attackBusy && !(Barbarians.busy && Barbarians.pos >= 7), 30000);
     // lichtdans: canvas gaat aan en weer uit (0×0 als hij klaar is)
-    await until(() => glow.width > 0, 4000);
+    await until(() => glow.width > 0, isBB() ? 8000 : 4000);
     await until(() => glow.width === 0, 12000);
     await sleep(1500); // kaarten vliegen
-    if (Rover.choosing) Rover.cancel(); // na een 7 niet blijven hangen
+    // Na een 7 (bij Burchten en Barbaren pas na de eerste aanval): struikrover of zeerover echt verzetten,
+    // zoals aan tafel, en de animatie (sprong / draaikolk) laten uitspelen
+    let moved = "";
+    if (Rover.choosing) {
+      const land = model.tiles.filter((t) => Board.LAND.has(t.terrain) && t.id !== Rover.tile);
+      const sea = isBB() && Pirate.choosing ? model.seaHexes || [] : [];
+      if (sea.length && Math.random() < 0.5) {
+        const h = sea[Math.floor(Math.random() * sea.length)];
+        moved = Pirate.place(`${h.q},${h.r}`) ? "zeerover" : "";
+        await sleep(6200);
+      } else if (land.length) {
+        moved = Rover.place(land[Math.floor(Math.random() * land.length)].id) ? "struikrover" : "";
+        await sleep(3200);
+      }
+      if (Rover.choosing) Rover.cancel(); // niet gelukt: niet blijven hangen
+    }
     await until(() => Date.now() >= lockUntil, 6000);
     endTurn();
     await sleep(3200); // komeet + banier van de beurtwissel
-    return { landed, ms: Math.round(performance.now() - t0) };
+    const extra = isBB() ? { gebeurtenis: lastRoll?.event ?? "-", noormannen: Barbarians.pos, aanval: Barbarians.attacks > attacks0 } : {};
+    return { landed, ms: Math.round(performance.now() - t0), verzet: moved, ...extra };
   }
 
   // ---------- Hoofdlus ----------
@@ -161,6 +185,11 @@ const StressTest = (() => {
       gemFps: rows.length ? Math.round(rows.reduce((a, r) => a + r.fps, 0) / rows.length) : 0,
       langsteFrameMs: rows.length ? Math.max(...rows.map((r) => r.maxMs)) : 0,
       haperingen: rows.reduce((a, r) => a + r.hitches, 0),
+      ...(rows.some((r) => "aanval" in r) ? {
+        aanvallen: rows.filter((r) => r.aanval).length,
+        struikroverVerzet: rows.filter((r) => r.verzet === "struikrover").length,
+        zeeroverVerzet: rows.filter((r) => r.verzet === "zeerover").length,
+      } : {}),
     };
     console.info("Stresstest:", sum);
     if (bad.length) console.table(bad);

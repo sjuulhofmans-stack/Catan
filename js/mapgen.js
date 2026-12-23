@@ -8,6 +8,9 @@
 //  - geen superhoekpunt (som van de stipjes van de drie tegels rond een hoekpunt hooguit 11)
 //  - elke hoek van de tafel (spelersvak) krijgt ongeveer evenveel opbrengst
 //  - een 2:1-haven ligt niet op een sterke tegel van zijn eigen grondstof
+//  - Burchten en Barbaren ({ bb: true }): steden op hout, wol en erts geven handelsgoederen, dus die drie wegen
+//    zwaarder: elke hoek van de tafel krijgt ongeveer evenveel stipjes op hout/wol/erts, en elk van de drie heeft
+//    minstens één sterke tegel (5, 6, 8 of 9)
 // Kaarten uit de editor hebben vast terrein: daar worden alleen de fiches verdeeld.
 const MapGen = (() => {
   const MIX = { hout: 4, wol: 4, graan: 4, steen: 3, erts: 3, woestijn: 1 }; // 19 tegels
@@ -22,10 +25,13 @@ const MapGen = (() => {
   const W = {
     hotPair: 1000, samePair: 40, rarePair: 12, sameTerrain: 10,
     resource: 3, hotSameRes: 25, vertex: 8, quadrant: 1.2, harbor: 15,
+    goodsQuadrant: 1.5, goodsStrong: 30,
   };
 
   // ---------- Opbouw: buren, hoekpunten, kwadranten ----------
-  function prepare(model) {
+  const GOODS = ["hout", "wol", "erts"]; // leveren handelsgoederen (Burchten en Barbaren)
+
+  function prepare(model, { bb = false } = {}) {
     const tiles = model.tiles;
     const index = new Map(tiles.map((t, i) => [t.id, i]));
     const pairs = [];
@@ -42,12 +48,12 @@ const MapGen = (() => {
       return out;
     });
     const harbors = (model.harbors || []).map((h) => ({ h, tile: index.get(h.tileId) })).filter((x) => x.tile !== undefined);
-    return { tiles, pairs, corners, quads, harbors };
+    return { tiles, pairs, corners, quads, harbors, bb };
   }
 
   // ---------- Score (lager = eerlijker) ----------
   function score(ctx, terrain, number, harborTypes, detail) {
-    const { pairs, corners, quads, harbors } = ctx;
+    const { pairs, corners, quads, harbors, bb } = ctx;
     let s = 0;
     const add = (k, v) => { s += v; if (detail) detail[k] = (detail[k] || 0) + v; };
 
@@ -90,6 +96,20 @@ const MapGen = (() => {
     for (let i = 0; i < terrain.length; i++) for (const [k, w] of quads[i]) q[k] += pips(number[i]) * w;
     const qm = (q[0] + q[1] + q[2] + q[3]) / 4;
     for (const v of q) add("hoeken ongelijk", W.quadrant * (v - qm) * (v - qm));
+
+    // Burchten en Barbaren: handelsgoederen eerlijk over de hoeken en elk met een sterke tegel
+    if (bb) {
+      const g = [0, 0, 0, 0];
+      const best = {};
+      for (let i = 0; i < terrain.length; i++) {
+        if (!GOODS.includes(terrain[i]) || !number[i]) continue;
+        for (const [k, w] of quads[i]) g[k] += pips(number[i]) * w;
+        best[terrain[i]] = Math.max(best[terrain[i]] || 0, pips(number[i]));
+      }
+      const gm = (g[0] + g[1] + g[2] + g[3]) / 4;
+      for (const v of g) add("handelsgoederen per hoek ongelijk", W.goodsQuadrant * (v - gm) * (v - gm));
+      for (const r of GOODS) if (r in best && best[r] < 4) add("handelsgoed zonder sterke tegel", W.goodsStrong * (4 - best[r]));
+    }
 
     // 2:1-haven niet op een sterke tegel van de eigen grondstof
     if (harborTypes) harbors.forEach(({ tile }, k) => {
@@ -162,8 +182,8 @@ const MapGen = (() => {
   }
 
   // Standaardbord: terrein, fiches en haventypen
-  function generate(model, { mix = MIX } = {}) {
-    const ctx = prepare(model);
+  function generate(model, { mix = MIX, bb = false } = {}) {
+    const ctx = prepare(model, { bb });
     const bag = shuffle(Object.entries(mix).flatMap(([type, n]) => Array(n).fill(type)));
     const terrain = model.tiles.map((_, i) => bag[i % bag.length]);
     const number = startNumbers(terrain);
@@ -179,8 +199,8 @@ const MapGen = (() => {
   }
 
   // Kaart uit de editor: terrein en havens liggen vast, alleen de fiches verdelen
-  function numbers(model) {
-    const ctx = prepare(model);
+  function numbers(model, { bb = false } = {}) {
+    const ctx = prepare(model, { bb });
     const terrain = model.tiles.map((t) => t.terrain);
     const number = startNumbers(terrain);
     const best = anneal(ctx, terrain, number, null, { freeTerrain: false, iterations: 5000 });
@@ -188,9 +208,9 @@ const MapGen = (() => {
     return best.s;
   }
 
-  // Overzicht voor de console: MapGen.report(board)
-  function report(model) {
-    const ctx = prepare(model);
+  // Overzicht voor de console: MapGen.report(board) (Burchten en Barbaren: MapGen.report(board, { bb: true }))
+  function report(model, { bb = false } = {}) {
+    const ctx = prepare(model, { bb });
     const terrain = model.tiles.map((t) => t.terrain);
     const number = model.tiles.map((t) => t.number || null);
     const detail = {};
@@ -206,6 +226,11 @@ const MapGen = (() => {
       stipjesPerGrondstof: res,
       stipjesPerHoek: { lb: q[0], rb: q[1], lo: q[2], ro: q[3] },
       sterksteHoekpunt: maxCorner,
+      ...(bb ? { handelsgoedPerHoek: (() => {
+        const g = [0, 0, 0, 0];
+        terrain.forEach((r, i) => { if (GOODS.includes(r)) for (const [k, w] of ctx.quads[i]) g[k] += pips(number[i]) * w; });
+        return { lb: g[0], rb: g[1], lo: g[2], ro: g[3] };
+      })() } : {}),
     };
   }
 

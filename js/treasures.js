@@ -4,7 +4,8 @@
 // belletjes, de kist komt boven, gaat open, en de beloning zweeft naar het midden en dan naar de speler.
 // Beloningen (uit een geschudde zak, zodat ze eerlijk verdeeld zijn):
 //   straten:      meteen 2 straten bouwen (van de eigen voorraad; 1 over = die ene, 0 = helaas)
-//   ontwikkeling: 1 ontwikkelingskaart (de speler pakt er zelf een van de stapel)
+//   ontwikkeling: 1 ontwikkelingskaart (de speler pakt er zelf een van de stapel);
+//                 bij Burchten en Barbaren (info.bb) 1 voortgangskaart van een stapel naar keuze
 //   grondstoffen: 3 grondstofkaarten naar keuze (kaarten met de achterkant in de hand)
 // Na het opduiken blijft een kleine open kist op de kruising liggen (laag #layer-treasures in #pieces).
 const Treasures = (() => {
@@ -228,6 +229,13 @@ const Treasures = (() => {
       return {
         icons: n ? road.repeat(n) : `${road}<span class="tr-none">✕</span>`,
         text: n === 2 ? "Bouw meteen 2 straten" : n === 1 ? "Bouw meteen je laatste straat" : "2 straten… maar er zijn er geen meer. Helaas!",
+      };
+    }
+    // Burchten en Barbaren (info.bb): geen ontwikkelingskaarten, dus een voortgangskaart van een stapel naar keuze
+    if (reward === "ontwikkeling" && info.bb) {
+      return {
+        icons: ["geel", "blauw", "groen"].map((k) => `<img class="tr-res" src="assets/cards/vg-${k}.svg" alt="">`).join(""),
+        text: "Pak 1 voortgangskaart naar keuze",
       };
     }
     if (reward === "ontwikkeling") {
