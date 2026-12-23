@@ -683,6 +683,16 @@ function handleKnight(msg, cur) {
       const err = own(); if (err) return no(err);
       if (!k.a) return no("Alleen een actieve ridder kan iets doen");
       if (k.act === turnSerial) return no("Deze ridder is deze beurt geactiveerd: pas volgende beurt inzetten");
+      // Zeerover verjagen: de ridder staat op een hoek van het zeevak van de zeerover (gebruikerskeuze 2026-12-23)
+      if (msg.action === "chase" && msg.target === "pirate") {
+        if (Rover.choosing || Pirate.choosing) return no("De struikrover of zeerover wordt al verzet");
+        if (!Pirate.hex || !Pirate.vertexIds().includes(msg.id)) return no("De ridder staat niet aan het zeevak van de zeerover");
+        setKnights([[msg.id, { ...k, a: false }]]);
+        buildHistory.push({ barrier: true, turn: -1 }); // de zeerover vaart weg: niet meer terug te draaien
+        showToast(`${cur.name} verjaagt de zeerover`);
+        movePirate();
+        return true;
+      }
       if (msg.action === "chase") {
         if (Rover.choosing) return no("De struikrover wordt al verzet");
         const v = model.vertices.find((x) => x.id === msg.id);
@@ -2280,6 +2290,7 @@ function endTurn() {
   turnIndex = (turnIndex + 1) % turnOrder.length;
   phase = "roll";
   Rover.cancel(); // niet verzet? dan blijft hij staan (zeerover ook)
+  Pirate.cancel(); // ook als alleen de zeerover verzet moest worden (ridder verjaagt hem)
   nextTurn(prevSeat);
 }
 
@@ -2514,7 +2525,7 @@ function roll() {
   if (!gameStarted || phase !== "roll") return;
   // Ridder vóór het dobbelen: eerst de kaart en de struikrover afmaken
   if (DevCards.busy) { showToast("Even wachten: er wordt een ontwikkelingskaart gespeeld"); return; }
-  if (Rover.choosing) { showToast("Eerst de struikrover verzetten, dan dobbelen"); return; }
+  if (Rover.choosing || Pirate.choosing) { showToast("Eerst de struikrover of zeerover verzetten, dan dobbelen"); return; }
   // Het bord bepaalt de uitslag; de 3D-stenen worden zo gegooid dat ze daarop landen
   // Goudmaker (voortgangskaart): de speler heeft de rode en de gele steen zelf gekozen
   const gold = alchemist?.turn === turnSerial ? alchemist : null;
@@ -2735,6 +2746,26 @@ function moveRover({ pirate = false } = {}) {
     },
     cancelled: () => { Pirate.cancel(true); broadcastState(); },
   });
+  broadcastState();
+}
+
+// Alleen de zeerover verzetten (een ridder verjaagt hem): zeevakken lichten op, de host kiest er een
+function movePirate() {
+  if (!gameStarted) return;
+  const host = Boolean(Lobby.getSlots().host);
+  const hint = $("rover-hint");
+  const off = () => { if (!Rover.choosing) hint.classList.remove("show"); };
+  const ok = Pirate.choose({
+    color: currentPlayer()?.color,
+    picked: off,
+    done: () => { pirateTurn = turnSerial; broadcastState(); },
+    cancelled: () => { off(); broadcastState(); },
+  });
+  if (!ok) return;
+  hint.innerHTML = host
+    ? `<b>Zeerover verzetten</b><span>de host kiest het zeevak op de telefoon</span>`
+    : `<b>Zeerover verzetten</b><span>klik op een zeevak</span><span>Esc = annuleren</span>`;
+  hint.classList.add("show");
   broadcastState();
 }
 

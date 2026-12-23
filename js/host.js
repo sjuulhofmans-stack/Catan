@@ -963,15 +963,21 @@ function knightReach(from, seat) {
   return seen;
 }
 
-// Wat de gekozen ridder kan: lege plekken, zwakkere ridders van anderen, struikrover verjagen
+// Wat de gekozen ridder kan: lege plekken, zwakkere ridders van anderen, struikrover of zeerover verjagen
+// Zeerover: de ridder staat op een hoek van zijn zeevak (hoekpunt op afstand ±size van het midden van het vak)
+function pirateNear(pick) {
+  const h = seaHexOf(rover.pirate), v = vById.get(pick);
+  return Boolean(h && v && Math.abs(Math.hypot(v.x - h.x, v.y - h.y) - board.size) < 0.15 * board.size);
+}
 function knightTargets(pick) {
   const k = knightAt(pick);
-  if (!k) return { go: [], push: [], rover: false };
+  if (!k) return { go: [], push: [], rover: false, pirate: false };
   const reach = [...knightReach(pick, k.seat)].filter((id) => !vById.get(id)?.sea);
   return {
     go: reach.filter(vertexFree),
     push: reach.filter((id) => { const o = knightAt(id); return o && o.seat !== k.seat && o.l < k.l; }),
     rover: rover.tile != null && Boolean(vById.get(pick)?.t?.includes(rover.tile)),
+    pirate: pirateNear(pick),
   };
 }
 
@@ -999,6 +1005,8 @@ function renderKnights() {
       t.push.forEach((id) => ring(id, "h-kn-push"));
       const rt = t.rover && tileOf(rover.tile);
       if (rt) layer.append(el("polygon", { class: "h-kn-rover", points: hexPoints(rt.x, rt.y, board.size * 0.9) }));
+      const ph = t.pirate && seaHexOf(rover.pirate);
+      if (ph) layer.append(el("polygon", { class: "h-kn-rover", points: hexPoints(ph.x, ph.y, board.size * 0.9) }));
     } else knights.filter(canInzet).forEach((k) => ring(k.id, "h-target"));
   }
   // Schild in de spelerskleur met 1-3 sterren (gouden sterren met zwarte rand = actief)
@@ -1073,8 +1081,11 @@ function knightTap(p) {
   }
   const t = knightTargets(knightPick);
   const rt = t.rover && tileOf(rover.tile);
+  const ph = t.pirate && seaHexOf(rover.pirate);
   if (rt && Math.hypot(rt.x - p.x, rt.y - p.y) < 0.55 * board.size) {
     send({ type: "knight", action: "chase", id: knightPick });
+  } else if (ph && Math.hypot(ph.x - p.x, ph.y - p.y) < 0.55 * board.size) {
+    send({ type: "knight", action: "chase", target: "pirate", id: knightPick });
   } else {
     const spot = nearestVertex(p);
     if (!spot) { flash("Tik op een hoekpunt"); return true; }
@@ -1116,7 +1127,7 @@ function renderTurn() {
     } else if (knightPending) {
       sub = `Ridder van ${board?.players.find((p) => p.seat === knightPending.seat)?.name ?? "?"} weggeduwd: tik een nieuwe plek aan`;
     } else if (tool === "inzet" && knightPick) {
-      sub = "Ridder: tik waarheen (of de struikrover)";
+      sub = "Ridder: tik waarheen (of de struikrover/zeerover)";
     } else if (progress?.alchemist && phase === "roll") {
       sub = `Goudmaker: rood ${progress.alchemist.red} · geel ${progress.alchemist.yellow}`;
     } else if (progress?.draw) {
