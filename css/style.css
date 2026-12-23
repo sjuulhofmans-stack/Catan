@@ -412,27 +412,26 @@ body.game-started .player-panel { animation: fade-in 1.5s ease forwards 2.4s; }
 
 /* ---------- Overzicht links tussen de spelers (Burchten en Barbaren, main.js updateOverview) ----------
    Variant A "Plaquette" uit het plan-artifact: mahonie met gouden inlegrand, vier even brede kolommen
-   (steden, inactieve ridders, actieve ridders, oordeel). Ontworpen als liggend vak van 184 x 136 ontwerp-px
-   (--u zoals de spelershoeken) en 90° tegen de klok in gedraaid: de bovenkant ligt tegen de linkerrand, de
-   voet van de tekst wijst naar het bord. Sinds de lage spelershoeken (2026-12-21) is de vrije ruimte langs de
-   zijkant 833 - 2 x 127 = 579 spelershoek-px; de plaquette staat daarom op --u = 2 x die van de hoeken
-   (184 x 2 = 368). Groter/kleiner = alleen --u hieronder.
-   Bovenaan (dus tegen de schermrand) de geul van het Noormannenspoor (js/barbarians.js, variant E "zijstrook
-   links met overzicht"), daaronder de kolommen. */
+   (steden, inactieve ridders, actieve ridders, oordeel). Sinds 2026-12-23 (gebruikerswens: de 2x vergrote
+   plaquette stak te ver het bord in) één lange smalle balk over de hele vrije zijkant: liggend ontworpen als
+   450 x 88 ontwerp-px met --u = 0,15 vmin (1,25 x de spelershoeken; vrij is 833 - 2 x 127 = 579 hoek-px
+   = 463 van deze) en 90° tegen de klok in gedraaid: de bovenkant ligt tegen de linkerrand, de voet van de
+   tekst wijst naar het bord. In de balk op één rij: links (= op het scherm onderaan) de geul van het
+   Noormannenspoor (js/barbarians.js, variant E), daarnaast de vier kolommen. */
 .bb-ov {
-  --u: 0.24vmin;
+  --u: 0.15vmin;
   --gold: #d9ae48;
   --wa: #521b11;
   --wb: #7e3322;
   position: absolute;
-  left: calc(-24 * var(--u));           /* (136 - 184) / 2: na het draaien ligt de bovenkant precies tegen de rand */
-  top: calc(50% - 68 * var(--u));
-  width: calc(184 * var(--u));
-  height: calc(136 * var(--u));
+  left: calc(-181 * var(--u));          /* (88 - 450) / 2: na het draaien ligt de bovenkant precies tegen de rand */
+  top: calc(50% - 44 * var(--u));
+  width: calc(450 * var(--u));
+  height: calc(88 * var(--u));
   transform: rotate(-90deg);
   display: grid;
-  grid-template-rows: calc(34 * var(--u)) minmax(0, 1fr);
-  row-gap: calc(5 * var(--u));
+  grid-template-columns: calc(190 * var(--u)) minmax(0, 1fr);
+  column-gap: calc(10 * var(--u));
   padding: calc(9 * var(--u)) calc(7 * var(--u)) calc(8 * var(--u));
   border-radius: 0 0 calc(12 * var(--u)) calc(12 * var(--u));
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.12), transparent 45%),
@@ -450,8 +449,8 @@ body.game-started .bb-ov { animation: fade-in 1.5s ease forwards 2.4s; }
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   min-height: 0;
-  border-top: calc(1 * var(--u)) solid rgba(217, 174, 72, 0.5);
-  padding-top: calc(3 * var(--u));
+  border-left: calc(1 * var(--u)) solid rgba(217, 174, 72, 0.5);
+  padding-left: calc(3 * var(--u));
 }
 /* Noormannenspoor: geul met gaten, burchtpoort en drakenschip (js/barbarians.js) */
 .ov-track { min-height: 0; }
