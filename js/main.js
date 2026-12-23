@@ -1283,7 +1283,7 @@ function updateOverview() {
     ovShown.verdict = key;
     el.querySelector(".ov-verdict").innerHTML = safe
       ? `${OV_ICON.seal}<span class="ov-ok ov-fit">Veilig</span>`
-      : `<span class="ov-bad ov-fit">Niet</span><span class="ov-bad ov-fit">veilig</span><span class="ov-voor ov-fit">voor</span>` +
+      : `<span class="ov-bad ov-fit">Niet</span><span class="ov-bad ov-fit">veilig:</span>` +
         `<div class="ov-dots${risk.length === 1 ? " one" : ""}">${risk.map((p) => `<i class="ov-dot" style="--c:${p.color}" title="${p.name}"></i>`).join("")}</div>`;
   }
   fitOverview();
