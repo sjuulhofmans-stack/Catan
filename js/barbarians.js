@@ -1,14 +1,14 @@
 // Noormannenspoor (Burchten en Barbaren, stap 3): de geul in de plaquette links (#bb-overview, variant E
 // uit het plan-artifact). Het drakenschip vaart bij elk schip op de gebeurtenissteen één plek dichterbij;
 // op plek 7 valt het aan (bij de burchtpoort), daarna vaart het terug naar het begin.
-// Getekend in ontwerp-eenheden van de plaquette (viewBox 170 x 52, liggend; sinds de lange balk dikker dan eerst 170 x 34); de plaquette zelf is 90° tegen de
+// Getekend in ontwerp-eenheden van de lat (viewBox 224 x 20, liggend; variant 5 "Twee latten"); de balk zelf is 90° tegen de
 // klok in gedraaid, dus op het scherm vaart het schip van boven (x groot) naar beneden (x klein, de poort).
 // Wat er bij de aanval gebeurt (krachtmeting, steden verliezen) doet main.js in onAttack (barbarianAttack,
 // js/barbarian-attack.js). Tot de eerste aanval slapen struikrover en zeerover (main.js vraagt Barbarians.awake).
 const Barbarians = (() => {
   const STEPS = 7;
-  const START_X = 154, END_X = 34, GATE_X = 15, MID_Y = 26;
-  const SHIP_SCALE = 0.44;
+  const START_X = 212, END_X = 30, GATE_X = 12, MID_Y = 10;
+  const SHIP_SCALE = 0.27;
   const SAIL_MS = 1400, TURN_MS = 600, BACK_MS = 2400, ATTACK_MS = 2800;
   const xAt = (k) => START_X + (END_X - START_X) * k / STEPS;
   const NS = "http://www.w3.org/2000/svg";
@@ -22,7 +22,7 @@ const Barbarians = (() => {
     `<path d="M31 0q5-8 13-7q-2 4-6 5q4 0 6 4q-7 2-13-2Z" fill="#6b3d1c" stroke="#1a0d06" stroke-width="1.6" stroke-linejoin="round"/><circle cx="39" cy="-2.6" r="1.2" fill="#f6d77e"/>` +
     `<path d="M-35 0q-7-5-4-10q3-2 5 1" fill="none" stroke="#1a0d06" stroke-width="2.2" stroke-linecap="round"/>`;
   // Burchtpoort (rechtop in de plaquette: voet naar het bord)
-  const GATE = `<g transform="translate(${GATE_X} ${MID_Y}) scale(0.85)"><path d="M-15 14V-6h30v20Z" fill="#c8372d" stroke="#2a1208" stroke-width="2"/>` +
+  const GATE = `<g transform="translate(${GATE_X} ${MID_Y}) scale(0.42)"><path d="M-15 14V-6h30v20Z" fill="#c8372d" stroke="#2a1208" stroke-width="2"/>` +
     [-15, -5, 5].map((x) => `<rect x="${x + 2}" y="-12" width="6" height="7" fill="#c8372d" stroke="#2a1208" stroke-width="1.6"/>`).join("") +
     `<path d="M-6 14V4a6 6 0 0 1 12 0V14Z" fill="#2a1208"/></g>`;
 
@@ -37,14 +37,14 @@ const Barbarians = (() => {
     if (!host) { ship = null; return; }
     const holes = Array.from({ length: STEPS - 1 }, (_, i) => {
       const k = i + 1;
-      return `<g class="bb-hole" data-k="${k}"><circle cx="${xAt(k).toFixed(1)}" cy="${MID_Y}" r="6.2" class="bb-hole-off"/><circle cx="${xAt(k).toFixed(1)}" cy="${MID_Y}" r="6.2" class="bb-hole-on"/></g>`;
+      return `<g class="bb-hole" data-k="${k}"><circle cx="${xAt(k).toFixed(1)}" cy="${MID_Y}" r="4.6" class="bb-hole-off"/><circle cx="${xAt(k).toFixed(1)}" cy="${MID_Y}" r="4.6" class="bb-hole-on"/></g>`;
     }).join("");
-    host.innerHTML = `<svg class="bb-track" viewBox="0 0 170 52" aria-hidden="true">` +
-      `<rect x="1" y="1" width="168" height="50" rx="25" class="bb-water"/>` +
-      `<path d="M34 13H160M28 39H150" class="bb-wave"/>` +
-      `<g class="bb-gate">${GATE}<circle cx="${GATE_X}" cy="${MID_Y}" r="16" class="bb-gate-glow"/></g>` +
+    host.innerHTML = `<svg class="bb-track" viewBox="0 0 224 20" aria-hidden="true">` +
+      `<rect x="0.6" y="1" width="222.8" height="18" rx="9" class="bb-water"/>` +
+      `<path d="M38 7H206M32 14H196" class="bb-wave"/>` +
+      `<g class="bb-gate">${GATE}<circle cx="${GATE_X}" cy="${MID_Y}" r="10" class="bb-gate-glow"/></g>` +
       holes +
-      `<g class="bb-rings"><circle cx="${GATE_X + 4}" cy="${MID_Y}" r="12"/><circle cx="${GATE_X + 4}" cy="${MID_Y}" r="12"/><circle cx="${GATE_X + 4}" cy="${MID_Y}" r="12"/></g>` +
+      `<g class="bb-rings"><circle cx="${GATE_X + 4}" cy="${MID_Y}" r="7"/><circle cx="${GATE_X + 4}" cy="${MID_Y}" r="7"/><circle cx="${GATE_X + 4}" cy="${MID_Y}" r="7"/></g>` +
       `<g class="bb-ship"><g class="bb-ship-bob"><g transform="scale(${SHIP_SCALE})">${SHIP}</g></g></g>` +
       `</svg>`;
     ship = host.querySelector(".bb-ship");

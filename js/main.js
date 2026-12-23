@@ -1231,7 +1231,7 @@ function updatePoints() {
 // Steden op het bord, inactieve en actieve ridders en of het eiland veilig is tegen de Noormannen:
 // veilig = actieve riddersterkte (som van de niveaus) >= aantal steden. Anders "niet veilig voor" de spelers
 // met minstens één stad die de minste actieve riddersterkte hebben (wie geen stad heeft, loopt geen gevaar).
-// Vier even brede kolommen; te brede tekst krimpt (fitOverview). Ontwerp: variant A uit het plan-artifact.
+// Ontwerp: variant 5 "Twee latten" (icoon + getal, oordeel rechts; past het oordeel niet, dan krimpt het: fitOverview).
 const OV_ICON = {
   stad: '<svg viewBox="0 0 28 24" aria-hidden="true"><path d="M2 22V13L8 8L14 13V22ZM14 22V7h2.5V4h2v3h2V4h2v3h2.5V22Z" fill="#e8d6b3" stroke="#1a0d06" stroke-width="1.4" stroke-linejoin="round"/></svg>',
   shield: (fill, rim, star) => `<svg viewBox="0 0 28 24" aria-hidden="true"><path d="M7 2H21V12C21 17 17.5 20.5 14 22.5C10.5 20.5 7 17 7 12Z" fill="${fill}" stroke="${rim}" stroke-width="1.4" stroke-linejoin="round"/><path transform="translate(14 11) scale(.6)" d="M0-7 2-2 7-2 3 1 5 7 0 3-5 7-3 1-7-2-2-2Z" fill="${star}" stroke="#111" stroke-width="1.1"/></svg>`,
@@ -1244,13 +1244,13 @@ function buildOverview() {
   el.hidden = !isBB();
   ovShown = { verdict: null };
   if (el.hidden) { el.innerHTML = ""; Barbarians.mount(null); return; }
-  const col = (k, icon, label) => `<div class="ov-col">${icon}<b class="ov-n ov-fit" data-k="${k}">0</b><span class="ov-l ov-fit">${label}</span></div>`;
-  // Bovenaan (tegen de schermrand) de geul van het Noormannenspoor (js/barbarians.js), daaronder de kolommen
+  const col = (k, icon, label) => `<div class="ov-col" title="${label}">${icon}<b class="ov-n" data-k="${k}">0</b></div>`;
+  // Twee latten: eerst (= op het scherm onderaan) het Noormannenspoor (js/barbarians.js), dan de getallen + oordeel
   el.innerHTML = `<div class="ov-track"></div><div class="ov-cols">` +
     col("steden", OV_ICON.stad, "Steden") +
-    col("inact", OV_ICON.shield("#77716a", "#2a2522", "#cfc8bb"), "Inactief") +
-    col("act", OV_ICON.shield("#d9a93f", "#4a2a08", "#fff3c4"), "Actief") +
-    `<div class="ov-col ov-verdict"></div></div>`;
+    col("inact", OV_ICON.shield("#77716a", "#2a2522", "#cfc8bb"), "Inactieve ridders") +
+    col("act", OV_ICON.shield("#d9a93f", "#4a2a08", "#fff3c4"), "Actieve ridders") +
+    `<i class="ov-sep"></i><div class="ov-verdict"></div></div>`;
   Barbarians.mount(el.querySelector(".ov-track"));
   updateOverview();
   document.fonts?.ready.then(fitOverview); // Cinzel kan later binnenkomen: dan opnieuw passen
@@ -1281,20 +1281,20 @@ function updateOverview() {
   const key = safe ? "veilig" : risk.map((p) => p.seat).join(",");
   if (key !== ovShown.verdict) {
     ovShown.verdict = key;
-    el.querySelector(".ov-verdict").innerHTML = safe
-      ? `${OV_ICON.seal}<span class="ov-ok ov-fit">Veilig</span>`
-      : `<span class="ov-bad ov-fit">Niet</span><span class="ov-bad ov-fit">veilig:</span>` +
-        `<div class="ov-dots${risk.length === 1 ? " one" : ""}">${risk.map((p) => `<i class="ov-dot" style="--c:${p.color}" title="${p.name}"></i>`).join("")}</div>`;
+    el.querySelector(".ov-verdict").innerHTML = `<span class="ov-vin ov-fit">` + (safe
+      ? `${OV_ICON.seal}<span class="ov-ok">Veilig</span>`
+      : `<span class="ov-bad">Niet veilig:</span>` +
+        risk.map((p) => `<i class="ov-dot" style="--c:${p.color}" title="${p.name}"></i>`).join("")) + `</span>`;
   }
   fitOverview();
 }
 
-// Alles moet in zijn kolom passen: tekst die breder is dan de kolom krimpt (de kolommen blijven even breed)
+// Het oordeel moet in de rest van de lat passen: past het niet (bijv. vier bolletjes), dan krimpt het
 function fitOverview() {
   const el = $("bb-overview");
   if (!el || el.hidden) return;
   for (const t of el.querySelectorAll(".ov-fit")) {
-    const room = t.parentElement.clientWidth * 0.92;
+    const room = t.parentElement.clientWidth;
     if (!room) continue; // scherm nog verborgen: de ResizeObserver hieronder past het later
     t.style.scale = "";
     if (t.offsetWidth > room) t.style.scale = String(room / t.offsetWidth);
