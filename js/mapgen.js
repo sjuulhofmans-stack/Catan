@@ -5,19 +5,27 @@
 //  - gelijke grondstoffen liever niet naast elkaar (geen bos-blok of ertsberg)
 //  - elke grondstof krijgt naar verhouding evenveel kans (stipjes) als zijn aantal tegels
 //  - geen 6 én 8 op dezelfde grondstof
+//  - niet twee keer hetzelfde getal op dezelfde grondstof (dan komt die grondstof steeds tegelijk binnen)
 //  - geen superhoekpunt (som van de stipjes van de drie tegels rond een hoekpunt hooguit 11)
 //  - elke hoek van de tafel (spelersvak) krijgt ongeveer evenveel opbrengst
 //  - een 2:1-haven ligt niet op een sterke tegel van zijn eigen grondstof
 //  - Burchten en Barbaren ({ bb: true }): steden op hout, wol en erts geven handelsgoederen, dus die drie wegen
 //    zwaarder: elke hoek van de tafel krijgt ongeveer evenveel stipjes op hout/wol/erts, en elk van de drie heeft
 //    minstens één sterke tegel (5, 6, 8 of 9)
+// Daarna een proefopstelling: van een paar goede borden kiezen vier nepspelers om de beurt hun startdorpen, en het bord
+// waarop hun startplekken het minst verschillen wint (pickFairest).
 // Kaarten uit de editor hebben vast terrein: daar worden alleen de fiches verdeeld.
 const MapGen = (() => {
   const MIX = { hout: 4, wol: 4, graan: 4, steen: 3, erts: 3, woestijn: 1 }; // 19 tegels
   const NUMBERS = [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12];
   // Vulkaan: fiche zoals goud (grondstof naar keuze), maar barst uit als zijn getal valt (js/volcano.js)
   const PRODUCES = new Set(["hout", "wol", "graan", "steen", "erts", "goud", "vulkaan"]);
+  // Dezelfde reeks als paren van een laag en een hoog getal met evenveel stipjes (voor numberBag)
+  const NUMBER_PAIRS = [[6, 8], [6, 8], [5, 9], [5, 9], [4, 10], [4, 10], [3, 11], [3, 11], [2, 12]];
   const VARIANTS = 6;
+  const CANDIDATES = 6;       // zoveel borden maken en het eerlijkste kiezen
+  const CANDIDATE_MS = 500;   // op een grote kaart of trage laptop: na deze tijd geen nieuw bord meer beginnen
+  const DRAFT_RUNS = 10;      // proefopstellingen per bord
   const pips = (n) => (n ? 6 - Math.abs(7 - n) : 0);
   const hot = (n) => n === 6 || n === 8;
   const rnd = (n) => Math.floor(Math.random() * n);
@@ -27,6 +35,8 @@ const MapGen = (() => {
     hotPair: 1000, samePair: 40, rarePair: 12, sameTerrain: 10,
     resource: 3, hotSameRes: 25, vertex: 8, quadrant: 1.2, harbor: 15,
     goodsQuadrant: 1.5, goodsStrong: 30,
+    sameNumRes: 8,
+    draft: 8, // per stipje verschil tussen de sterkste en zwakste start (alleen in pickFairest)
   };
 
   // ---------- Opbouw: buren, hoekpunten, kwadranten ----------
@@ -85,6 +95,15 @@ const MapGen = (() => {
       if (resHot[r] > 1) add("6 en 8 op één grondstof", W.hotSameRes * (resHot[r] - 1));
     }
 
+    // Zelfde getal vaker op dezelfde grondstof
+    const seen = {};
+    for (let i = 0; i < terrain.length; i++) {
+      if (!number[i]) continue;
+      const k = terrain[i] + number[i];
+      if (seen[k]) add("zelfde getal op zelfde grondstof", W.sameNumRes * seen[k]);
+      seen[k] = (seen[k] || 0) + 1;
+    }
+
     // Hoekpunten: geen supersterke plek
     for (const c of corners) {
       let sum = 0;
@@ -121,7 +140,7 @@ const MapGen = (() => {
 
   // ---------- Zoeken ----------
   // free: welke onderdelen mogen schuiven (terrein / haventypen); fiches schuiven altijd
-  function anneal(ctx, terrain, number, harborTypes, { freeTerrain, iterations = 8000 }) {
+  function anneal(ctx, terrain, number, harborTypes, { freeTerrain, iterations = 2500 }) {
     const n = terrain.length;
     const numbered = () => number.map((v, i) => (v ? i : -1)).filter((i) => i >= 0);
     let cur = score(ctx, terrain, number, harborTypes);
@@ -174,12 +193,91 @@ const MapGen = (() => {
     return list;
   }
 
-  // Beginverdeling van de fiches over de tegels met opbrengst (bij meer dan 18 tegels gaat de reeks rond)
+  // Zakje met precies `count` fiches. Per 18 een hele reeks; de rest in paren (6 met 8, 5 met 9, ...), zodat er
+  // evenveel lage als hoge getallen liggen. Van alle combinaties wint die met de meeste verschillende getallen en
+  // daarna met gemiddeld evenveel stipjes als de gewone reeks. Bij een oneven aantal komt er een losse 4 of 10 bij.
+  function numberBag(count) {
+    const out = [];
+    for (; count >= NUMBERS.length; count -= NUMBERS.length) out.push(...NUMBERS);
+    const need = Math.floor(count / 2);
+    const avg = NUMBERS.reduce((a, n) => a + pips(n), 0) / NUMBERS.length;
+    let best = [], bestCost = Infinity;
+    for (let mask = 0; mask < 1 << NUMBER_PAIRS.length; mask++) {
+      const pairs = NUMBER_PAIRS.filter((_, i) => (mask >> i) & 1);
+      if (pairs.length !== need) continue;
+      const doubles = need - new Set(pairs.map(([low]) => low)).size;
+      const cost = 10 * doubles + Math.abs(pairs.reduce((a, [low]) => a + pips(low), 0) - avg * need);
+      if (cost < bestCost) { bestCost = cost; best = pairs; }
+    }
+    out.push(...best.flat());
+    if (count % 2) out.push([4, 10][rnd(2)]);
+    return out;
+  }
+
+  // Beginverdeling van de fiches over de tegels met opbrengst
   function startNumbers(terrain) {
     const count = terrain.filter((t) => PRODUCES.has(t)).length;
-    const bag = shuffle(Array.from({ length: count }, (_, k) => NUMBERS[k % NUMBERS.length]));
+    const bag = shuffle(numberBag(count));
     let k = 0;
     return terrain.map((t) => (PRODUCES.has(t) ? bag[k++] : null));
+  }
+
+  // ---------- Proefopstelling: hoe eerlijk zijn de startplekken? ----------
+  // Vier nepspelers kiezen in de gewone volgorde (1-2-3-4-4-3-2-1) een vrij hoekpunt: veel stipjes, liefst nieuwe
+  // grondstoffen, met wat willekeur. Geeft het gemiddelde verschil in stipjes tussen de sterkste en zwakste start.
+  // Burchten en Barbaren: de tweede ronde is een stad en telt dubbel.
+  const DRAFT_ORDER = [0, 1, 2, 3, 3, 2, 1, 0];
+
+  function draftSpread(model, terrain, number, { bb = false } = {}) {
+    const tileIx = new Map(model.tiles.map((t, i) => [t.id, i]));
+    const spotIx = new Map(model.vertices.map((v, i) => [v.id, i]));
+    const near = model.vertices.map(() => []);
+    for (const e of model.edges) {
+      const a = spotIx.get(e.a), b = spotIx.get(e.b);
+      near[a].push(b);
+      near[b].push(a);
+    }
+    const spots = model.vertices.map((v) => {
+      const all = v.tileIds.map((id) => tileIx.get(id));
+      const volcano = all.some((i) => terrain[i] === "vulkaan"); // daar mag in de opbouw niets staan
+      const giving = all.filter((i) => number[i]);
+      return { pips: volcano ? 0 : giving.reduce((a, i) => a + pips(number[i]), 0), res: [...new Set(giving.map((i) => terrain[i]))] };
+    });
+
+    let sum = 0;
+    for (let run = 0; run < DRAFT_RUNS; run++) {
+      const taken = new Set();
+      const players = [0, 1, 2, 3].map(() => ({ pips: 0, res: new Set() }));
+      DRAFT_ORDER.forEach((seat, turn) => {
+        const me = players[seat];
+        let pick = -1, pickValue = -Infinity;
+        spots.forEach((s, i) => {
+          if (!s.pips || taken.has(i)) return;
+          const value = s.pips + s.res.filter((r) => !me.res.has(r)).length + Math.random() * 2.5;
+          if (value > pickValue) { pickValue = value; pick = i; }
+        });
+        if (pick < 0) return;
+        taken.add(pick);
+        near[pick].forEach((i) => taken.add(i)); // afstandsregel
+        me.pips += spots[pick].pips * (bb && turn >= 4 ? 2 : 1);
+        spots[pick].res.forEach((r) => me.res.add(r));
+      });
+      const p = players.map((x) => x.pips);
+      sum += Math.max(...p) - Math.min(...p);
+    }
+    return sum / DRAFT_RUNS;
+  }
+
+  // Een paar borden maken (make) en het bord met de eerlijkste startplekken teruggeven
+  function pickFairest(model, make, { bb = false } = {}) {
+    const start = Date.now();
+    let best = null, bestTotal = Infinity;
+    for (let k = 0; k < CANDIDATES && (k === 0 || Date.now() - start < CANDIDATE_MS); k++) {
+      const b = make();
+      const total = b.s + W.draft * draftSpread(model, b.terrain, b.number, { bb });
+      if (total < bestTotal) { bestTotal = total; best = b; }
+    }
+    return best;
   }
 
   // Standaardbord: terrein, fiches en haventypen
@@ -187,9 +285,9 @@ const MapGen = (() => {
     const ctx = prepare(model, { bb });
     const bag = shuffle(Object.entries(mix).flatMap(([type, n]) => Array(n).fill(type)));
     const terrain = model.tiles.map((_, i) => bag[i % bag.length]);
-    const number = startNumbers(terrain);
     const harborTypes = ctx.harbors.map(({ h }) => h.type);
-    const best = anneal(ctx, terrain, number, harborTypes, { freeTerrain: true });
+    const best = pickFairest(model, () =>
+      anneal(ctx, [...terrain], startNumbers(terrain), [...harborTypes], { freeTerrain: true }), { bb });
     model.tiles.forEach((t, i) => {
       t.terrain = best.terrain[i];
       t.number = best.number[i];
@@ -203,8 +301,8 @@ const MapGen = (() => {
   function numbers(model, { bb = false } = {}) {
     const ctx = prepare(model, { bb });
     const terrain = model.tiles.map((t) => t.terrain);
-    const number = startNumbers(terrain);
-    const best = anneal(ctx, terrain, number, null, { freeTerrain: false, iterations: 5000 });
+    const best = pickFairest(model, () =>
+      anneal(ctx, [...terrain], startNumbers(terrain), null, { freeTerrain: false }), { bb });
     model.tiles.forEach((t, i) => { t.number = best.number[i]; });
     return best.s;
   }
@@ -227,6 +325,7 @@ const MapGen = (() => {
       stipjesPerGrondstof: res,
       stipjesPerHoek: { lb: q[0], rb: q[1], lo: q[2], ro: q[3] },
       sterksteHoekpunt: maxCorner,
+      startVerschil: Math.round(draftSpread(model, terrain, number, { bb }) * 10) / 10,
       ...(bb ? { handelsgoedPerHoek: (() => {
         const g = [0, 0, 0, 0];
         terrain.forEach((r, i) => { if (GOODS.includes(r)) for (const [k, w] of ctx.quads[i]) g[k] += pips(number[i]) * w; });
