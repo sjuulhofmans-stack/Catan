@@ -622,8 +622,45 @@ const Editor = (() => {
 
   // ---------- Lege vakken willekeurig aanvullen ----------
   // Mengverhouding zoals het standaardbord (hout4 wol4 graan4 steen3 erts3 woestijn1).
-  // Wat er al ligt telt mee, zodat het hele bord in verhouding blijft. Boven maxLand() (alleen bij de live-zee): zee.
+  // Wat er al ligt telt mee, zodat het hele bord in verhouding blijft. Daarna uit elkaar gelegd (spreadTerrain). Boven maxLand() (alleen bij de live-zee): zee.
   const FILL_MIX = { hout: 4, wol: 4, graan: 4, steen: 3, erts: 3, woestijn: 1 };
+
+  // Zelfde soort land uit elkaar leggen: `types` (per vak uit `keys` één soort) onderling ruilen tot er zo min mogelijk
+  // gelijke tegels naast elkaar liggen. Tegels die al op het bord liggen tellen mee maar blijven liggen, zee blijft op
+  // zijn plek. Een gelijke tegel twee vakken verderop telt licht mee, zodat een soort over het hele bord verdeeld raakt.
+  // Aanpak zoals js/mapgen.js (simulated annealing): eerst ruim proberen, daarna alleen nog verbeteringen.
+  const SPREAD_NEXT = 10, SPREAD_NEAR = 1;
+
+  function spreadTerrain(keys, types) {
+    const at = new Map([...placed].map(([key, t]) => [key, t.terrain]));
+    keys.forEach((key, i) => at.set(key, types[i]));
+    const own = keys.filter((_, i) => TILE[types[i]].kind === "land");
+    const around = new Map(own.map((key) => {
+      const { q, r } = cells.get(key);
+      const list = [];
+      for (let dq = -2; dq <= 2; dq++) for (let dr = -2; dr <= 2; dr++) {
+        const d = Math.max(Math.abs(dq), Math.abs(dr), Math.abs(dq + dr));
+        if (d === 1 || d === 2) list.push([keyOf(q + dq, r + dr), d === 1 ? SPREAD_NEXT : SPREAD_NEAR]);
+      }
+      return [key, list];
+    }));
+    const cost = (key) => around.get(key).reduce((sum, [k, w]) => sum + (at.get(k) === at.get(key) ? w : 0), 0);
+    const swap = (a, b) => { const t = at.get(a); at.set(a, at.get(b)); at.set(b, t); };
+    const any = () => own[Math.floor(Math.random() * own.length)];
+
+    const steps = own.length < 2 ? 0 : 3000 + own.length * 200;
+    let T = 15;
+    const cool = Math.pow(0.1 / T, 1 / Math.max(1, steps));
+    for (let i = 0; i < steps; i++, T *= cool) {
+      const a = any(), b = any();
+      if (at.get(a) === at.get(b)) continue;
+      const before = cost(a) + cost(b);
+      swap(a, b);
+      const worse = cost(a) + cost(b) - before;
+      if (worse > 0 && Math.random() >= Math.exp(-worse / T)) swap(a, b);
+    }
+    return keys.map((key) => at.get(key));
+  }
 
   function fillRandom() {
     const empty = [...cells.keys()].filter((key) => !placed.has(key));
@@ -653,9 +690,10 @@ const Editor = (() => {
     while (bag.length < empty.length) bag.push("zee");
     for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; }
 
+    const spread = spreadTerrain(empty, bag);
     const c = viewCenter();
     empty.forEach((key, i) => {
-      const t = newTile(key, bag[i]);
+      const t = newTile(key, spread[i]);
       placed.set(key, t);
       drawTile(key, t);
       const p = cells.get(key).center;
