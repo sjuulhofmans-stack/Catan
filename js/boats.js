@@ -386,6 +386,7 @@ const Boats = (() => {
     for (let tries = 0; tries < 8 && !start; tries++) {
       sideAngle = (Math.random() < 0.5 ? 0 : Math.PI) + rand(-0.45, 0.45);
       const p = offscreen(sideAngle);
+      if (typeof SeaLife !== "undefined" && SeaLife.near(p, 3)) continue; // walvis of dolfijnen vlakbij: andere plek
       if (boats.every((b) => Math.hypot(b.x - p.x, b.y - p.y) > (b.len + type.len) / 2 + 0.8)) start = p;
     }
     if (!start) return;
@@ -763,5 +764,5 @@ const Boats = (() => {
 
   // debug: in de console bijv. Boats.debug.spawn() of Boats.debug.boats()
   const debug = { boats: () => boats, spawn, hullDist, watch: false, hits: [], landGap: (x, y) => landGap(x, y) };
-  return { init, start, stop, debug };
+  return { init, start, stop, debug, get list() { return boats; } };
 })();

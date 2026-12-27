@@ -1724,6 +1724,7 @@ Sea.init($("sea"), { video: true }); // videozee als proef: Sea.setMode("video")
 newBoard();
 window.board = model; // handig om in de console te bekijken
 Boats.init($("boats"), $("board"), model);
+SeaLife.init($("sealife"), $("board"), model);
 Dwaalbos.init($("dwaalfx"), $("board"));
 Glow.init($("glow"), $("board"), $("tokens"), model);
 TurnFx.init($("turnfx"));
@@ -1842,6 +1843,7 @@ function startGame() {
     Sea.resize();
     Sea.setShore(true); // ondiep water + branding rond het eiland
     Boats.start();      // bootjes varen af en aan naar de havens
+    SeaLife.start();    // walvissen, dolfijnen, vissen en meeuwen in de open zee links en rechts
     Weather.start();    // wolkenschaduwen, buien, mist
     TileLife.start();   // rook, kringen, glinsteringen, schapen, vogels
     Mist.start();       // mistbank boven de verborgen tegels (fadet in met de tegels mee)
@@ -3099,7 +3101,7 @@ function goToMainMenu() {
   stopVolcano();
   stopWander();
   Progress.stop();
-  setTimeout(() => { if (!gameStarted) Boats.stop(); }, 1000); // na het uitfaden van het bord
+  setTimeout(() => { if (!gameStarted) { Boats.stop(); SeaLife.stop(); } }, 1000); // na het uitfaden van het bord
   Lobby.close();
   $("side-host").hidden = true;
   $("table").classList.add("hidden");

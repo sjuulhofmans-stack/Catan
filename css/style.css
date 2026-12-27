@@ -161,8 +161,9 @@ body.hide-pieces .kn-ring { opacity: 1; }
   display: block;
 }
 
-/* Bootjes: canvas onder het bord, boven de zee */
-#boats {
+/* Bootjes en zeeleven (js/sea-life.js): canvas onder het bord, boven de zee */
+#boats,
+#sealife {
   position: absolute;
   inset: 0;
   width: 100%;

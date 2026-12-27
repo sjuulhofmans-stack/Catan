@@ -6,7 +6,7 @@
   <title>Kaarteditor · De kolonisten van Gennep</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800;900&display=swap">
-  <link rel="stylesheet" href="css/style.css?v=173">
+  <link rel="stylesheet" href="css/style.css?v=174">
   <link rel="stylesheet" href="css/editor.css?v=175">
 </head>
 <body class="editor">
@@ -16,55 +16,50 @@
   <aside id="ed-panel" class="ed-panel">
     <!-- Editor -->
     <div class="ed-view ed-view-main">
-      <header class="ed-head ed-head-main">
+      <header class="ed-head ed-head-bar">
         <h1 class="ed-title">Kaarteditor</h1>
-        <p id="ed-mapname" class="ed-mapname" style="visibility: hidden">&nbsp;</p>
+        <p id="ed-mapname" class="ed-mapname"></p>
       </header>
 
-      <section class="ed-section">
-        <div class="ed-label-row">
-          <h2 class="ed-label">Tegels</h2>
-        </div>
-        <h3 class="ed-sublabel">Basis</h3>
-        <div id="ed-palette-basis" class="ed-palette"></div>
-        <h3 class="ed-sublabel ed-sublabel-speciaal">Speciaal</h3>
-        <div id="ed-palette-speciaal" class="ed-palette ed-palette-speciaal"></div>
-      </section>
+      <!-- Tegels: het aantal kolommen kiest fitPalette() in js/editor.js, zodat alles altijd past -->
+      <div id="ed-pals" class="ed-pals">
+        <section class="ed-group">
+          <h2 class="ed-group-label">Basis</h2>
+          <div id="ed-palette-basis" class="ed-palette"></div>
+        </section>
+        <section class="ed-group">
+          <h2 class="ed-group-label">Speciaal</h2>
+          <div id="ed-palette-speciaal" class="ed-palette"></div>
+        </section>
+        <section class="ed-group">
+          <h2 class="ed-group-label">Zee en havens</h2>
+          <div id="ed-palette-haven" class="ed-palette"></div>
+        </section>
+      </div>
 
-      <section class="ed-section ed-grow">
-        <div class="ed-label-row">
-          <h2 class="ed-label">Zee en havens</h2>
-          <span class="ed-label-hint">havens op de rand van het land</span>
-        </div>
-        <div id="ed-palette-haven" class="ed-palette ed-palette-haven"></div>
-      </section>
-
-      <section class="ed-section">
-        <div class="ed-actions">
-          <button id="ed-play" type="button" class="ed-play" disabled>Spelen</button>
-          <button id="ed-fill" type="button" class="ed-fill">Vakken vullen</button>
-          <button id="ed-harbors" type="button" class="ed-fill">Havens leggen</button>
-          <button id="ed-save" type="button">Opslaan</button>
-          <button id="ed-clear" type="button">Leegmaken</button>
-          <button id="ed-export" type="button">Exporteren</button>
-          <button id="ed-import" type="button">Importeren</button>
-        </div>
-        <p id="ed-warn" class="ed-warn" role="alert" hidden></p>
-        <input id="ed-file" type="file" accept="application/json,.json" hidden>
-      </section>
-
+      <p id="ed-warn" class="ed-warn" role="alert" hidden></p>
       <div class="ed-bottom">
-        <button id="ed-open-scenarios" type="button" class="ed-scenarios-btn">Scenario's</button>
-        <div class="ed-footer">
-          <a class="ed-footer-btn" href="index.html">Hoofdmenu</a>
-          <button id="ed-fullscreen" type="button" class="ed-footer-btn">Fullscreen</button>
+        <div class="ed-tools">
+          <button id="ed-fill" type="button" class="ed-tool" title="Vakken vullen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10l5 9-5 9H7l-5-9zM12 8v8M8 12h8"/></svg><span>Vullen</span></button>
+          <button id="ed-harbors" type="button" class="ed-tool" title="Havens leggen"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2.5"/><path d="M12 8v13M7 11h10M4 14c0 5 4 7 8 7s8-2 8-7"/></svg><span>Havens</span></button>
+          <button id="ed-clear" type="button" class="ed-tool" title="Leegmaken"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/></svg><span>Leeg</span></button>
+          <button id="ed-save" type="button" class="ed-tool" title="Opslaan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h13l3 3v13H4zM8 4v5h7V4M7 20v-7h10v7"/></svg><span>Opslaan</span></button>
+          <button id="ed-export" type="button" class="ed-tool" title="Exporteren"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M4 15v6h16v-6"/></svg><span>Export</span></button>
+          <button id="ed-import" type="button" class="ed-tool" title="Importeren"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 15v6h16v-6"/></svg><span>Import</span></button>
+          <button id="ed-fullscreen" type="button" class="ed-tool" title="Fullscreen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg><span>Scherm</span></button>
+          <a class="ed-tool" href="index.html" title="Hoofdmenu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8M6 9v12h12V9M10 21v-6h4v6"/></svg><span>Menu</span></a>
         </div>
+        <div class="ed-main-btns">
+          <button id="ed-open-scenarios" type="button" class="ed-scenarios-btn">Scenario's</button>
+          <button id="ed-play" type="button" class="ed-play" disabled>Spelen</button>
+        </div>
+        <input id="ed-file" type="file" accept="application/json,.json" hidden>
       </div>
     </div>
 
     <!-- Scenario's: lijst scrolt, keuze + terugknop staan altijd onderin -->
     <div class="ed-view ed-view-scenarios">
-      <header class="ed-head ed-head-main">
+      <header class="ed-head ed-head-bar">
         <h1 class="ed-title">Scenario's</h1>
       </header>
 
