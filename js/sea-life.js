@@ -7,7 +7,7 @@
 // Bordcoördinaten (1 = tegelstraal). Is er niets te zien, dan staat het canvas op 0×0 en loopt er geen frame.
 const SeaLife = (() => {
   const TAU = Math.PI * 2;
-  const WHALE = 1.55, DOLPHIN = 0.46;      // lengte
+  const WHALE = 1.25, DOLPHIN = 0.46;      // lengte
   // seconden: eerste keer, en daarna steeds na afloop
   const PLAN = {
     vissen:    { first: [7, 14],  every: [25, 50] },
@@ -611,32 +611,29 @@ const SeaLife = (() => {
   }
 
   // ---------- Zeemeeuwen ----------
-  // Komen van opzij in beeld, vliegen in een boog over het water en verdwijnen weer opzij
+  // Vliegen in een kaarsrechte lijn langs het eiland, van de ene lange kant van het beeld naar de andere
+  // (gebruikerswens: niet draaien); onder de spelershoeken door
   function makeGulls(side) {
     const z = zone(side, 0.7, 0.5);
     if (!z) return null;
-    const dir = Math.random() < 0.5 ? 1 : -1;
-    const mid = (z.b.y0 + z.b.y1) / 2, half = (z.b.y1 - z.b.y0) / 2;
-    const out = (side > 0 ? z.b.x1 : -z.b.x0) + 1.3;
-    const reach = z.inner + rand(0, 0.4) * (z.outer - z.inner);
-    const A = { x: side * out, y: mid - dir * half * rand(0.4, 0.6) };
-    const B = { x: side * out, y: mid + dir * half * rand(0.4, 0.6) };
-    const C = { x: side * (2 * reach - out), y: mid + rand(-0.15, 0.15) * half };
+    const down = Math.random() < 0.5;
+    const x = () => side * rand(z.inner, z.outer);
+    const top = { x: x(), y: z.b.y0 - 1.3 }, bottom = { x: x(), y: z.b.y1 + 1.3 };
+    const A = down ? top : bottom, B = down ? bottom : top;
     const n = 5 + Math.floor(Math.random() * 4);
     const gulls = [];
     for (let i = 0; i < n; i++) { // losse V-vorm
       const row = Math.ceil(i / 2), s = i % 2 ? 1 : -1;
       gulls.push({ along: -row * 0.27 + rand(-0.07, 0.07), off: s * row * 0.21 + rand(-0.06, 0.06), p: rand(0, TAU), rate: rand(7.5, 9), size: rand(0.9, 1.1), w: rand(0.4, 0.8) });
     }
-    const len = Math.hypot(C.x - A.x, C.y - A.y) * 0.5 + Math.hypot(B.x - C.x, B.y - C.y) * 0.5 + Math.abs(B.y - A.y) * 0.5;
-    return { x: A.x, y: A.y, A, B, C, gulls, dur: len / 0.55, update: updateGulls, draw: drawGulls };
+    const len = Math.hypot(B.x - A.x, B.y - A.y);
+    return { x: A.x, y: A.y, h: Math.atan2(B.y - A.y, B.x - A.x), A, B, gulls, dur: len / 0.55, update: updateGulls, draw: drawGulls };
   }
 
   function updateGulls(g) {
-    const u = clamp(g.t / g.dur), v = 1 - u, { A, B, C } = g;
-    g.x = v * v * A.x + 2 * v * u * C.x + u * u * B.x;
-    g.y = v * v * A.y + 2 * v * u * C.y + u * u * B.y;
-    g.h = Math.atan2(v * (C.y - A.y) + u * (B.y - C.y), v * (C.x - A.x) + u * (B.x - C.x));
+    const u = clamp(g.t / g.dur);
+    g.x = g.A.x + (g.B.x - g.A.x) * u;
+    g.y = g.A.y + (g.B.y - g.A.y) * u;
     return g.t < g.dur;
   }
 
@@ -654,14 +651,13 @@ const SeaLife = (() => {
     const c = Math.cos(g.h), s = Math.sin(g.h);
     for (const pass of [0, 1]) { // eerst alle schaduwen, dan de vogels
       for (const b of g.gulls) {
-        const al = b.along + Math.sin(g.t * b.w + b.p) * 0.05, of = b.off + Math.cos(g.t * b.w * 0.8 + b.p) * 0.05;
+        const al = b.along + Math.sin(g.t * b.w + b.p) * 0.04, of = b.off;
         const x = g.x + c * al - s * of, y = g.y + s * al + c * of;
         const beat = smooth(-0.25, 0.25, Math.sin(g.t * 0.8 + b.p)); // 0 = zweven, 1 = klapwieken
         const k = 1 - beat * (0.22 + 0.22 * Math.sin(g.t * b.rate + b.p));
-        const h = g.h + Math.sin(g.t * b.w + b.p) * 0.08;
         ctx.save();
         ctx.translate(x + (pass ? 0 : 0.2), y + (pass ? 0 : 0.28));
-        ctx.rotate(h);
+        ctx.rotate(g.h);
         ctx.scale(0.62 * b.size, 0.62 * b.size);
         if (!pass) {
           ctx.fillStyle = "rgba(3,22,36,0.2)";
