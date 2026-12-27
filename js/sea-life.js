@@ -64,12 +64,12 @@ const SeaLife = (() => {
     awake = true;
     resize();
     last = performance.now();
-    raf = requestAnimationFrame(frame);
+    raf = CalmClock.next(frame, 1);
   }
 
   function sleep() {
     awake = false;
-    cancelAnimationFrame(raf);
+    CalmClock.cancel(raf);
     if (canvas) canvas.width = canvas.height = 0; // geheugen vrij
   }
 
@@ -723,7 +723,7 @@ const SeaLife = (() => {
     step(dt);
     if (!groups.length && !rings.length && !puffs.length && !drops.length) { sleep(); return; }
     draw();
-    raf = requestAnimationFrame(frame);
+    raf = CalmClock.next(frame, 1);
   }
 
   // Testen in de console: SeaLife.show("walvis", "spuit" | "staart"), SeaLife.show("dolfijnen" | "vissen" | "meeuwen")

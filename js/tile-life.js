@@ -80,12 +80,12 @@ const TileLife = (() => {
     resize();
     build();
     last = performance.now();
-    raf = requestAnimationFrame(frame);
+    raf = CalmClock.next(frame, 1);
   }
 
   function stop() {
     running = false;
-    cancelAnimationFrame(raf);
+    CalmClock.cancel(raf);
     if (canvas) canvas.width = canvas.height = 0; // leeg en geheugen vrij
   }
 
@@ -305,7 +305,7 @@ const TileLife = (() => {
       // Vogels als laatste: ze vliegen boven alles uit
       for (const L of life) if (L.flock && !excluded(L.t.id)) drawBirds(L);
     }
-    raf = requestAnimationFrame(frame);
+    raf = CalmClock.next(frame, 1);
   }
 
   // Een tegel is veranderd (bijv. mist opgetrokken): leven opnieuw opbouwen

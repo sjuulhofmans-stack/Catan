@@ -81,12 +81,12 @@ const Mist = (() => {
     if (running) return;
     running = true;
     lastDraw = 0;
-    raf = requestAnimationFrame(frame);
+    raf = CalmClock.next(frame, 1);
   }
 
   function stop() {
     running = false;
-    cancelAnimationFrame(raf);
+    CalmClock.cancel(raf);
     release();
   }
 
@@ -149,7 +149,7 @@ const Mist = (() => {
 
   function frame(now) {
     if (!running) return;
-    raf = requestAnimationFrame(frame);
+    raf = CalmClock.next(frame, 1);
     if (lastDraw && now - lastDraw < FRAME_MS) return;
     const dt = lastDraw ? Math.min(0.2, (now - lastDraw) / 1000) : 0;
     lastDraw = now;

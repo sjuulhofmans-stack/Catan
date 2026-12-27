@@ -1840,6 +1840,9 @@ function startGame() {
   setTimeout(() => {
     $("table").classList.remove("hidden");
     document.body.classList.add("game-started"); // start de tegel-animaties
+    // Alles staat: opkomst-animaties afsluiten, anders houdt elke tegel, elk fiche en elke haven een eigen GPU-laag
+    const game = gameSerial;
+    setTimeout(() => { if (gameStarted && gameSerial === game) document.body.classList.add("board-settled"); }, 7000);
     Sea.resize();
     Sea.setShore(true); // ondiep water + branding rond het eiland
     Boats.start();      // bootjes varen af en aan naar de havens
@@ -3106,7 +3109,7 @@ function goToMainMenu() {
   $("side-host").hidden = true;
   $("table").classList.add("hidden");
   setTimeout(() => {
-    document.body.classList.remove("game-started", "show-debug"); // zodat de fade-in volgende keer opnieuw speelt
+    document.body.classList.remove("game-started", "board-settled", "show-debug"); // zodat de fade-in volgende keer opnieuw speelt
     showScreen("menu", true);
     Music.start(); // menumuziek weer aan
   }, 1000);

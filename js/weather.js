@@ -148,12 +148,12 @@ const Weather = (() => {
     // Een paar wolken staan al in beeld en faden rustig in
     for (let i = 0; i < STATES.helder.clouds; i++) clouds.push(newCloud(inView()));
     last = performance.now();
-    raf = requestAnimationFrame(frame);
+    raf = CalmClock.next(frame, 0);
   }
 
   function stop() {
     running = false;
-    cancelAnimationFrame(raf);
+    CalmClock.cancel(raf);
     if (canvas) canvas.width = canvas.height = 0; // leeg en geheugen vrij
   }
 
@@ -263,7 +263,7 @@ const Weather = (() => {
     last = now;
     update(dt);
     draw();
-    raf = requestAnimationFrame(frame);
+    raf = CalmClock.next(frame, 0);
   }
 
   // debug: in de console bijv. Weather.debug.set("bui") of Weather.debug.set("mist")

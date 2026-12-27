@@ -66,12 +66,12 @@ const Boats = (() => {
     reserved.clear();
     nextSpawn = clock + 3.5; // eerst de tegels laten verschijnen
     last = performance.now();
-    raf = requestAnimationFrame(frame);
+    raf = CalmClock.next(frame, 0);
   }
 
   function stop() {
     running = false;
-    cancelAnimationFrame(raf);
+    CalmClock.cancel(raf);
     boats = [];
     reserved.clear();
     if (canvas) canvas.width = canvas.height = 0; // leeg en geheugen vrij
@@ -750,7 +750,7 @@ const Boats = (() => {
       for (const b of boats) drawWake(b); // lijndiktes in bordeenheden
       for (const b of boats) drawBoat(b);
     }
-    raf = requestAnimationFrame(frame);
+    raf = CalmClock.next(frame, 0);
   }
 
   // Testen: Boats.debug.watch = true telt rompen die over land komen in Boats.debug.hits

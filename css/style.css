@@ -1591,3 +1591,10 @@ body:has(.rover-hint.show) .test-controls { filter: opacity(0); pointer-events: 
 .vc-stone.hit .vc-ring { animation: vc-ring 0.8s ease-out infinite; }
 @keyframes vc-hit { 0%, 100% { transform: scale(1.15); } 50% { transform: scale(1.4); } }
 @keyframes vc-ring { 0% { opacity: 0.9; stroke-width: 0.03px; } 100% { opacity: 0; stroke-width: 0.004px; } }
+
+/* ---------- Lichter voor de GPU ---------- */
+/* Opkomst voorbij (main.js startGame): een afgelopen animatie met "forwards" houdt voor altijd een eigen GPU-laag vast */
+body.game-started.board-settled :is(.tile, .token:not(.token-reveal), .harbor, .sea-grid, .player-panel, .bb-ov:not(.bb-attack), .test-controls) { animation: none; opacity: 1; }
+body.game-started.board-settled #layer-treasures-sunk { animation: none; opacity: 1; }
+/* Slapende effectlaag (canvas 0x0): niet meer laten meetellen als schermvullende laag; maat blijft meetbaar */
+#table > canvas[width="0"] { visibility: hidden; mix-blend-mode: normal; }
