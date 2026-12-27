@@ -29,6 +29,7 @@ const Glow = (() => {
   const THEMES = {
     wol:   { dance: "golf",    a: [124, 255, 107], b: [255, 255, 255], core: [246, 255, 240], particle: "puff" },
     hout:  { dance: "spoor",   a: [38, 201, 104],  b: [255, 179, 71],  core: [255, 236, 190], particle: "leaf" },
+    dwaalbos: { dance: "spoor", a: [255, 150, 60], b: [120, 210, 90],  core: [255, 236, 190], particle: "leaf" },
     graan: { dance: "spiraal", a: [255, 197, 49],  b: [255, 242, 168], core: [255, 251, 235], particle: "mote" },
     erts:  { dance: "bliksem", a: [155, 107, 255], b: [127, 227, 255], core: [255, 255, 255], particle: "shard" },
     steen: { dance: "golf",    a: [255, 106, 61],  b: [255, 196, 138], core: [255, 240, 225], particle: "ember" },

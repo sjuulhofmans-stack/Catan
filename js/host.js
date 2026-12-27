@@ -173,6 +173,7 @@ function onMessage(msg) {
       barbarians = msg.barbarians || null; // Burchten en Barbaren: Noormannenspoor { pos, attacks }
       volcano = msg.volcano || null; // vulkaan barst uit: { busy, tile, n }
       renderVolcano();
+      wander = Boolean(msg.wander);
       // Schat "2 straten": meteen het gereedschap Straat kiezen
       if ((msg.treasureRoads || 0) > treasureRoads && tool !== "straat") selectTool("straat");
       treasureRoads = msg.treasureRoads || 0;
@@ -221,6 +222,7 @@ function onMessage(msg) {
 let devCards = [];         // [{ id, name, vp, left, total }]
 let devBusy = false;       // bord speelt nog een kaart af
 let barbarians = null;     // Burchten en Barbaren: Noormannenspoor { pos, attacks } (null = basisspel)
+let wander = false;        // het Dwaalbos loopt naar een andere plek
 let volcano = null;        // vulkaan barst uit: { busy, tile, n } (null = niets aan de hand)
 let devUsed = false;       // deze beurt al een kaart gespeeld (max. 1 per beurt; testbord: altijd false)
 let devOpen = false;
@@ -293,7 +295,7 @@ const PROG_CARDS = [
 ];
 const PROG_COLORS = { geel: "#e0a91b", blauw: "#2d63c8", groen: "#2f8f46" };
 const TRACKS = [["geel", "Handel"], ["blauw", "Politiek"], ["groen", "Wetenschap"]];
-const RESOURCES = new Set(["hout", "wol", "graan", "steen", "erts"]);
+const RESOURCES = new Set(["hout", "wol", "graan", "steen", "erts", "dwaalbos"]);
 let improvements = {};   // stoel -> [handel, politiek, wetenschap]
 let merchant = null;     // koopman { tile, seat }
 let progUsed = [];       // gespeelde puntenkaarten
@@ -694,7 +696,7 @@ function renderVolcano() {
 }
 
 // ---------- Struikrover ----------
-const TERRAIN_NAMES = { hout: "Hout", wol: "Wol", graan: "Graan", steen: "Steen", erts: "Erts", goud: "Goud", woestijn: "Woestijn", meer: "Meer", vulkaan: "Vulkaan" };
+const TERRAIN_NAMES = { hout: "Hout", wol: "Wol", graan: "Graan", steen: "Steen", erts: "Erts", goud: "Goud", woestijn: "Woestijn", meer: "Meer", vulkaan: "Vulkaan", dwaalbos: "Dwaalbos" };
 const tileOf = (id) => board?.tiles.find((t) => t.id === id);
 const canRoverGo = (t) => t && t.land && t.id !== rover.tile;
 
@@ -1135,6 +1137,8 @@ function renderTurn() {
         : [nd && `Dorp ${Math.min(setup.dorp, nd)}/${nd}`, ns && `stad ${Math.min(st, ns)}/${ns}`, `straat/boot ${Math.min(setup.straat, n)}/${n}`].filter(Boolean).join(" · ").replace(/^./, (c) => c.toUpperCase());
     } else if (volcano?.busy) {
       sub = volcano.n ? `De vulkaan barst uit: de rots valt op hoek ${volcano.n}` : "De vulkaan barst uit! De lavasteen rolt…";
+    } else if (wander) {
+      sub = "Het Dwaalbos gaat op pad…";
     } else if (barbarians?.plunder) {
       sub = `Noormannen! ${board?.players.find((p) => p.seat === barbarians.plunder.seat)?.name ?? "?"}: tik de stad die een dorp wordt`;
     } else if (barbarians?.attacking) {

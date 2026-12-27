@@ -5,7 +5,7 @@ const Board = (() => {
   const SVG_NS = "http://www.w3.org/2000/svg";
 
   // Landtypen (alles wat geen zee/kust is). Alleen landtegels krijgen hoekpunten en randen.
-  const LAND = new Set(["hout", "wol", "graan", "steen", "erts", "goud", "woestijn", "meer", "vulkaan"]);
+  const LAND = new Set(["hout", "wol", "graan", "steen", "erts", "goud", "woestijn", "meer", "vulkaan", "dwaalbos"]);
   // Misttegel: verborgen; bij het onthullen wordt het een van deze typen
   const MIST = "mist";
   const MIST_REVEALS = ["hout", "wol", "graan", "steen", "erts", "goud"];
@@ -294,6 +294,17 @@ const Board = (() => {
     return g;
   }
 
+  // Terrein, variant en fiche van een tegel opnieuw neerleggen (Dwaalbos: twee tegels zijn omgewisseld)
+  function refreshTile(svg, tokenSvg, t) {
+    const g = svg.querySelector(`.tile[data-tile="${t.id}"]`);
+    if (g) { g.dataset.terrain = t.terrain; g.querySelector("image")?.setAttribute("href", `${TILE_PATH}${t.terrain}_${t.variant}.webp`); }
+    const old = tokenSvg.querySelector(`.token[data-tile="${t.id}"]`);
+    if (!old || t.number == null) return;
+    const inner = renderToken(t).querySelector(".token-inner"); // de groep zelf blijft (anders faden de fiches opnieuw in)
+    old.querySelector(".token-inner").replaceWith(inner);
+    inner.animate([{ transform: "scale(1)" }, { transform: "scale(1.22)" }, { transform: "scale(1)" }], { duration: 500, easing: "ease-out" });
+  }
+
   // ---------- Meer: vier kleine fiches (2, 3, 12, 11) ----------
   // Gooit iemand een van die getallen, dan krijgt elk dorp aan het meer 1 viskaart en elke stad 2
   // (js/cards.js). Het meer telt dan mee als "gegooide tegel" (lichtdans, markering).
@@ -509,7 +520,7 @@ const Board = (() => {
   }
 
   return {
-    createModel, render, seaGridPath, assignRandomTerrain, assignNumbers, drawHarbor, ensureHarborDefs, revealMist, setRolled,
+    createModel, render, seaGridPath, assignRandomTerrain, assignNumbers, drawHarbor, ensureHarborDefs, refreshTile, revealMist, setRolled,
     HARBOR_TYPES, PIER_T, LAND, DIRS, MIST, MIST_LIFT_MS, LAKE_NUMBERS, hits,
   };
 })();

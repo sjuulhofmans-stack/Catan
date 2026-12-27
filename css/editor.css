@@ -618,6 +618,7 @@ body.editor { --panel-w: clamp(310px, min(28vw, 55vh), 540px); }
   color: #7d8681;
 }
 .ed-sublabel-speciaal { margin-top: 4px; }
+.ed-view-main .ed-palette-speciaal { grid-template-columns: repeat(6, minmax(0, 1fr)); } /* goud, woestijn, meer, vulkaan, dwaalbos, mist */
 /* Zee en havens: zee vooraan, dan de zes havens, vis en schat (9 naast elkaar) */
 .ed-view-main .ed-palette-haven { grid-template-columns: repeat(9, minmax(0, 1fr)); gap: calc(4 * var(--u, 1px)); }
 
@@ -938,6 +939,7 @@ body.editor .ed-palette { gap: calc(7 * var(--u)); }
 body.editor .ed-palette .ed-swatch-img { width: 80%; }
 body.editor .ed-palette .ed-swatch { padding: calc(14 * var(--u)) calc(2 * var(--u)) calc(6 * var(--u)); border-radius: calc(10 * var(--u)); gap: calc(3 * var(--u)); }
 body.editor .ed-palette .ed-swatch-name { font-size: calc(13 * var(--u)); }
+body.editor .ed-palette-speciaal .ed-swatch-name { font-size: calc(9.5 * var(--u)); letter-spacing: -0.02em; text-overflow: clip; } /* zes naast elkaar */
 body.editor .ed-palette-haven .ed-swatch-name { font-size: calc(9 * var(--u)); letter-spacing: -0.02em; text-overflow: clip; }
 body.editor .ed-palette .ed-swatch-key { top: calc(4 * var(--u)); left: calc(6 * var(--u)); font-size: calc(11 * var(--u)); }
 body.editor .ed-palette .ed-swatch-count {

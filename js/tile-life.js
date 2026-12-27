@@ -5,6 +5,7 @@
 //   goud:    sterretjes die zacht oplichten en weer doven
 //   graan:   windvlagen die als lichte golf over de akkers strijken
 //   wol:     een paar schaapjes die grazen en af en toe een stukje lopen
+//   dwaalbos: gloeiend sap dat door de wortels loopt (js/dwaalbos.js)
 //   hout:    bij sommige bossen een zwermpje vogels dat rondjes vliegt
 // Alles in bordcoördinaten (1 = tegelstraal). Het midden van een tegel (fiche) blijft vrij.
 const TileLife = (() => {
@@ -15,7 +16,7 @@ const TileLife = (() => {
   let running = false, raf = 0, last = 0, clock = 0;
   let tilesRef = null, life = [];
   let fishRef = null, schools = [];
-  let excluded = () => null; // tegel-id waar niets moet leven (de rover)
+  let excluded = () => false; // (tegel-id) => true: daar moet niets leven (de rover, een tegel die verhuist)
 
   const rand = (a, b) => a + Math.random() * (b - a);
 
@@ -290,19 +291,19 @@ const TileLife = (() => {
     const m = svg.getScreenCTM();
     if (m) {
       ctx.setTransform(m.a * k, 0, 0, m.d * k, m.e * k, m.f * k);
-      const skip = excluded();
       for (const S of schools) FishGrounds.drawSchool(ctx, S.f, S.fish, clock, dt, model.size);
       for (const L of life) {
         update(L, dt);
-        if (L.t.id === skip) continue;
+        if (excluded(L.t.id)) continue;
         if (L.kind === "vulkaan") drawVolcano(L);
         else if (L.kind === "meer") drawLake(L);
         else if (L.kind === "goud") drawGold(L);
         else if (L.kind === "graan") drawGrain(L);
         else if (L.kind === "wol") drawSheep(L);
+        else if (L.kind === "dwaalbos") { ctx.save(); ctx.translate(L.t.center.x, L.t.center.y); ctx.scale(model.size, model.size); Dwaalbos.alive(ctx, clock); ctx.restore(); }
       }
       // Vogels als laatste: ze vliegen boven alles uit
-      for (const L of life) if (L.flock && L.t.id !== skip) drawBirds(L);
+      for (const L of life) if (L.flock && !excluded(L.t.id)) drawBirds(L);
     }
     raf = requestAnimationFrame(frame);
   }

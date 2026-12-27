@@ -300,17 +300,20 @@ const MapGen = (() => {
   // Kaart uit de editor: terrein en havens liggen vast, alleen de fiches verdelen
   function numbers(model, { bb = false } = {}) {
     const ctx = prepare(model, { bb });
-    const terrain = model.tiles.map((t) => t.terrain);
+    const terrain = model.tiles.map(kindOf);
     const best = pickFairest(model, () =>
       anneal(ctx, [...terrain], startNumbers(terrain), null, { freeTerrain: false }), { bb });
     model.tiles.forEach((t, i) => { t.number = best.number[i]; });
     return best.s;
   }
 
+  // Het Dwaalbos geeft hout en telt overal als hout (zijn plek is die van het begin van het potje)
+  const kindOf = (t) => (t.terrain === "dwaalbos" ? "hout" : t.terrain);
+
   // Overzicht voor de console: MapGen.report(board) (Burchten en Barbaren: MapGen.report(board, { bb: true }))
   function report(model, { bb = false } = {}) {
     const ctx = prepare(model, { bb });
-    const terrain = model.tiles.map((t) => t.terrain);
+    const terrain = model.tiles.map(kindOf);
     const number = model.tiles.map((t) => t.number || null);
     const detail = {};
     const s = score(ctx, terrain, number, ctx.harbors.map(({ h }) => h.type), detail);

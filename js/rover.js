@@ -116,6 +116,7 @@ const Rover = (() => {
   }
 
   function clearShade(animated = true) {
+    if (!animated) layerShade.removeAttribute("transform"); // rit op het Dwaalbos afgebroken
     layerShade.querySelectorAll(".rover-shade").forEach((p) => {
       if (!animated) { p.remove(); return; }
       p.classList.remove("in");
@@ -324,9 +325,29 @@ const Rover = (() => {
     }
   }
 
+  // Dwaalbos: de tegel onder de rover verhuist, hij lift mee. p = { x, y, s } midden en schaal van de tegel nu
+  function ride(p) {
+    const t = tileById(tileId);
+    if (!t || moving) return;
+    figure.classList.remove("appear", "slam", "land");
+    layerShade.setAttribute("transform", `translate(${p.x} ${p.y}) scale(${p.s}) translate(${-t.center.x} ${-t.center.y})`);
+    placeFigure({ x: p.x + FIGURE_OFFSET.x * model.size * p.s, y: p.y + FIGURE_OFFSET.y * model.size * p.s }, p.s);
+  }
+  // Rit klaar (id = de nieuwe plek) of afgebroken (geen id: terug op zijn tegel)
+  function settle(id = tileId) {
+    layerShade.removeAttribute("transform");
+    const t = tileById(id);
+    if (!t) return;
+    tileId = id;
+    clearShade(false);
+    drawShade(t, { fadeIn: false });
+    placeFigure(spot(t));
+  }
+
   return {
-    init, reset, hide, choose, cancel, place,
+    init, reset, hide, choose, cancel, place, ride, settle,
     get choosing() { return choosing; },
+    get busy() { return choosing || moving; },
     get tile() { return tileId; },
   };
 })();
