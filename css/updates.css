@@ -1,0 +1,65 @@
+/* Updatemenu (js/updates.js): paneel dat van rechts over het startmenu schuift.
+   Maten en kleuren (--m, --mm-*) komen van .mm-screen in style.css; dit bestand laadt daarna. */
+.mm-icon.btn-updates { right: calc(48 * var(--m) + 2 * var(--mm-h)); }
+
+.up-layer {
+  position: fixed; inset: 0; z-index: 20;
+  padding: 0;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.55);
+  opacity: 0; visibility: hidden;
+  transition: opacity 0.35s ease, visibility 0s linear 0.35s;
+}
+.up-layer.open { opacity: 1; visibility: visible; transition: opacity 0.35s ease, visibility 0s; }
+
+.up-panel {
+  position: absolute; top: 0; right: 0; bottom: 0;
+  box-sizing: border-box;
+  width: min(100%, calc(540 * var(--m)));
+  display: flex; flex-direction: column; gap: calc(16 * var(--m));
+  padding: calc(24 * var(--m));
+  border-width: 0 0 0 calc(3 * var(--m));
+  border-radius: 0;
+  box-shadow: calc(-12 * var(--m)) 0 calc(40 * var(--m)) rgba(0, 0, 0, 0.55);
+  transform: translateX(100%);
+  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+.up-layer.open .up-panel { transform: none; }
+
+.up-top { display: flex; align-items: center; justify-content: space-between; }
+.up-top .mm-icon { position: static; }
+
+.up-list {
+  flex: 1; min-height: 0;
+  margin: 0; padding: 0; list-style: none;
+  display: flex; flex-direction: column; gap: calc(12 * var(--m));
+  overflow: hidden;
+}
+.up-item {
+  flex: none;
+  padding: calc(12 * var(--m)) calc(16 * var(--m));
+  background: var(--mm-card);
+  border: 1px solid var(--mm-card-line);
+  border-radius: calc(6 * var(--m));
+  font: 400 calc(15 * var(--m)) / 1.4 system-ui, -apple-system, "Segoe UI", sans-serif; /* Cinzel heeft alleen hoofdletters */
+}
+.up-item[hidden] { display: none; }
+.up-head { display: flex; justify-content: space-between; align-items: baseline; color: var(--mm-muted); font-size: calc(14 * var(--m)); }
+.up-nr { color: var(--mm-gold); font-weight: 700; }
+.up-item h3 { margin: calc(2 * var(--m)) 0 calc(4 * var(--m)); font: 700 calc(19 * var(--m)) / 1.25 Cinzel, Georgia, serif; }
+.up-item p { margin: 0; }
+.up-points { margin: calc(6 * var(--m)) 0 0; padding-left: calc(18 * var(--m)); color: var(--mm-muted); }
+.up-points li::marker { color: var(--mm-line); }
+
+.up-nav { display: flex; align-items: center; justify-content: space-between; gap: calc(8 * var(--m)); }
+.up-nav .mm-btn { padding: 0 calc(14 * var(--m)); }
+#up-page { min-width: calc(74 * var(--m)); text-align: center; font-size: calc(16 * var(--m)); font-weight: 700; color: var(--mm-gold); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+@media (max-aspect-ratio: 4/5) {
+  .mm-icon.btn-updates { right: calc(34 * var(--m) + 2 * var(--mm-h)); }
+  .up-layer { padding: 0; }
+  .up-panel { padding: calc(14 * var(--m)); gap: calc(12 * var(--m)); border-left: none; width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .up-layer, .up-layer.open, .up-panel { transition: none; }
+}

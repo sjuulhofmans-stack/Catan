@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="css/treasures.css?v=140">
   <link rel="stylesheet" href="css/progress.css?v=161">
   <link rel="stylesheet" href="css/cities.css?v=165">
+  <link rel="stylesheet" href="css/updates.css?v=183">
 </head>
 <body>
   <canvas id="sea" aria-hidden="true"></canvas>
@@ -24,9 +25,28 @@
       <button id="btn-solo" type="button" class="mm-btn">Testbord</button>
       <button id="btn-editor" type="button" class="mm-btn">Kaarteditor</button>
     </div>
+    <button id="btn-updates" type="button" class="mm-icon btn-updates" aria-label="Updates" title="Wat is er nieuw?"><svg viewBox="0 0 24 24" aria-hidden="true"><path stroke-linejoin="round" d="M6 3.5h9l4 4v13H6zM14.5 3.5v4.5H19M9.5 12h6M9.5 16h6"/></svg></button>
     <button type="button" class="mm-icon btn-music" aria-label="Muziek uit" title="Muziek uit"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="spk" d="M3.5 9.5h3.5l5-4v13l-5-4H3.5z"/><path class="on" d="M15.5 9a4.5 4.5 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/><path class="off" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
     <button type="button" class="mm-icon btn-fullscreen" aria-label="Fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
   </section>
+
+  <!-- Updatemenu (js/updates.js, teksten in js/updates-data.js): schuift van rechts over het startmenu -->
+  <div id="updates" class="mm-screen up-layer" role="dialog" aria-modal="true" aria-labelledby="up-title" inert>
+    <aside class="mm-panel up-panel">
+      <div class="up-top">
+        <h2 id="up-title">Updates</h2>
+        <button id="up-close" type="button" class="mm-icon" aria-label="Sluiten" title="Sluiten"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+      </div>
+      <ol id="up-list" class="up-list"></ol>
+      <div class="up-nav">
+        <button id="up-first" type="button" class="mm-btn" aria-label="Nieuwste versie" title="Nieuwste versie">«</button>
+        <button id="up-newer" type="button" class="mm-btn">Nieuwer</button>
+        <span id="up-page" aria-live="polite"></span>
+        <button id="up-older" type="button" class="mm-btn">Ouder</button>
+        <button id="up-last" type="button" class="mm-btn" aria-label="Eerste versie" title="Eerste versie">»</button>
+      </div>
+    </aside>
+  </div>
 
   <!-- Stap 1: spelers en spelregels -->
   <section id="screen-settings" class="screen mm-screen mm-frame hidden">
@@ -333,6 +353,8 @@
   <script src="js/dwaalbos.js?v=175"></script>
   <script src="js/reus.js?v=182"></script>
   <script src="js/main.js?v=182"></script>
+  <script src="js/updates-data.js?v=183"></script>
+  <script src="js/updates.js?v=183"></script>
   <script src="js/stress-test.js?v=173"></script>
   <script src="js/fit.js?v=134"></script>
 </body>
