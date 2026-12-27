@@ -1171,9 +1171,8 @@ const Editor = (() => {
   const HOTKEYS = [...TILES.filter((t) => t.kind === "land" && t.id !== "dwaalbos").map((t) => t.id), "zee"];
   const hotLabel = (id) => { if (id === "mist") return "M"; if (id === "dwaalbos") return "B"; const i = HOTKEYS.indexOf(id); return i < 0 ? "" : String((i + 1) % 10); };
 
-  // Palet: alles is een zeshoek. Zee = golfjes, haven = steigers met bordje, vis en schat = symbool op water.
+  // Palet: alles is een zeshoek. Zee = effen water (CSS), haven = steigers met bordje, vis en schat = symbool op water.
   function paletteIcon(t) {
-    if (t.kind === "sea") return `<path d="M22 34q9-9 18 0t18 0 18 0M22 54q9-9 18 0t18 0 18 0" fill="none" stroke="#bfe6f5" stroke-width="5" stroke-linecap="round"/>`;
     if (t.kind === "fish") return `<path d="M20 44q24-26 48 0l12-11v22L68 44q-24 26-48 0z" fill="#d9f1f6"/><circle cx="33" cy="41" r="3.5" fill="#1d4d66"/>`;
     if (t.kind === "treasure") return `<path d="M27 40q0-16 23-16t23 16v24H27z" fill="#8a4f21" stroke="#e2c06c" stroke-width="4"/><path d="M27 42h46" stroke="#e2c06c" stroke-width="4"/><rect x="44" y="37" width="12" height="13" rx="2" fill="#f0d48a"/>`;
     const sign = t.type === "algemeen"
@@ -1195,6 +1194,7 @@ const Editor = (() => {
         b.title = t.kind === "harbor" ? `Haven ${t.name}` : hot ? `${t.name} (${hot})` : t.name;
         const img = ["land", "coast", "mist"].includes(t.kind)
           ? `<img alt="" draggable="false" src="${tileSrc(t.id, t.kind === "coast" ? 8 : 1)}">`
+          : t.kind === "sea" ? `<span class="ed-swatch-water"></span>`
           : `<svg class="ed-swatch-hex" viewBox="0 0 100 87">${paletteIcon(t)}</svg>`;
         b.innerHTML = `
           <span class="ed-swatch-img">${img}</span>

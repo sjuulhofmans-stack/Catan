@@ -946,6 +946,14 @@ body.editor .ed-palette .ed-swatch {
   text-align: center;
 }
 body.editor .ed-palette .ed-swatch-img { width: 78%; margin: 0 auto; }
+.ed-swatch-water {
+  width: 100%;
+  height: 100%;
+  clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
+  background:
+    radial-gradient(ellipse at 30% 30%, rgba(255, 255, 255, 0.25), transparent 55%),
+    linear-gradient(160deg, #2b86ad 0%, #0f4f78 100%);
+}
 .ed-swatch-hex { width: 100%; height: 100%; display: block; background: #35708f; clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); }
 /* cqw: bij meer kolommen krimpt de naam mee met het vakje */
 body.editor .ed-palette .ed-swatch-name { display: block; margin-top: calc(2 * var(--u)); font-size: min(calc(11.5 * var(--u)), 15cqw); font-weight: 700; line-height: 1.2; text-overflow: clip; }
