@@ -7,8 +7,10 @@
   <title>De kolonisten van Gennep – host</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&display=swap">
-  <link rel="stylesheet" href="css/host.css?v=182">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Alegreya+Sans:wght@500;700;800&display=swap">
+  <link rel="stylesheet" href="css/host.css?v=183">
+  <!-- Computer: breed mahonie menu rechts. Zelfde media-query gebruikt js/host.js (WIDE) -->
+  <link id="css-desk" rel="stylesheet" href="css/host-desk.css?v=183" media="(orientation: landscape) and (min-width: 1200px) and (min-height: 560px)">
 </head>
 <body>
   <main id="step-join" class="join">
@@ -97,6 +99,7 @@
       <div id="dev-panel" class="dev-panel" hidden>
         <span id="dev-title" class="dev-title">Ontwikkelingskaart</span>
         <div id="dev-grid" class="dev-grid"></div>
+        <span id="dev-help" class="dev-help"></span>
         <div class="dev-actions">
           <button id="btn-dev-cancel" type="button" class="dev-cancel">Annuleren</button>
           <button id="btn-dev-play" type="button" class="dev-play" disabled>Spelen</button>
@@ -105,6 +108,7 @@
       <!-- Voortgang (Burchten en Barbaren): stad verbeteren, of een kaart kiezen + wat erbij hoort, dan "Spelen" -->
       <div id="prog-panel" class="prog-panel" hidden>
         <span id="prog-title" class="dev-title">Voortgang</span>
+        <span class="dev-title imp-title">Stad verbeteren</span>
         <div id="prog-improve" class="prog-improve"></div>
         <div id="prog-grid" class="prog-grid"></div>
         <div id="prog-opts" class="prog-opts"></div>
@@ -115,6 +119,7 @@
       </div>
       <!-- Na een 7: tegel kiezen voor de struikrover (of zeevak voor de zeerover), pas na bevestigen gebeurt het op het bord -->
       <div id="rover-panel" class="rover-panel" hidden>
+        <svg id="rover-art" class="rover-art" viewBox="-0.7 -0.7 1.4 1.4" aria-hidden="true"></svg>
         <span id="rover-title" class="rover-title">Struikrover verzetten</span>
         <span id="rover-pick" class="rover-pick">Tik een tegel aan</span>
         <button id="btn-rover-ok" type="button" class="rover-ok" disabled>Bevestigen</button>
@@ -138,6 +143,6 @@
   </section>
 
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-  <script src="js/host.js?v=182"></script>
+  <script src="js/host.js?v=183"></script>
 </body>
 </html>

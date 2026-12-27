@@ -1,0 +1,181 @@
+/* Hostscherm op de computer: bord links op volle hoogte, rechts een breed mahonie menu waarin alles open staat
+   (variant 3 "Alles open" + spelersveld A "Zeshoek op plank", https://claude.ai/artifact/S7VXB3xUh7NxxbPgu7dWZj).
+   Alleen geladen bij een breed, liggend scherm (media op de <link> in host.html; js/host.js leest dezelfde query
+   als WIDE). Telefoons gebruiken css/host.css.
+   Maten in --u: 1 ontwerp-px van een scherm van 1920 × 945. */
+.host {
+  --u: min(100vw / 1920, 100vh / 945);
+  --menu: calc(900 * var(--u));
+  --line: #c9a24a;
+  --ink: #f3e3c0;
+  --dark: #2c110a;
+  --goldbar: linear-gradient(180deg, #f6dc8c, #c9962f);
+  grid-template-columns: minmax(0, 1fr) var(--menu);
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-areas: "board controls";
+  background: radial-gradient(circle at 36% 50%, #1b3a4c, #111b26 70%);
+  color: var(--ink);
+  font-family: "Alegreya Sans", "Segoe UI", system-ui, sans-serif;
+}
+/* Alleen klikken, nooit tekst selecteren */
+.host, .host * { user-select: none; -webkit-user-select: none; }
+
+/* Geen beurtbalk: wie aan de beurt is staat in de spelersvelden. Alleen wat er moet gebeuren (opbouw,
+   metropool, schat, Noormannen...) komt als plaatje boven het bord; het Noormannenspoor staat al op het grote bord. */
+.turn-bar { display: contents; }
+.turn-chip, .turn-text { display: none; }
+.turn-sub {
+  position: absolute; z-index: 3; top: calc(16 * var(--u)); left: calc((100vw - var(--menu)) / 2); transform: translateX(-50%);
+  max-width: calc(100vw - var(--menu) - 24px); padding: calc(10 * var(--u)) calc(22 * var(--u));
+  border: calc(2 * var(--u)) solid var(--line); border-radius: calc(9 * var(--u));
+  background: #3a170e; color: #f3d27a; font-family: Cinzel, Georgia, serif; font-size: calc(21 * var(--u)); font-weight: 800;
+  box-shadow: 0 6px 18px #0008;
+}
+.turn-sub.quiet { display: none; }
+.icon-btn, .zoom-btns button {
+  width: calc(50 * var(--u)); height: calc(50 * var(--u)); padding: 0;
+  border: calc(2 * var(--u)) solid var(--line); border-radius: calc(8 * var(--u));
+  background: #4a1f13; color: #f3d27a; font-size: calc(28 * var(--u));
+}
+.icon-btn:hover, .zoom-btns button:hover { background: #5e2a1a; }
+#btn-settings { position: absolute; z-index: 3; top: calc(22 * var(--u)); right: calc(24 * var(--u)); width: calc(64 * var(--u)); height: calc(64 * var(--u)); }
+#btn-rotate { position: absolute; z-index: 3; left: calc(20 * var(--u)); bottom: calc(20 * var(--u)); }
+.zoom-btns { left: calc(20 * var(--u)); bottom: calc(78 * var(--u)); gap: calc(8 * var(--u)); }
+.host-msg { bottom: calc(22 * var(--u)); border: calc(2 * var(--u)) solid var(--line); background: #3a170e; font-size: calc(20 * var(--u)); font-weight: 700; }
+
+/* ---------- Het menu: gelakt mahonie met gouden inlegrand ---------- */
+.controls {
+  overflow: hidden; gap: calc(12 * var(--u)); padding: calc(22 * var(--u)) calc(24 * var(--u));
+  border: none;
+  background:
+    linear-gradient(180deg, #ffffff14, transparent 30%),
+    repeating-linear-gradient(91deg, #0000001c 0 1px, transparent 1px 7px),
+    repeating-linear-gradient(90deg, #0000001a 0 23px, transparent 23px 61px),
+    linear-gradient(100deg, #57261a, #3a170e 60%, #57261a);
+  box-shadow: inset 0 0 0 calc(3 * var(--u)) var(--line), inset 0 0 0 calc(9 * var(--u)) #3a170e, inset 0 0 0 calc(10 * var(--u)) #8f6c2c;
+}
+
+/* Spelers: zeshoek in de spelerskleur met de punten, op een plank met de naam; aan de beurt = gouden plank */
+.players {
+  flex: none; min-height: 0; height: calc(98 * var(--u)); margin-right: calc(80 * var(--u));
+  grid-template-columns: 1fr 1fr; grid-template-rows: repeat(2, 1fr); gap: calc(8 * var(--u)) calc(14 * var(--u));
+  border: none; border-radius: 0; background: none; box-shadow: none; overflow: visible;
+}
+.players-slide { display: none; }
+.player { padding: 0 0 0 calc(27 * var(--u)); gap: 0; }
+.player .pname, .player.at-turn .pname {
+  flex: 1; height: calc(36 * var(--u)); line-height: calc(32 * var(--u)); padding: 0 calc(12 * var(--u)) 0 calc(35 * var(--u));
+  border: calc(2 * var(--u)) solid #9a7632; border-radius: 0 calc(8 * var(--u)) calc(8 * var(--u)) 0;
+  background: linear-gradient(180deg, #6d3021, #3a170e); color: var(--ink); font-size: calc(21 * var(--u)); text-overflow: clip;
+}
+.player.at-turn .pname { background: var(--goldbar); border-color: #fff0bf; color: #2a140a; }
+.player .ppoints, .player.at-turn .ppoints {
+  position: absolute; left: 0; isolation: isolate; display: grid; place-items: center;
+  width: calc(52 * var(--u)); height: calc(45 * var(--u)); clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
+  background: #d9ae48; color: var(--ct); font: 800 calc(23 * var(--u)) / 1 Cinzel, Georgia, serif;
+}
+.player.at-turn .ppoints { background: #fff0bf; }
+.player .ppoints::before { position: absolute; inset: calc(3.5 * var(--u)); width: auto; height: auto; border-radius: 0; box-shadow: none; clip-path: inherit; z-index: -1; }
+
+/* Gereedschap */
+.tools, body.exp-bb .tools { flex: none; gap: calc(8 * var(--u)); grid-auto-rows: 1fr; }
+.tools { grid-template-columns: repeat(7, minmax(0, 1fr)); height: calc(130 * var(--u)); }
+body.exp-bb .tools { grid-template-columns: repeat(6, minmax(0, 1fr)); height: calc(192 * var(--u)); }
+.tool, body.exp-bb .tool {
+  flex-direction: column; justify-content: center; gap: calc(5 * var(--u)); padding: calc(6 * var(--u));
+  border: calc(2 * var(--u)) solid #9a7632; border-radius: calc(8 * var(--u)); background: #4a1f13; color: var(--ink);
+  box-shadow: inset 0 calc(-4 * var(--u)) 0 var(--dark); font-size: calc(18 * var(--u)); font-weight: 700; line-height: 1.1;
+}
+.tool svg, body.exp-bb .tool svg { width: calc(50 * var(--u)); height: calc(50 * var(--u)); }
+.tool:hover { background: #5e2a1a; }
+.tool.selected, body.exp-bb .tool.selected { background: var(--goldbar); color: #2a140a; border-color: #fff0bf; box-shadow: 0 0 calc(16 * var(--u)) #f3d27a66; }
+.tool-remove.selected, body.exp-bb .tool-remove.selected { background: #a3242b; color: #fff; border-color: #ffb3b3; box-shadow: none; }
+.tool-left, body.exp-bb .tool-left {
+  top: calc(6 * var(--u)); right: calc(6 * var(--u)); min-width: calc(26 * var(--u)); padding: 0 calc(6 * var(--u));
+  border-radius: calc(13 * var(--u)); background: var(--dark); font-size: calc(16 * var(--u)); line-height: calc(23 * var(--u));
+}
+.tool-left.empty, body.exp-bb .tool-left.empty { background: #4a1a1d; }
+/* Kaarten en voortgang staan altijd open: geen knoppen nodig */
+#btn-dev, body.exp-bb #btn-dev, body.exp-bb #btn-prog { display: none; }
+body.exp-bb .tool[data-tool="straat"] { order: 3; }
+body.exp-bb .tool[data-tool="boot"] { order: 4; }
+body.exp-bb .tool[data-tool="muur"] { order: 5; }
+body.exp-bb .tool[data-tool="weg"] { order: 13; }
+body.exp-bb #btn-undo { order: 14; }
+
+/* Kaarten (basisspel) en voortgang (Burchten en Barbaren): vakken met titel en uitleg, onderin wat de kaart nog nodig heeft */
+.dev-panel, .prog-panel {
+  flex: 1; min-height: 0; display: grid; gap: calc(12 * var(--u)) calc(14 * var(--u)); padding: 0; border: none; border-radius: 0; background: none;
+  grid-template-columns: minmax(0, 1fr) calc(330 * var(--u));
+}
+.dev-panel { grid-template-rows: auto minmax(0, 1fr) calc(56 * var(--u)); }
+.prog-panel { grid-template-rows: auto auto auto minmax(0, 1fr) calc(56 * var(--u)); }
+.prog-panel > *, .dev-panel > * { grid-column: 1 / -1; }
+.prog-panel .imp-title { display: flex; order: 1; }
+.prog-improve { order: 2; }
+.prog-panel #prog-title { order: 3; }
+.prog-grid { order: 4; }
+.prog-panel .prog-opts, .dev-panel .dev-help { order: 5; grid-column: 1; align-self: center; }
+.prog-panel .dev-actions, .dev-panel .dev-actions { order: 6; grid-column: 2; display: grid; grid-template-columns: 1fr; }
+.dev-title, .prog-panel .dev-title {
+  display: flex; align-items: center; gap: calc(12 * var(--u)); color: #f3d27a; font-size: calc(17 * var(--u)); line-height: 1; font-weight: 700; text-align: left;
+}
+.dev-title::after { content: ""; flex: 1; height: 1px; background: #8f6c2c; }
+.dev-cancel { display: none; }
+
+.prog-improve { gap: calc(8 * var(--u)); }
+.prog-imp {
+  flex-direction: row; justify-content: space-between; gap: calc(10 * var(--u)); height: calc(50 * var(--u)); padding: 0 calc(12 * var(--u));
+  border-width: calc(2 * var(--u)); border-radius: calc(8 * var(--u)); background: var(--dark); color: var(--ink); font-size: calc(18 * var(--u));
+}
+.prog-imp:hover { background: #4a1f13; }
+.prog-cells { gap: calc(4 * var(--u)); }
+.prog-cells { align-items: center; }
+.prog-cells::after { content: "+1"; margin-left: calc(8 * var(--u)); color: #f3d27a; font-weight: 800; }
+.prog-imp:disabled .prog-cells::after { color: inherit; }
+.prog-cells i { width: calc(19 * var(--u)); height: calc(19 * var(--u)); border-radius: calc(4 * var(--u)); background: #160805; box-shadow: inset 0 0 0 1px #8f6c2c; }
+.prog-cells i.on { box-shadow: inset 0 0 0 1px #ffffff88; }
+
+.dev-grid, .prog-grid { min-height: 0; grid-template: repeat(3, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr)); gap: calc(8 * var(--u)); }
+.info-card {
+  position: relative; min-width: 0; min-height: 0; overflow: hidden;
+  display: flex; flex-direction: column; justify-content: center; gap: calc(4 * var(--u));
+  padding: calc(4 * var(--u)) calc(12 * var(--u)) calc(4 * var(--u)) calc(20 * var(--u)); text-align: left;
+  border: calc(2 * var(--u)) solid #7a5a26; border-radius: calc(8 * var(--u)); background: var(--dark); color: var(--ink);
+  box-shadow: inset calc(7 * var(--u)) 0 0 var(--c); font-size: max(11.5px, 17 * var(--u)); font-weight: 500; line-height: 1.17;
+}
+.info-card b { font: 700 calc(20 * var(--u)) / 1.1 Cinzel, Georgia, serif; color: #f3d27a; }
+.info-card .card-left {
+  position: absolute; top: calc(8 * var(--u)); right: calc(8 * var(--u)); min-width: calc(26 * var(--u)); padding: 0 calc(7 * var(--u));
+  border: 1px solid var(--line); border-radius: calc(13 * var(--u)); background: var(--dark); color: #f3d27a;
+  font-size: calc(16 * var(--u)); font-weight: 700; line-height: calc(23 * var(--u)); text-align: center;
+}
+.info-card:hover { background: #4a1f13; }
+.info-card.picked { background: var(--goldbar); color: #2a140a; border-color: #fff0bf; }
+.info-card.picked b { color: #2a140a; }
+
+.prog-help, .dev-help { display: block; min-height: 0; color: var(--ink); font-size: calc(19 * var(--u)); font-weight: 700; line-height: 1.2; text-align: left; }
+/* Stenen en spelers staan zelf al duidelijk genoeg: dan geen hulpregel erboven */
+.prog-opts:has(.prog-row) .prog-help { display: none; }
+.prog-opts { gap: calc(4 * var(--u)); }
+.prog-row { gap: calc(5 * var(--u)); }
+.prog-row-label { width: calc(48 * var(--u)); color: var(--ink); font-size: calc(16 * var(--u)); }
+.prog-pick { padding: 0 calc(4 * var(--u)); height: calc(50 * var(--u)); border: calc(2 * var(--u)) solid var(--c); border-radius: calc(7 * var(--u)); background: var(--dark); color: var(--ink); font-size: calc(19 * var(--u)); }
+.prog-opts:has(.prog-row + .prog-row) .prog-pick { height: calc(26 * var(--u)); font-size: calc(17 * var(--u)); line-height: 1; }
+.prog-pick.on { background: var(--c); border-color: #fff; }
+.dev-play, .prog-panel .dev-play, .rover-ok, .settings-done {
+  height: calc(56 * var(--u)); padding: 0 calc(16 * var(--u)); border: calc(2 * var(--u)) solid #fff0bf; border-radius: calc(8 * var(--u));
+  background: linear-gradient(180deg, #f0d48a, #c9962f); color: #2a140a; font: 800 calc(20 * var(--u)) / 1 Cinzel, Georgia, serif; white-space: nowrap;
+}
+
+/* Na een 7: struikrover of zeerover verzetten */
+.rover-panel { gap: calc(18 * var(--u)); padding: calc(24 * var(--u)); border: calc(3 * var(--u)) solid #d8463b; border-radius: calc(10 * var(--u)); background: var(--dark); }
+.rover-art { display: block; height: calc(150 * var(--u)); }
+.rover-title { font-size: calc(30 * var(--u)); color: #ffc0b5; }
+.rover-pick { font-size: calc(22 * var(--u)); }
+
+/* Niet beschikbaar: massief grijsbruin, uitleg blijft leesbaar */
+.controls button:disabled, .zoom-btns button:disabled { background: #3d3733 !important; color: #a59a90 !important; border-color: #5a524c !important; box-shadow: none !important; }
+.info-card:disabled b { color: #c0b4a8; }
+.info-card:disabled { box-shadow: inset calc(7 * var(--u)) 0 0 #5a524c; }
+.controls button:focus-visible, .icon-btn:focus-visible, .zoom-btns button:focus-visible { outline: 3px solid #fff3c4; outline-offset: 2px; }

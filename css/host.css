@@ -24,6 +24,9 @@ html, body {
   overscroll-behavior: none;
 }
 
+/* Alleen op de computer (css/host-desk.css) */
+.imp-title, .dev-help, .rover-art { display: none; }
+
 button { font: inherit; cursor: pointer; border: none; }
 
 /* ---------- Joinen ---------- */

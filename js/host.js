@@ -17,6 +17,10 @@ const SNAP = 0.45;         // max. afstand (in tegelstralen) van tik tot hoekpun
 const ROT_KEY = "hexbord-host-rot";
 const $ = (id) => document.getElementById(id);
 
+// Computer (breed, liggend scherm): menu "Alles open" uit css/host-desk.css. Kaarten en voortgang staan dan altijd
+// open naast het gereedschap, met titel en uitleg in plaats van plaatjes. Zelfde media-query als de <link>.
+const WIDE = window.matchMedia($("css-desk").media);
+
 let peer = null;
 let conn = null;
 let board = null;          // laatste "board"-bericht
@@ -239,26 +243,34 @@ function canPlayDev() {
 // Welk paneel staat er onder de spelers: gereedschap, struikrover, kaarten of voortgang
 function renderPanels() {
   const choosing = started && roverActive();
-  const dev = devOpen && !choosing;
-  const prog = progOpen && !choosing && !dev;
+  const bb = expansion === "bb";
+  const dev = !choosing && (WIDE.matches ? !bb && devCards.length > 0 : devOpen);
+  const prog = !choosing && !dev && (WIDE.matches ? bb : progOpen);
   $("rover-panel").hidden = !choosing;
   $("dev-panel").hidden = !dev;
   $("prog-panel").hidden = !prog;
-  $("tools").hidden = choosing || dev || prog;
+  $("tools").hidden = choosing || (!WIDE.matches && (dev || prog));
 }
 
 function renderDev() {
-  if (devOpen && !canPlayDev()) { devOpen = false; devPick = null; }
+  if (!canPlayDev()) { devOpen = false; devPick = null; }
   renderPanels();
-  if (!devOpen) return;
-  $("dev-title").textContent = current ? `Kaart voor ${current.name}` : "Ontwikkelingskaart";
+  if (WIDE.matches ? expansion === "bb" : !devOpen) return;
+  $("dev-title").textContent = WIDE.matches ? "Ontwikkelingskaarten" : current ? `Kaart voor ${current.name}` : "Ontwikkelingskaart";
   const grid = $("dev-grid");
   grid.replaceChildren();
   for (const c of devCards) {
     const b = document.createElement("button");
     b.type = "button";
     b.className = `dev-card${c.id === devPick ? " picked" : ""}`;
-    b.disabled = c.left <= 0;
+    b.disabled = c.left <= 0 || !canPlayDev();
+    if (WIDE.matches) {
+      infoCard(b, c.name, c.vp ? "1 overwinningspunt. Meteen openleggen." : DEV_INFO[c.id] ?? "", "#6d8fd0",
+        c.vp ? (c.left > 0 ? "" : "gespeeld") : c.left > 0 ? c.left : "op");
+      b.addEventListener("click", () => { devPick = devPick === c.id ? null : c.id; renderDev(); });
+      grid.append(b);
+      continue;
+    }
     b.innerHTML = `<img src="assets/devcards/${c.id}.webp" alt=""><span class="dev-left"></span>`;
     b.querySelector(".dev-left").textContent = c.vp ? (c.left > 0 ? "+1 punt" : "gespeeld") : (c.left > 0 ? `nog ${c.left}` : "op");
     b.addEventListener("click", () => { devPick = c.id; navigator.vibrate?.(20); renderDev(); });
@@ -266,7 +278,25 @@ function renderDev() {
   }
   const pick = devCards.find((c) => c.id === devPick);
   $("btn-dev-play").disabled = !pick || devBusy;
-  $("btn-dev-play").textContent = devBusy ? "Even wachten…" : pick ? `${pick.name} spelen` : "Spelen";
+  $("btn-dev-play").textContent = devBusy ? "Even wachten…" : pick ? `${pick.name} spelen` : WIDE.matches ? "Kies een kaart" : "Spelen";
+  $("dev-help").textContent = devUsed ? "Deze beurt is al een kaart gespeeld" : canPlayDev() && !pick && !devBusy ? "Klik een kaart aan om hem te spelen" : "";
+}
+
+// Computer: vak met titel en uitleg (randje links = kleur van de stapel, rechtsboven hoeveel er nog zijn)
+const DEV_INFO = {
+  ridder: "Verzet de struikrover en steel een kaart.",
+  monopolie: "Noem een grondstof: iedereen geeft die aan jou.",
+  stratenbouw: "Bouw gratis twee straten.",
+  overvloed: "Pak twee grondstoffen naar keuze.",
+};
+function infoCard(b, name, info, color, left = "") {
+  b.classList.remove("dev-card", "prog-card");
+  b.classList.add("info-card");
+  b.style.setProperty("--c", color);
+  const t = document.createElement("b");
+  t.textContent = name;
+  b.replaceChildren(t, info);
+  if (left !== "") { const n = document.createElement("span"); n.className = "card-left"; n.textContent = left; b.append(n); }
 }
 
 $("btn-dev").addEventListener("click", () => {
@@ -286,15 +316,15 @@ $("btn-dev-play").addEventListener("click", () => {
 // voortgangskaarten die het bord veranderen. De rest van de kaarten regelen de spelers zelf aan tafel.
 // Kaarten met een plek op het bord: kies de kaart, tik op het bord (markeringen in #h-prog), dan "Spelen".
 const PROG_CARDS = [
-  { id: "goudmaker", name: "Goudmaker", c: "groen", how: "dice" },
-  { id: "uitvinder", name: "Uitvinder", c: "groen", how: "tiles" },
-  { id: "drukpers", name: "Drukpers", c: "groen", how: "seat" },
-  { id: "abt", name: "Abt", c: "blauw", how: "none" },
-  { id: "overloper", name: "Overloper", c: "blauw", how: "desert" },
-  { id: "gezant", name: "Gezant", c: "blauw", how: "way" },
-  { id: "samenzwering", name: "Samenzwering", c: "blauw", how: "plot" },
-  { id: "handvest", name: "Handvest", c: "blauw", how: "seat" },
-  { id: "koopman", name: "Koopman", c: "geel", how: "tile" },
+  { id: "goudmaker", name: "Goudmaker", c: "groen", how: "dice", info: "Kies vóór het dobbelen zelf de rode en de gele steen." },
+  { id: "uitvinder", name: "Uitvinder", c: "groen", how: "tiles", info: "Wissel twee getalfiches. Niet de 2, 12, 6 of 8." },
+  { id: "drukpers", name: "Drukpers", c: "groen", how: "seat", info: "1 overwinningspunt. Meteen openleggen." },
+  { id: "abt", name: "Abt", c: "blauw", how: "none", info: "Verzet de struikrover en steel 1 kaart van elke speler daar." },
+  { id: "overloper", name: "Overloper", c: "blauw", how: "desert", info: "Een ander haalt een ridder weg, jij zet er een even sterke neer." },
+  { id: "gezant", name: "Gezant", c: "blauw", how: "way", info: "Haal een open straat of boot weg. Van jou? Leg hem opnieuw." },
+  { id: "samenzwering", name: "Samenzwering", c: "blauw", how: "plot", info: "Verdrijf een ridder van een ander aan een van jouw straten." },
+  { id: "handvest", name: "Handvest", c: "blauw", how: "seat", info: "1 overwinningspunt. Meteen openleggen." },
+  { id: "koopman", name: "Koopman", c: "geel", how: "tile", info: "Zet hem bij je dorp of stad: die grondstof 2:1 en 1 punt." },
 ];
 const PROG_COLORS = { geel: "#e0a91b", blauw: "#2d63c8", groen: "#2f8f46" };
 const TRACKS = [["geel", "Handel"], ["blauw", "Politiek"], ["groen", "Wetenschap"]];
@@ -306,6 +336,8 @@ let progress = null;     // state: { draw: { color, red, seats }, alchemist: { r
 let progOpen = false, progPick = null, progArgs = {};
 
 const progCard = () => PROG_CARDS.find((c) => c.id === progPick);
+// Op de computer staat Voortgang altijd open zolang er gespeeld mag worden
+const progActive = () => (WIDE.matches ? canOpenProg() : progOpen);
 const canOpenProg = () => started && expansion === "bb" && (phase === "roll" || phase === "rolled");
 const touches = (edgeId, vid) => { const e = eById.get(edgeId); return e && (e.a === vid || e.b === vid); };
 const ownWayAt = (vid, seat) => builds.some((b) => EDGE_KINDS.has(b.kind) && b.seat === seat && touches(b.id, vid));
@@ -347,7 +379,7 @@ function progReady() {
 
 function progHelp() {
   const c = progCard();
-  if (!c) return "Kies een kaart, of verbeter een stad";
+  if (!c) return WIDE.matches ? (canOpenProg() ? "Klik een kaart aan om hem te spelen" : "") : "Kies een kaart, of verbeter een stad";
   const a = progArgs;
   switch (c.how) {
     case "tiles": return a.tiles?.length === 2 ? `Wissel ${tileOf(a.tiles[0])?.number} en ${tileOf(a.tiles[1])?.number}` : `Tik twee getalfiches aan (${a.tiles?.length ?? 0}/2, geen 2, 12, 6, 8)`;
@@ -363,12 +395,12 @@ function progHelp() {
 }
 
 function renderProg() {
-  if (progOpen && !canOpenProg()) closeProg();
+  if (!canOpenProg()) closeProg();
   $("btn-prog").disabled = !canOpenProg() || roverActive();
   renderPanels();
   renderProgMarks();
-  if (!progOpen) return;
-  $("prog-title").textContent = current ? `Voortgang voor ${current.name}` : "Voortgang";
+  if (WIDE.matches ? expansion !== "bb" : !progOpen) return;
+  $("prog-title").textContent = WIDE.matches ? "Voortgangskaarten" : current ? `Voortgang voor ${current.name}` : "Voortgang";
   // Stad verbeteren: drie knoppen in de kleur van het spoor met het niveau als vakjes
   const lv = improvements[buildSeat] ?? [0, 0, 0];
   const city = hasCity(buildSeat);
@@ -377,22 +409,25 @@ function renderProg() {
     b.type = "button";
     b.className = "prog-imp";
     b.style.setProperty("--c", PROG_COLORS[col]);
-    b.disabled = !city || lv[t] >= 5;
+    b.disabled = !city || lv[t] >= 5 || !canOpenProg();
     b.innerHTML = `<span class="prog-imp-name"></span><span class="prog-cells">${[0, 1, 2, 3, 4].map((i) => `<i class="${i < lv[t] ? "on" : ""}"></i>`).join("")}</span>`;
-    b.querySelector(".prog-imp-name").textContent = `${name} +1`;
+    b.querySelector(".prog-imp-name").textContent = WIDE.matches ? name : `${name} +1`; // computer: "+1" rechts van de vakjes (CSS)
     b.title = city ? `${name}: niveau ${lv[t]} van 5` : "Eerst een stad bouwen";
     b.addEventListener("click", () => send({ type: "improve", track: t }));
     return b;
   }));
   // Kaarten: knop in de kleur van de stapel
-  $("prog-grid").replaceChildren(...PROG_CARDS.map((c) => {
+  // Computer: op stapel, geel - blauw - groen
+  const cards = WIDE.matches ? TRACKS.flatMap(([col]) => PROG_CARDS.filter((c) => c.c === col)) : PROG_CARDS;
+  $("prog-grid").replaceChildren(...cards.map((c) => {
     const b = document.createElement("button");
     b.type = "button";
     b.className = `prog-card${c.id === progPick ? " picked" : ""}`;
     b.style.setProperty("--c", PROG_COLORS[c.c]);
     const used = progUsed.includes(c.id);
-    b.disabled = used || (c.id === "goudmaker" && phase !== "roll");
-    b.textContent = used ? `${c.name} ✓` : c.name;
+    b.disabled = used || !canOpenProg() || (c.id === "goudmaker" && phase !== "roll");
+    if (WIDE.matches) infoCard(b, c.name, c.info, PROG_COLORS[c.c], used ? "gespeeld" : "");
+    else b.textContent = used ? `${c.name} ✓` : c.name;
     b.addEventListener("click", () => { progPick = c.id === progPick ? null : c.id; progArgs = {}; navigator.vibrate?.(20); renderProg(); });
     return b;
   }));
@@ -427,7 +462,7 @@ function renderProg() {
     row("", (board?.players ?? []).map((p) => pickBtn(p.name, progArgs.seat === p.seat, () => { progArgs.seat = p.seat; }, p.color)));
   }
   $("btn-prog-play").disabled = !progReady() || devBusy;
-  $("btn-prog-play").textContent = devBusy ? "Even wachten…" : c ? `${c.name} spelen` : "Spelen";
+  $("btn-prog-play").textContent = devBusy ? "Even wachten…" : c ? `${c.name} spelen` : WIDE.matches ? "Kies een kaart" : "Spelen";
 }
 
 // Markeringen op het bord voor de gekozen kaart
@@ -435,7 +470,7 @@ function renderProgMarks() {
   const layer = $("h-prog");
   if (!layer || !board) return;
   layer.replaceChildren();
-  const c = progOpen && progCard();
+  const c = progActive() && progCard();
   if (!c) return;
   const s = board.size;
   const hex = (t, picked) => layer.append(el("polygon", { class: `h-prog-tile${picked ? " picked" : ""}`, points: hexPoints(t.x, t.y, s * 0.9) }));
@@ -457,7 +492,7 @@ function renderProgMarks() {
 
 // Tik op het bord terwijl een kaart met een plek gekozen is. true = afgehandeld.
 function progTap(p) {
-  const c = progOpen && progCard();
+  const c = progActive() && progCard();
   if (!c || ["dice", "seat", "none"].includes(c.how)) return false;
   const s = board.size, a = progArgs;
   const nearestTile = (list) => {
@@ -788,6 +823,7 @@ function renderRover() {
 
   // Paneel in plaats van het gereedschap
   renderPanels();
+  $("rover-art").innerHTML = ppick || (pirateChoosing && !choosing) ? PIRATE_ICON : ROVER_ICON;
   $("rover-title").textContent = pirateChoosing ? (choosing ? "Struikrover of zeerover" : "Zeerover verzetten") : "Struikrover verzetten";
   $("rover-pick").textContent = pick
     ? `Struikrover: ${TERRAIN_NAMES[pick.terrain] ?? pick.terrain}${pick.number ? ` (${pick.number})` : ""}`
@@ -1185,6 +1221,8 @@ function renderTurn() {
     $("turn-text").textContent = text;
     $("turn-sub").textContent = sub;
     $("turn-sub").hidden = !sub;
+    // Computer: alleen aanwijzingen boven het bord, niet de stand van het Noormannenspoor
+    $("turn-sub").classList.toggle("quiet", /^Noormannen \d/.test(sub));
   } else {
     $("turn-sub").hidden = true;
     bar.style.setProperty("--c", "#2b302e");
@@ -1214,11 +1252,29 @@ function renderPlayers() {
     b.className = `player${p.seat === current?.seat ? " at-turn" : ""}`;
     b.style.setProperty("--c", p.color);
     b.style.setProperty("--t", outlineOf(p.color));
+    b.style.setProperty("--ct", outlineOf(p.color)); // cijfer in de zeshoek (computer)
+    // Computer: vakken zoals de spelers aan tafel zitten (mee met een gedraaid bord)
+    if (WIDE.matches) b.style.order = ["tl", "tr", "bl", "br"].indexOf(p.seat) * (rotated ? -1 : 1);
     b.innerHTML = `<span class="pname"></span><span class="ppoints">${points[p.seat] ?? 0}</span>`;
     b.querySelector(".pname").textContent = p.name;
     box.append(b);
   }
+  fitNames();
 }
+
+// Computer: een lange naam krimpt tot hij in zijn vak past
+function fitNames() {
+  for (const n of document.querySelectorAll("#players .pname")) {
+    n.style.fontSize = "";
+    if (!WIDE.matches) continue;
+    let size = parseFloat(getComputedStyle(n).fontSize);
+    while (n.scrollWidth > n.clientWidth && size > 9) n.style.fontSize = `${(size -= 0.5)}px`;
+  }
+}
+window.addEventListener("resize", fitNames);
+document.fonts?.addEventListener("loadingdone", fitNames);
+// Venster smaller of breder gemaakt: wisselen tussen telefoon- en computermenu
+WIDE.addEventListener("change", () => { devOpen = false; devPick = null; closeProg(); renderPlayers(); renderDev(); renderProg(); });
 
 // ---------- Aantikken ----------
 function toLocal(e) {
@@ -1522,6 +1578,7 @@ hboard.addEventListener("click", (e) => {
 $("tools").addEventListener("click", (e) => {
   const b = e.target.closest("[data-tool]");
   if (!b) return;
+  if (WIDE.matches && progPick) { closeProg(); renderProg(); } // gereedschap gekozen: het bord luistert niet meer naar de kaart
   selectTool(b.dataset.tool);
 });
 
@@ -1531,6 +1588,7 @@ $("btn-rotate").addEventListener("click", () => {
   rotated = !rotated;
   try { localStorage.setItem(ROT_KEY, rotated ? "1" : "0"); } catch { /* opslag geblokkeerd */ }
   renderBoard();
+  renderPlayers();
 });
 
 // ---------- Instellingen voor het grote bord (het bord onthoudt ze en stuurt ze terug) ----------
