@@ -1825,7 +1825,7 @@ function startGame() {
   stopAttack(); defenders.clear(); // Noormannenaanval: overlay weg, geen beschermers
   stopVolcano(); // geen uitbarsting meer bezig
   Progress.stop(); Progress.renderMerchant(model, null); // voortgangskaarten: geen vliegende kaarten, geen koopman
-  initDice(); // nu pas de 3D-dobbelstenen (WebGL), zie initDice
+  setTimeout(Dice.warmup, 1200); // tijdens de overgang van menu naar bord
   DevCards.newGame(model, { enabled: !isBB() }); // stapel ontwikkelingskaarten volgens het menu (niet bij Burchten en Barbaren)
   sendDev();
   if (!withPhones) quickStart(); // testbord: startposities staan al, meteen dobbelen
@@ -2355,18 +2355,14 @@ function startRoll() {
     showToast(`${player.name} gooit ${d1} + ${d2} = ${d1 + d2}`);
     setTimeout(() => { if (gameStarted && phase === "busy") afterStartRoll(); }, 1400);
   };
-  if (throwDice(player, [d1, d2], () => { landed(); clearDiceSoon(); }, { exit: false })) return;
+  if (throwDice(player, [d1, d2], () => { landed(); clearDiceSoon(); })) return;
   landed();
 }
 
-// Stenen even laten liggen en dan wegvagen (zonder lichtdans)
+// Stenen even laten liggen en dan vervagen (zonder lichtdans)
 function clearDiceSoon() {
   clearAfterRoll();
-  afterRollTimers.push(setTimeout(() => { $("dice-layer").classList.add("vanish"); DiceFx.fadeLabel(); }, DICE_HOLD_MS + 400));
-  afterRollTimers.push(setTimeout(() => {
-    diceRoller?.hide();
-    $("dice-layer").classList.remove("vanish");
-  }, DICE_HOLD_MS + 400 + DICE_VANISH_MS));
+  afterRollTimers.push(setTimeout(() => Dice.fade(), DICE_HOLD_MS + 400));
 }
 
 function afterStartRoll() {
@@ -2555,7 +2551,7 @@ function roll() {
   // Ridder vóór het dobbelen: eerst de kaart en de struikrover afmaken
   if (DevCards.busy) { showToast("Even wachten: er wordt een ontwikkelingskaart gespeeld"); return; }
   if (Rover.choosing || Pirate.choosing) { showToast("Eerst de struikrover of zeerover verzetten, dan dobbelen"); return; }
-  // Het bord bepaalt de uitslag; de 3D-stenen worden zo gegooid dat ze daarop landen
+  // Het bord bepaalt de uitslag; de stenen worden zo gegooid dat ze daarop landen
   // Goudmaker (voortgangskaart): de speler heeft de rode en de gele steen zelf gekozen
   const gold = alchemist?.turn === turnSerial ? alchemist : null;
   alchemist = null;
@@ -2689,19 +2685,17 @@ function stopAttack() {
   BarbarianAttack.stop();
 }
 
-// Na de worp: stenen even laten liggen, verdwijnen (js/dice-fx.js), dan de dans over het bord + finale op de tegel(s)
-const DICE_HOLD_MS = 700;
-const DICE_VANISH_MS = 450; // gelijk aan de transition van .dice-layer in style.css
+// Na de worp: stenen even laten liggen, vervagen, en pas als ze weg zijn de dans over het bord + finale op de tegel(s)
+const DICE_HOLD_MS = 900;
 let afterRollTimers = [];
 
 function clearAfterRoll() {
   afterRollTimers.forEach(clearTimeout);
   afterRollTimers = [];
-  $("dice-layer").classList.remove("vanish");
   Glow.stop();
 }
 
-// wait: Promise (Noormannenaanval) waarop de lichtdans wacht; de stenen verdwijnen wel meteen
+// wait: Promise (Noormannenaanval) waarop de lichtdans wacht; de stenen vervagen wel meteen
 function afterRoll(sum, wait = null) {
   clearAfterRoll();
   // Bij een 7: na de lichtdans de rover laten verplaatsen door de speler die gooide
@@ -2726,30 +2720,13 @@ function afterRoll(sum, wait = null) {
   const opts = sum === 7
     ? { onDone: () => { if (gameStarted && phase === "rolled" && (!isBB() || Barbarians.awake)) moveRover({ pirate: isBB() }); } }
     : { onDone: markRolled };
-  // Volgorde: stenen verdwijnen en tegelijk begint de lichtdans op de tegels (Glow).
+  // Volgorde: stenen vervagen, daarna begint de lichtdans op de tegels (Glow).
   // (Het grote getal na de worp, "Inslag", is op verzoek weggehaald.)
   // Burchten en Barbaren, poort op de gebeurtenissteen: eerst vliegen de kaartruggen naar wie mag trekken
   const game = gameSerial;
   const glow = () => { if (gameStarted && gameSerial === game && phase === "rolled") drawProgress(() => Glow.play(sum, opts)); };
-  const showNumber = () => {
-    if (!wait) { glow(); return; }
-    wait.then(glow);
-  };
-  if (!diceRoller) { showNumber(); return; } // zonder 3D-stenen meteen het getal
-  // Eigen verdwijn-effect (wegzinken of rookwolk)
-  if (DiceFx.exit && !diceRoller.lost) {
-    afterRollTimers.push(setTimeout(() => {
-      const ms = DiceFx.vanish();
-      showNumber();
-      afterRollTimers.push(setTimeout(() => diceRoller.hide(), ms));
-    }, DICE_HOLD_MS));
-    return;
-  }
-  afterRollTimers.push(setTimeout(() => { $("dice-layer").classList.add("vanish"); DiceFx.fadeLabel(); showNumber(); }, DICE_HOLD_MS));
-  afterRollTimers.push(setTimeout(() => {
-    diceRoller.hide();
-    $("dice-layer").classList.remove("vanish");
-  }, DICE_HOLD_MS + DICE_VANISH_MS));
+  const next = () => { if (wait) wait.then(glow); else glow(); };
+  afterRollTimers.push(setTimeout(() => Dice.fade(next), DICE_HOLD_MS));
 }
 
 // ---------- Vulkaan (js/volcano.js) ----------
@@ -2812,32 +2789,11 @@ function volcanoHit(vid, shield) {
   renderPieces(); updatePoints(); sendBuilds(); checkSpecials();
 }
 
-// De lavasteen: één losse 3D-steen vanuit de hoek van de speler (effecten: komeetstaart in vuurkleur, vonken,
-// rookwolk). Zonder 3D-stenen meteen door.
+// De lavasteen: één losse steen vanuit de hoek van de speler; klaar als hij weer vervaagd is
 function throwVolcanoDie(player, value) {
   return new Promise((resolve) => {
-    initDice();
-    updateDiceView();
-    const g = diceGeometry();
-    if (!diceRoller || diceRoller.lost || !g) { setTimeout(resolve, 400); return; }
-    const [sx, sz] = SEAT_DIR[player?.seat] ?? [0, 1];
-    const from = Math.atan2(sz * diceRoller.hz, sx * diceRoller.hx);
-    let done = false;
-    const finish = () => {
-      if (done) return;
-      done = true;
-      clearTimeout(safety);
-      DiceFx.landed(0);
-      setTimeout(() => {
-        const ms = DiceFx.vanish();
-        setTimeout(() => { diceRoller?.hide(); resolve(); }, ms || 300);
-      }, DICE_HOLD_MS + 500);
-    };
-    const safety = setTimeout(() => { console.warn("Lavasteen gaf geen uitslag; spel gaat door"); diceRoller?.hide(); finish(); }, 12000);
-    diceRoller.onResult = finish;
-    DiceFx.begin({ aanloop: "komeet", landing: "vonken", exit: "rook", sum: 0, rare: false, slow: false }, { color: "#ff6a1a", seat: player?.seat });
-    Sea.pause(true); // weer aan in diceRoller.hide()
-    diceRoller.roll([value], { from, landR: g.landR, count: 1, lava: true });
+    const landed = () => afterRollTimers.push(setTimeout(() => Dice.fade(resolve), DICE_HOLD_MS + 300));
+    if (!throwDice(player, [value], landed, { lava: true })) setTimeout(resolve, 400);
   });
 }
 
@@ -2915,57 +2871,12 @@ function pirateVictims() {
   return Pirate.vertexIds().filter((id) => { const b = builds.get(id); return b && (b.kind === "dorp" || b.kind === "stad") && b.seat !== cur; });
 }
 
-// ---------- Dobbelstenen (3D, js/dice-roller.js) ----------
-// Formaat: een steen is ongeveer 0,42 tegelbreedte. Ze worden gegooid vanuit de hoek van de speler
-// en landen binnen het bord. Zonder internet/three.js valt het terug op alleen de tekst.
-const DIE_SIZE_IN_TILES = 0.42;
+// ---------- Dobbelstenen (js/dice.js) ----------
+// Gegooid vanuit de schermhoek van de speler; ze landen binnen het bord. Geen WebGL.
+const DIE_SIZE_IN_TILES = 0.26; // steen = 0,26 tegelbreedte
 const LAND_RADIUS = 3.0; // in tegelstralen vanaf het midden: ruim binnen het eiland
-const SEAT_DIR = { tl: [-1, -1], tr: [1, -1], bl: [-1, 1], br: [1, 1] };
-let diceRoller = null;
 
-function diceGeometry() {
-  const m = $("board").getScreenCTM();
-  if (!m || !innerWidth) return null;
-  const view = innerWidth / (DIE_SIZE_IN_TILES * 2 * m.a); // wereldbreedte van het scherm, 1 = steen (flat-top tegel = 2 breed)
-  return { view, landR: (LAND_RADIUS * m.a * view) / innerWidth };
-}
-
-function updateDiceView() {
-  const g = diceGeometry();
-  if (diceRoller && g) diceRoller.setView(g.view);
-}
-window.addEventListener("resize", updateDiceView);
-
-// De dobbelaar pas aanmaken als het spel begint (en opwarmen, anders hapert de eerste worp: shaders, textures,
-// natuurkunde), en weer weggooien bij terug naar het menu. Zo bestaat zijn WebGL-context nooit tijdens menu en
-// lobby, waar de zee zich opneemt (videozee, js/sea.js): de GPU heeft nooit twee zware WebGL-klussen tegelijk.
-function initDice() {
-  if (diceRoller || !window.DiceRoller || !gameStarted) return;
-  try {
-    // Kwaliteit: licht (standaard) of zwaar (oud); ?stenen=zwaar / ?stenen=licht, onthouden in localStorage
-    const q = new URLSearchParams(location.search).get("stenen");
-    if (q === "licht" || q === "zwaar") localStorage.setItem("hexbord-stenen", q);
-    diceRoller = new window.DiceRoller($("dice-layer"), { quality: localStorage.getItem("hexbord-stenen") || "licht" });
-    // De zee pauzeert zolang de stenen in beeld zijn (minder GPU-werk tegelijk, zie Sea.pause); hide() = stenen weg
-    const hide = diceRoller.hide.bind(diceRoller);
-    diceRoller.hide = (...a) => { Sea.pause(false); return hide(...a); };
-    DiceFx.attach(diceRoller); // effecten rond de worp (js/dice-fx.js)
-    updateDiceView();
-    setTimeout(() => diceRoller?.warmup?.(), 300);
-  } catch (err) {
-    console.warn("Dobbelstenen konden niet starten:", err);
-  }
-}
-window.addEventListener("dice-ready", initDice); // module later geladen dan de spelstart
-
-function disposeDice() {
-  if (!diceRoller) return;
-  try { diceRoller.dispose(); } catch (err) { console.warn("Dobbelstenen opruimen mislukt:", err); }
-  diceRoller = null;
-  Sea.pause(false); // een worp die nog liep had de zee gepauzeerd
-}
-
-// Tegels voor de tegelrimpel (js/dice-fx.js): schermpositie binnen #table
+// Tegels voor "Start het spel!" (js/start-fx.js): schermpositie binnen #table
 function fxTiles(filter) {
   const m = $("board").getScreenCTM();
   if (!m) return [];
@@ -2979,30 +2890,25 @@ function fxTiles(filter) {
     els: [$("board").querySelector(`.tile[data-tile="${t.id}"] image`), document.querySelector(`#tokens .token[data-tile="${t.id}"] .token-inner`)],
   }));
 }
-DiceFx.setTileSource(() => fxTiles((t) => Board.LAND.has(t.terrain)));
-
-// opts.exit = false: geen eigen verdwijn-effect (wie begint: de stenen vagen gewoon weg)
-function throwDice(player, values, onLanded, { exit = true } = {}) {
-  initDice();
-  diceRoller?.warmup?.(); // voor het geval de worp vóór het opwarmen komt
-  updateDiceView();
-  const g = diceGeometry();
-  if (!diceRoller || diceRoller.lost || !g) return false; // GPU-context kwijt: alleen de uitslag, spel gaat door
+// Stenen gooien; onLanded zodra ze stilliggen (altijd, ook als het tekenen hapert). false = kon niet, spel gaat door.
+function throwDice(player, values, onLanded, { lava = false } = {}) {
+  const m = $("board").getScreenCTM();
+  if (!m) return false;
   clearAfterRoll();
-  const sum = values[0] + values[1];
-  const fx = DiceFx.plan(sum, { exit });
-  const [sx, sz] = SEAT_DIR[player?.seat] ?? [0, 1];
-  // Richting van het midden naar de hoek; bij de windvlaag recht van de zijkant van de speler
-  const from = fx.sideways ? (sx > 0 ? 0 : Math.PI) : Math.atan2(sz * diceRoller.hz, sx * diceRoller.hx);
-  // Vangnet: komt er (door een hapering in de 3D-laag) geen uitslag, dan gaat het spel na 10 s toch door
-  let done = false;
-  const finish = () => { if (done) return; done = true; clearTimeout(safety); DiceFx.landed(sum); onLanded(); };
-  const safety = setTimeout(() => { console.warn("Dobbelstenen gaven geen uitslag; spel gaat door"); diceRoller.hide(); finish(); }, 12000);
-  diceRoller.onResult = finish;
-  DiceFx.begin(fx, { color: player?.color, seat: player?.seat });
-  Sea.pause(true); // weer aan in diceRoller.hide()
-  diceRoller.roll(values, { from, landR: g.landR, style: fx.style, slow: fx.slow, count: values.length }); // 3 = met gebeurtenissteen
-  return true;
+  const r = $("table").getBoundingClientRect(), seat = player?.seat ?? "br";
+  try {
+    return Dice.roll({
+      values, lava, onLanded,
+      unit: DIE_SIZE_IN_TILES * 2 * model.size * m.a, // flat-top tegel = 2 stralen breed
+      cx: m.e - r.left, cy: m.f - r.top,
+      corner: { x: seat[1] === "l" ? 0 : r.width, y: seat[0] === "t" ? 0 : r.height },
+      landR: LAND_RADIUS * model.size * m.a,
+    });
+  } catch (err) {
+    console.warn("Dobbelstenen konden niet rollen:", err);
+    Dice.clear();
+    return false;
+  }
 }
 
 // Eén knop: dobbelen, of (na 5 s) beurt eindigen
@@ -3103,8 +3009,7 @@ function goToMainMenu() {
   gameStarted = false;
   resetTurns();
   Sea.setShore(false);
-  disposeDice(); // WebGL-context weg zolang er niet gespeeld wordt
-  DiceFx.clear();
+  Dice.clear();
   TurnFx.stop();
   StartFx.stop();
   Rover.hide();

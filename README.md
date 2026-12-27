@@ -11,7 +11,7 @@ Een speelbord van zeshoeken voor projectie met een beamer op tafel. Het spel wor
 Telefoons verbinden met het bord via WebRTC (PeerJS) met roomcode of QR-code; er is geen eigen server.
 
 ## Lokaal openen
-Dubbelklik op `index.html` (de 3D-dobbelstenen en de telefoons hebben internet nodig). Of start een lokale server, bijv. `python -m http.server`.
+Dubbelklik op `index.html` (de telefoons hebben internet nodig). Of start een lokale server, bijv. `python -m http.server`.
 
 Sneltoetsen op het bord: **F** = fullscreen, **D** = coördinaten en hoekpunten, **spatie** = dobbelen / beurt eindigen, **R** = struikrover verzetten, **Esc** = annuleren.
 

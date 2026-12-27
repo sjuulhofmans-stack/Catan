@@ -1,6 +1,6 @@
 // Stresstest: n worpen achter elkaar met de echte spelflow (dobbelen → stenen → lichtdans → kaarten → beurt eindigen
 // → beurtwissel) en meten of de GPU het volhoudt. Bedoeld voor de beamerlaptop (Intel Iris Xe crashte vroeger bij
-// zee + 3D-dobbelstenen samen).
+// zee + de oude 3D-dobbelstenen in WebGL samen).
 //
 // Starten:  index.html?zee=video&stresstest=100   (of in de console: StressTest.run(100))
 // Burchten en Barbaren (uitbreiding in de instellingen): drie stenen, Noormannenschip + aanvallen, kaartruggen na een
@@ -10,7 +10,7 @@
 // Uitslag:  StressTest.report()  — ook na een crash/herladen, want elke worp wordt in localStorage bewaard.
 //
 // Zonder lopend spel start de test zelf een testbord (geen telefoons nodig). Bij de videozee wacht hij eerst in het
-// menu tot beide zeevideo's klaar zijn, zodat het spel draait zoals bedoeld (zee = video, alleen de stenen in WebGL).
+// menu tot beide zeevideo's klaar zijn, zodat het spel draait zoals bedoeld (zee = video).
 // Voortgang staat in de tabtitel ("Stresstest 37/100") en in de console; op het bord zelf komt geen tekst.
 const StressTest = (() => {
   const KEY = "hexbord-stresstest";
@@ -34,13 +34,12 @@ const StressTest = (() => {
   // ---------- Meten ----------
   function canvasName(el) {
     if (el.id === "sea") return "zee";
-    if (el.closest && el.closest("#dice-layer")) return "dobbelstenen";
     return el.id || "canvas";
   }
   function onLost(e) {
     const name = canvasName(e.target);
-    // Bewust: de videozee geeft zijn context zelf vrij, de dobbelaar bij terug naar het menu
-    const meant = (name === "zee" && Sea.debug.info().released) || (name === "dobbelstenen" && !gameStarted);
+    // Bewust: de videozee geeft zijn context zelf vrij
+    const meant = name === "zee" && Sea.debug.info().released;
     losses.push({ t: Date.now(), canvas: name, type: e.type, meant });
     if (!meant) console.warn(`Stresstest: WebGL ${e.type === "webglcontextlost" ? "KWIJT" : "terug"} (${name})`);
   }
@@ -60,7 +59,6 @@ const StressTest = (() => {
     return {
       zee: sea.front === "lite" ? "licht" : sea.front === "video" ? "video" : document.body.classList.contains("sea-fallback") ? "WEG" : "live",
       zeeWebGL: sea.gl,
-      stenen: !diceRoller ? "geen" : diceRoller.lost ? "KWIJT" : "ok",
     };
   }
 
@@ -92,7 +90,7 @@ const StressTest = (() => {
     const glow = $("glow");
     const attacks0 = isBB() ? Barbarians.attacks : 0;
     roll();
-    // stenen landen (dice-result) of de 12 s-vangnet in throwDice
+    // stenen landen (dice-result) of het vangnet in js/dice.js
     const landed = await until(() => diceResults > results0, 13000);
     // Burchten en Barbaren: eerst een eventuele aanval van de Noormannen (krachtmeting, plunderen, terugvaren)
     // en de kaartruggen van een poort; pas daarna begint de lichtdans (vandaar ook langer wachten op de dans)
@@ -148,7 +146,7 @@ const StressTest = (() => {
         data.rows.push(row);
         data.done = i;
         save(data);
-        if (!r.landed || row.webglKwijt || row.zee === "WEG" || row.stenen === "KWIJT") console.warn("Stresstest: probleem bij worp", row);
+        if (!r.landed || row.webglKwijt || row.zee === "WEG") console.warn("Stresstest: probleem bij worp", row);
         else if (i % 10 === 0) console.info(`Stresstest: ${i}/${n} goed (${row.fps} fps, langste frame ${row.maxMs} ms)`);
       }
       data.finished = !stopAsked;
@@ -173,7 +171,7 @@ const StressTest = (() => {
     const d = load();
     if (!d) { console.info("Nog geen stresstest gedaan"); return null; }
     const rows = d.rows || [];
-    const bad = rows.filter((r) => !r.landed || r.webglKwijt || r.zee === "WEG" || r.stenen === "KWIJT");
+    const bad = rows.filter((r) => !r.landed || r.webglKwijt || r.zee === "WEG");
     const sum = {
       gestart: d.start,
       zee: d.seaMode,

@@ -250,9 +250,7 @@ const Sea = (() => {
   let perfFrames = 0, perfStart = 0, perfChecked = false;
   const startTime = performance.now();
   let lastFrame = startTime;
-  let simTime = 0;       // zeetijd in s; loopt niet door tijdens een pauze, zodat de golven daarna gewoon verder gaan
-  let paused = false;    // pause(): tijdens een worp tekent de zee niet (zie pause hieronder)
-  let pauseTimer = null;
+  let simTime = 0;       // zeetijd in s
 
   function compile(type, src) {
     const s = gl.createShader(type);
@@ -355,19 +353,6 @@ const Sea = (() => {
     document.body.classList.remove("sea-fallback");
   }
 
-  // Pauze tijdens een 3D-worp: zee en dobbelstenen tegelijk in WebGL liet het GPU-proces op de Iris Xe soms
-  // crashen; na een paar crashes zet Chrome WebGL helemaal uit. Tijdens de pauze blijft het laatste beeld staan.
-  // Vangnet: na maxMs gaat de zee altijd weer verder.
-  function pause(on, maxMs = 15000) {
-    if (mode === "lite") return; // CSS-animaties: geen WebGL, dus niets te pauzeren
-    paused = on;
-    clearTimeout(pauseTimer);
-    if (on) pauseTimer = setTimeout(() => { paused = false; scheduleCheck(); }, maxMs);
-    if (mode !== "video") return;
-    if (on) abortRecording(); // nooit opnemen terwijl de dobbelstenen in WebGL tekenen
-    else scheduleCheck(500);
-  }
-
   function setupGL() {
     gl = canvas.getContext("webgl", { antialias: false, alpha: false, powerPreference: "high-performance" });
     if (!gl || gl.isContextLost()) { gl = null; return false; }
@@ -465,7 +450,6 @@ const Sea = (() => {
     const gap = now - lastFrame;
     const dt = Math.min(0.1, gap / 1000);
     lastFrame = now;
-    if (paused) { requestAnimationFrame(frame); return; } // laatste beeld blijft staan
     simTime += dt;
     shore += (shoreTarget - shore) * Math.min(1, dt * 0.9); // zacht in- en uitfaden
 
@@ -885,7 +869,7 @@ const Sea = (() => {
   function startRecording(scene, sig) {
     if (rec && rec.scene === scene && rec.sig === sig) return;
     abortRecording();
-    if (paused || document.visibilityState !== "visible") { scheduleCheck(2000); return; }
+    if (document.visibilityState !== "visible") { scheduleCheck(2000); return; }
     if (!ensureGL()) return;
     const type = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"].find((t) => MediaRecorder.isTypeSupported(t));
     if (!type) { videoFailures = 99; scheduleCheck(0); return; }
@@ -1025,5 +1009,5 @@ const Sea = (() => {
       clips: Object.fromEntries(Object.entries(clips).map(([k, c]) => [k, c && { valid: c.sig === sigOf(k), p0: c.p0.toFixed(2), duration: c.video.duration }])) }),
   };
 
-  return { init, setBoard, setFishgrounds, setShore, pause, resize: updateBoard, setMode, get mode() { return mode; }, debug };
+  return { init, setBoard, setFishgrounds, setShore, resize: updateBoard, setMode, get mode() { return mode; }, debug };
 })();

@@ -951,17 +951,12 @@ body:has(.rover-hint.show) .test-controls { filter: opacity(0); pointer-events: 
 .tile.dimmed image { filter: brightness(0.45) saturate(0.7); }
 .tile.dimmed-deep image { filter: brightness(0.32) saturate(0.6); } /* bij een 7 */
 
-/* ---------- 3D-dobbelstenen ---------- */
-.dice-layer {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  transition: opacity 0.45s ease, filter 0.45s ease, transform 0.45s ease;
-}
-/* Wegvagen na de worp; daarna begint de dans */
-.dice-layer.vanish { opacity: 0; filter: blur(8px); transform: scale(1.04); }
-/* Effecten rond de worp (js/dice-fx.js): onder en boven de stenen */
-.dicefx { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+/* ---------- Dobbelstenen (js/dice.js) ---------- */
+.dice-layer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.die, .die-shadow { position: absolute; left: 0; top: 0; will-change: transform; }
+.die-shadow { background: radial-gradient(circle, rgba(0, 0, 0, 0.75) 12%, rgba(0, 0, 0, 0.45) 20%, transparent 31%); }
+/* Schermvullende effectlagen: vulkaan en "Start het spel!" */
+.fx-layer { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
 #startfx { z-index: 8; } /* "Start het spel!" boven de beurtwissel en de spelersvakken */
 
 /* ---------- Testbord-knop (onderin het midden) ---------- */

@@ -6,7 +6,7 @@
   <title>De kolonisten van Gennep</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800;900&display=swap">
-  <link rel="stylesheet" href="css/style.css?v=171">
+  <link rel="stylesheet" href="css/style.css?v=173">
   <link rel="stylesheet" href="css/cards.css?v=134">
   <link rel="stylesheet" href="css/devcards.css?v=134">
   <link rel="stylesheet" href="css/treasures.css?v=140">
@@ -228,12 +228,10 @@
     <div id="bba-dark" aria-hidden="true"></div>
     <div id="rover-hint" class="rover-hint"><b>Rover verplaatsen</b><span>klik op een tegel</span><span>Esc = annuleren</span></div>
 
-    <!-- 3D-dobbelstenen boven het bord (canvas wordt door js/dice-roller.js toegevoegd), met effecten eronder en erboven (js/dice-fx.js) -->
-    <canvas id="dicefx-under" class="dicefx" aria-hidden="true"></canvas>
+    <!-- Dobbelstenen boven het bord (js/dice.js zet er per worp een klein canvas per steen in) -->
     <div id="dice-layer" class="dice-layer" aria-hidden="true"></div>
-    <canvas id="dicefx-over" class="dicefx" aria-hidden="true"></canvas>
     <!-- Vulkaan barst uit: lava, rots, vuurbal (js/volcano.js) -->
-    <canvas id="volcanofx" class="dicefx" aria-hidden="true"></canvas>
+    <canvas id="volcanofx" class="fx-layer" aria-hidden="true"></canvas>
 
     <section class="player-panel corner-tl" data-seat="tl"></section>
     <section class="player-panel corner-tr" data-seat="tr"></section>
@@ -247,7 +245,7 @@
     <!-- Beurtwissel: lichtkomeet + banier (js/turn-fx.js), boven bord en vakken -->
     <canvas id="turnfx" aria-hidden="true"></canvas>
     <!-- "Start het spel!" na de opbouw (js/start-fx.js): dreun, linten, confetti, vuurwerk; boven alles -->
-    <canvas id="startfx" class="dicefx" aria-hidden="true"></canvas>
+    <canvas id="startfx" class="fx-layer" aria-hidden="true"></canvas>
 
     <!-- Zijmenu: schuift uit als de muis de linkerrand raakt -->
     <nav id="side-menu" class="side-menu" aria-label="Spelmenu">
@@ -300,7 +298,7 @@
   <script src="js/board.js?v=171"></script>
   <script src="js/mapgen.js?v=172"></script>
   <script src="js/fishgrounds.js?v=134"></script>
-  <script src="js/sea.js?v=142"></script>
+  <script src="js/sea.js?v=173"></script>
   <script src="js/boat-types.js?v=134"></script>
   <script src="js/boats.js?v=134"></script>
   <script src="js/glow.js?v=171"></script>
@@ -315,16 +313,15 @@
   <script src="js/treasures.js?v=167"></script>
   <script src="js/lobby.js?v=134"></script>
   <script src="js/settings.js?v=148"></script>
-  <script src="js/dice-fx.js?v=134"></script>
+  <script src="js/dice.js?v=173"></script>
   <script src="js/start-fx.js?v=134"></script>
   <script src="js/music.js?v=151"></script>
   <script src="js/barbarians.js?v=164"></script>
   <script src="js/barbarian-attack.js?v=157"></script>
   <script src="js/progress.js?v=161"></script>
   <script src="js/volcano.js?v=171"></script>
-  <script src="js/main.js?v=171"></script>
-  <script src="js/stress-test.js?v=167"></script>
+  <script src="js/main.js?v=173"></script>
+  <script src="js/stress-test.js?v=173"></script>
   <script src="js/fit.js?v=134"></script>
-  <script type="module" src="js/dice-roller.js?v=171"></script>
 </body>
 </html>
