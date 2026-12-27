@@ -3,6 +3,9 @@
 // Het versienummer rekent updates.js zelf uit (onderste blok = versie 1), dus nooit een blok ertussenuit halen.
 // Geschreven voor de vrienden die meespelen: gewone taal, geen techniek.
 window.UPDATES = [
+  { d: "2026-12-27", t: "Hoogstens drie van elk", w: "In de kaarteditor leg je per kaart maximaal 3 Dwaalbossen en 3 Slapende Reuzen.", p: [
+    "Bij de tegel zie je hoeveel je er al hebt gelegd, bijvoorbeeld 2/3",
+    "Zijn ze op, dan wordt de teller rood"] },
   { d: "2026-12-27", t: "Wat is er nieuw?", w: "Je kunt nu zelf volgen wat er aan het spel verandert.", p: [
     "Nieuwe knop rechtsboven in het hoofdmenu",
     "Alle versies vanaf het allereerste bord, de nieuwste bovenaan"] },
