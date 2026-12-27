@@ -909,17 +909,6 @@ const Editor = (() => {
     }
   }
 
-  // Voorbeeld in het palet: land boven, zee onder, haak om een hoek
-  function fishPreview() {
-    const s = el("svg", { viewBox: "-0.62 -0.5 1.24 1", class: "ed-harbor-preview" });
-    s.append(el("polygon", { class: "ed-preview-sea", points: "-0.62,0.5 0.62,0.5 0.62,-0.5 -0.62,-0.5" }));
-    const P = [{ x: -0.433, y: -0.3 }, { x: 0, y: -0.05 }, { x: 0.433, y: -0.3 }];
-    const g = FishGrounds.shape(P, { x: 0, y: -0.55 }, 0.62);
-    s.append(el("polygon", { class: "ed-preview-land", points: "-0.62,-0.5 0.62,-0.5 0.62,-0.41 0.433,-0.3 0,-0.05 -0.433,-0.3 -0.62,-0.41" }));
-    s.append(el("path", { class: "ed-fish-band", d: FishGrounds.roundPath(g.band, g.r) }));
-    return s;
-  }
-
   // ---------- Schatten: kruising in zee (js/treasures.js) ----------
   // Regels: geen land of mist aan de kruising (een rand van de kust af), minstens één zeevak eraan, en
   // twee schatten liggen nooit naast elkaar. In het spel verborgen tot een boot ertegen komt te liggen.
@@ -1006,15 +995,6 @@ const Editor = (() => {
       else { t.node?.classList.add("lift"); setTimeout(() => t.node?.remove(), 350); }
     }
   }
-  function treasurePreview() {
-    const s = el("svg", { viewBox: "-0.62 -0.5 1.24 1", class: "ed-harbor-preview" });
-    s.append(el("polygon", { class: "ed-preview-sea", points: "-0.62,0.5 0.62,0.5 0.62,-0.5 -0.62,-0.5" }));
-    const chest = el("g", { transform: "translate(0 0.02) scale(0.0068)" });
-    chest.innerHTML = Treasures.chestSvg(false);
-    s.append(chest);
-    return s;
-  }
-
   // ---------- Havens automatisch leggen (knop "Havens leggen") ----------
   // Regels: van elke grondstof minstens één 2:1-haven, minstens vier 3:1-havens, nooit twee havens
   // op een gedeeld hoekpunt, en een 2:1-haven ligt niet aan een tegel van die grondstof.
@@ -1191,14 +1171,15 @@ const Editor = (() => {
   const HOTKEYS = [...TILES.filter((t) => t.kind === "land" && t.id !== "dwaalbos").map((t) => t.id), "zee"];
   const hotLabel = (id) => { if (id === "mist") return "M"; if (id === "dwaalbos") return "B"; const i = HOTKEYS.indexOf(id); return i < 0 ? "" : String((i + 1) % 10); };
 
-  function harborPreview(type) {
-    const s = el("svg", { viewBox: "-0.62 -0.5 1.24 1", class: "ed-harbor-preview" });
-    Board.ensureHarborDefs(s);
-    s.append(el("polygon", { class: "ed-preview-sea", points: "-0.62,0.5 0.62,0.5 0.62,0.12 -0.62,0.12" }));
-    s.append(el("polygon", { class: "ed-preview-land", points: "-0.62,-0.5 0.62,-0.5 0.62,0.12 -0.62,0.12" }));
-    const { pier, badge } = Board.drawHarbor({ x: 0, y: 0.12, nx: 0, ny: 1, type }, { size: 1, cls: "pv" });
-    s.append(pier, badge);
-    return s;
+  // Palet: alles is een zeshoek. Zee = golfjes, haven = steigers met bordje, vis en schat = symbool op water.
+  function paletteIcon(t) {
+    if (t.kind === "sea") return `<path d="M22 34q9-9 18 0t18 0 18 0M22 54q9-9 18 0t18 0 18 0" fill="none" stroke="#bfe6f5" stroke-width="5" stroke-linecap="round"/>`;
+    if (t.kind === "fish") return `<path d="M20 44q24-26 48 0l12-11v22L68 44q-24 26-48 0z" fill="#d9f1f6"/><circle cx="33" cy="41" r="3.5" fill="#1d4d66"/>`;
+    if (t.kind === "treasure") return `<path d="M27 40q0-16 23-16t23 16v24H27z" fill="#8a4f21" stroke="#e2c06c" stroke-width="4"/><path d="M27 42h46" stroke="#e2c06c" stroke-width="4"/><rect x="44" y="37" width="12" height="13" rx="2" fill="#f0d48a"/>`;
+    const sign = t.type === "algemeen"
+      ? `<text x="50" y="56" text-anchor="middle" font-size="25" font-weight="800" fill="#3a1d0c">3:1</text>`
+      : `<image href="${tileSrc(t.type, 1)}" x="31" y="30.5" width="38" height="33"/>`;
+    return `<path d="M0 0H100V27H0z" fill="#6d8f4e"/><path d="M27 27v46M73 27v46" stroke="#a9713a" stroke-width="8"/><circle cx="50" cy="47" r="24" fill="#f3e6c4" stroke="#5a3d1f" stroke-width="3"/>${sign}`;
   }
 
   function renderPalette() {
@@ -1212,20 +1193,31 @@ const Editor = (() => {
         b.className = "ed-swatch";
         b.dataset.terrain = t.id;
         b.title = t.kind === "harbor" ? `Haven ${t.name}` : hot ? `${t.name} (${hot})` : t.name;
-        // Voorbeeld: kust met twee zijden, zee als water, haven als steiger met bordje
-        const preview = ["land", "coast", "mist"].includes(t.kind) ? tileSrc(t.id, t.kind === "coast" ? 8 : 1) : null;
+        const img = ["land", "coast", "mist"].includes(t.kind)
+          ? `<img alt="" draggable="false" src="${tileSrc(t.id, t.kind === "coast" ? 8 : 1)}">`
+          : `<svg class="ed-swatch-hex" viewBox="0 0 100 87">${paletteIcon(t)}</svg>`;
         b.innerHTML = `
-          <span class="ed-swatch-img">${preview ? `<img alt="" draggable="false" src="${preview}">` : t.kind === "sea" ? `<span class="ed-swatch-water"></span>` : ""}</span>
+          <span class="ed-swatch-img">${img}</span>
           <span class="ed-swatch-name"></span>
           ${hot ? `<span class="ed-swatch-key">${hot}</span>` : ""}
           <span class="ed-swatch-count"></span>`;
-        if (t.kind === "harbor") b.querySelector(".ed-swatch-img").append(harborPreview(t.type));
-        if (t.kind === "fish") { b.querySelector(".ed-swatch-img").append(fishPreview()); b.title = "Visgrond (om een buitenhoek of in een inham van de kust)"; }
-        if (t.kind === "treasure") { b.querySelector(".ed-swatch-img").append(treasurePreview()); b.title = "Schat (op een kruising in zee, verborgen tot een boot hem vindt)"; }
+        if (t.kind === "fish") b.title = "Visgrond (om een buitenhoek of in een inham van de kust)";
+        if (t.kind === "treasure") b.title = "Schat (op een kruising in zee, verborgen tot een boot hem vindt)";
         b.querySelector(".ed-swatch-name").textContent = t.name;
         b.addEventListener("click", () => select(selected === t.id ? null : t.id));
         wrap.append(b);
       }
+    }
+    fitPalette();
+  }
+
+  // Vijf tegels naast elkaar; past dat niet in de hoogte (meer tegels, melding in beeld), dan meer kolommen
+  function fitPalette() {
+    const pals = $("ed-pals");
+    if (!pals.clientHeight) return; // scenario's staan open
+    for (let c = 5; c <= 12; c++) {
+      pals.style.setProperty("--cols", c);
+      if (pals.scrollHeight <= pals.clientHeight + 1) break;
     }
   }
 
@@ -1287,12 +1279,8 @@ const Editor = (() => {
   }
 
   function renderMapName() {
-    // Alleen de naam van het scenario, klein onder de titel. Zonder naam blijft de regel
-    // wel ruimte innemen (onzichtbaar), anders schuift de kolom omlaag zodra er een naam komt.
-    const line = $("ed-mapname");
-    line.textContent = mapName || " ";
-    if (mapName) line.textContent = "Scenario: " + mapName;
-    line.style.visibility = mapName ? "" : "hidden";
+    // Alleen de naam van het scenario, klein naast de titel (title: de hele naam als hij niet past)
+    $("ed-mapname").textContent = $("ed-mapname").title = mapName;
   }
 
   // ---------- Aanwijzen: spooktegel op een leeg vak, spookhaven op een rand ----------
@@ -1942,11 +1930,13 @@ const Editor = (() => {
   // ---------- Acties ----------
   let clearArmed = null;
   function bindActions() {
+    new ResizeObserver(fitPalette).observe($("ed-pals"));
+    document.fonts?.ready.then(fitPalette);
     const clearBtn = $("ed-clear");
     clearBtn.addEventListener("click", () => {
       if (!placed.size && !harbors.size) return;
       if (!clearArmed) {
-        clearBtn.textContent = "Zeker weten?";
+        clearBtn.querySelector("span").textContent = "Zeker?";
         clearBtn.classList.add("armed");
         clearArmed = setTimeout(disarm, 2500);
         return;
@@ -1962,7 +1952,7 @@ const Editor = (() => {
     function disarm() {
       clearTimeout(clearArmed);
       clearArmed = null;
-      clearBtn.textContent = "Leegmaken";
+      clearBtn.querySelector("span").textContent = "Leeg";
       clearBtn.classList.remove("armed");
     }
 
@@ -2018,7 +2008,7 @@ const Editor = (() => {
 
     $("ed-fullscreen").addEventListener("click", toggleFullscreen);
     document.addEventListener("fullscreenchange", () => {
-      $("ed-fullscreen").textContent = document.fullscreenElement ? "Venster" : "Fullscreen";
+      $("ed-fullscreen").querySelector("span").textContent = document.fullscreenElement ? "Venster" : "Scherm";
       Sea.resize();
     });
     window.addEventListener("resize", () => Sea.resize());
