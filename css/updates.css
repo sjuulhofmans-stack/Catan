@@ -33,8 +33,12 @@
   flex: 1; min-height: 0;
   margin: 0; padding: 0; list-style: none;
   display: flex; flex-direction: column; gap: calc(12 * var(--m));
-  overflow: hidden;
+  overflow: hidden auto; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: var(--mm-line) var(--mm-card);
+  padding-right: calc(10 * var(--m)); /* ruimte tussen tekst en schuifbalk */
 }
+.up-list:focus { outline: none; }
+.up-list:focus-visible { outline: calc(2 * var(--m)) solid #fff3c4; }
 .up-item {
   flex: none;
   padding: calc(12 * var(--m)) calc(16 * var(--m));
@@ -43,7 +47,6 @@
   border-radius: calc(6 * var(--m));
   font: 400 calc(15 * var(--m)) / 1.4 system-ui, -apple-system, "Segoe UI", sans-serif; /* Cinzel heeft alleen hoofdletters */
 }
-.up-item[hidden] { display: none; }
 .up-head { display: flex; justify-content: space-between; align-items: baseline; color: var(--mm-muted); font-size: calc(14 * var(--m)); }
 .up-nr { color: var(--mm-gold); font-weight: 700; }
 .up-item h3 { margin: calc(2 * var(--m)) 0 calc(4 * var(--m)); font: 700 calc(19 * var(--m)) / 1.25 Cinzel, Georgia, serif; }
@@ -51,15 +54,23 @@
 .up-points { margin: calc(6 * var(--m)) 0 0; padding-left: calc(18 * var(--m)); color: var(--mm-muted); }
 .up-points li::marker { color: var(--mm-line); }
 
-.up-nav { display: flex; align-items: center; justify-content: space-between; gap: calc(8 * var(--m)); }
-.up-nav .mm-btn { padding: 0 calc(14 * var(--m)); }
-#up-page { min-width: calc(74 * var(--m)); text-align: center; font-size: calc(16 * var(--m)); font-weight: 700; color: var(--mm-gold); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Naar boven: zweeft rechtsonder over de lijst */
+.mm-icon.up-totop {
+  top: auto; bottom: calc(36 * var(--m)); right: calc(46 * var(--m));
+  background: #d9b25a; color: #2a140a; border-color: #f0d48a;
+  box-shadow: 0 calc(4 * var(--m)) calc(14 * var(--m)) rgba(0, 0, 0, 0.6);
+  visibility: hidden; transform: translateY(calc(100% + 40 * var(--m)));
+  transition: transform 0.25s ease, visibility 0s linear 0.25s;
+}
+.mm-icon.up-totop:hover { background: #e6c26d; }
+.mm-icon.up-totop.show { visibility: visible; transform: none; transition: transform 0.25s ease, visibility 0s; }
 
 @media (max-aspect-ratio: 4/5) {
   .mm-icon.btn-updates { right: calc(34 * var(--m) + 2 * var(--mm-h)); }
   .up-layer { padding: 0; }
   .up-panel { padding: calc(14 * var(--m)); gap: calc(12 * var(--m)); border-left: none; width: 100%; }
+  .mm-icon.up-totop { right: calc(32 * var(--m)); bottom: calc(26 * var(--m)); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .up-layer, .up-layer.open, .up-panel { transition: none; }
+  .up-layer, .up-layer.open, .up-panel, .mm-icon.up-totop, .mm-icon.up-totop.show { transition: none; }
 }

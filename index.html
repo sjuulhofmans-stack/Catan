@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="css/treasures.css?v=140">
   <link rel="stylesheet" href="css/progress.css?v=161">
   <link rel="stylesheet" href="css/cities.css?v=165">
-  <link rel="stylesheet" href="css/updates.css?v=183">
+  <link rel="stylesheet" href="css/updates.css?v=186">
 </head>
 <body>
   <canvas id="sea" aria-hidden="true"></canvas>
@@ -37,14 +37,8 @@
         <h2 id="up-title">Updates</h2>
         <button id="up-close" type="button" class="mm-icon" aria-label="Sluiten" title="Sluiten"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
       </div>
-      <ol id="up-list" class="up-list"></ol>
-      <div class="up-nav">
-        <button id="up-first" type="button" class="mm-btn" aria-label="Nieuwste versie" title="Nieuwste versie">«</button>
-        <button id="up-newer" type="button" class="mm-btn">Nieuwer</button>
-        <span id="up-page" aria-live="polite"></span>
-        <button id="up-older" type="button" class="mm-btn">Ouder</button>
-        <button id="up-last" type="button" class="mm-btn" aria-label="Eerste versie" title="Eerste versie">»</button>
-      </div>
+      <ol id="up-list" class="up-list" tabindex="0" aria-labelledby="up-title"></ol>
+      <button id="up-totop" type="button" class="mm-icon up-totop" aria-label="Naar boven" title="Naar boven"><svg viewBox="0 0 24 24" aria-hidden="true"><path stroke-linejoin="round" d="M12 20V5M5.5 11.5L12 5l6.5 6.5"/></svg></button>
     </aside>
   </div>
 
@@ -354,7 +348,7 @@
   <script src="js/reus.js?v=182"></script>
   <script src="js/main.js?v=182"></script>
   <script src="js/updates-data.js?v=185"></script>
-  <script src="js/updates.js?v=183"></script>
+  <script src="js/updates.js?v=186"></script>
   <script src="js/stress-test.js?v=173"></script>
   <script src="js/fit.js?v=134"></script>
 </body>
