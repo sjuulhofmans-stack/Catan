@@ -623,6 +623,13 @@ body.sea-fallback .fish-band { display: inline; }
 }
 
 /* ---------- Weer (js/weather.js) en leven op de tegels (js/tile-life.js) ---------- */
+/* Slapende Reus (js/reus.js): lijf onder de fiches, armen erboven; dimmen net als de tegels */
+#reusnap, #reusarm { position: absolute; inset: 0; pointer-events: none; }
+#reusnap canvas, #reusarm canvas { position: absolute; opacity: 0; transition: opacity 0.8s ease, filter 0.35s ease; }
+#reusnap canvas.on, #reusarm canvas.on { opacity: 1; }
+:is(#reusnap, #reusarm) canvas.dimmed { filter: brightness(0.45) saturate(0.7); }
+:is(#reusnap, #reusarm) canvas.dimmed-deep { filter: brightness(0.32) saturate(0.6); }
+
 #mist,
 #life,
 #weather {

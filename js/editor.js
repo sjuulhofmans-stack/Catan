@@ -31,7 +31,7 @@ const Editor = (() => {
       ["hout", "Hout"], ["wol", "Wol"], ["graan", "Graan"], ["steen", "Steen"], ["erts", "Erts"],
     ].map(([id, name]) => ({ id, name, kind: "land", count: 6, group: "basis" })),
     ...[
-      ["goud", "Goud"], ["woestijn", "Woestijn"], ["meer", "Meer"], ["vulkaan", "Vulkaan"], ["dwaalbos", "Dwaalbos"],
+      ["goud", "Goud"], ["woestijn", "Woestijn"], ["meer", "Meer"], ["vulkaan", "Vulkaan"], ["dwaalbos", "Dwaalbos"], ["reus", "Reus"],
     ].map(([id, name]) => ({ id, name, kind: "land", count: 6, group: "speciaal" })),
     // Mist: verborgen tegel; in het spel trekt de mist op en ligt er een basistegel of goud onder
     { id: "mist", name: "Mist", kind: "mist",  count: 1,  group: "speciaal" },
@@ -1013,7 +1013,7 @@ const Editor = (() => {
       const key = keyOf(h.q + dq, h.r + dr);
       if (!isLand(key)) continue;
       const c = Hex.toPixel({ q: h.q + dq, r: h.r + dr }, SIZE);
-      if (pts.some((p) => Math.abs(Math.hypot(p.x - c.x, p.y - c.y) - SIZE) < 0.05 * SIZE)) { const k = placed.get(key).terrain; out.add(k === "dwaalbos" ? "hout" : k); } // Dwaalbos geeft hout
+      if (pts.some((p) => Math.abs(Math.hypot(p.x - c.x, p.y - c.y) - SIZE) < 0.05 * SIZE)) { const k = placed.get(key).terrain; out.add(k === "dwaalbos" ? "hout" : k === "reus" ? "steen" : k); } // Dwaalbos geeft hout, de Slapende Reus steen
     }
     return out;
   }
@@ -1167,9 +1167,9 @@ const Editor = (() => {
   }
 
   // ---------- Paneel ----------
-  // Sneltoetsen: 1-9 voor land, 0 voor zee, M voor mist
-  const HOTKEYS = [...TILES.filter((t) => t.kind === "land" && t.id !== "dwaalbos").map((t) => t.id), "zee"];
-  const hotLabel = (id) => { if (id === "mist") return "M"; if (id === "dwaalbos") return "B"; const i = HOTKEYS.indexOf(id); return i < 0 ? "" : String((i + 1) % 10); };
+  // Sneltoetsen: 1-9 voor land, 0 voor zee, M voor mist, B voor Dwaalbos, R voor de Slapende Reus
+  const HOTKEYS = [...TILES.filter((t) => t.kind === "land" && t.id !== "dwaalbos" && t.id !== "reus").map((t) => t.id), "zee"];
+  const hotLabel = (id) => { if (id === "mist") return "M"; if (id === "dwaalbos") return "B"; if (id === "reus") return "R"; const i = HOTKEYS.indexOf(id); return i < 0 ? "" : String((i + 1) % 10); };
 
   // Palet: alles is een zeshoek. Zee = effen water (CSS), haven = steigers met bordje, vis en schat = symbool op water.
   function paletteIcon(t) {
@@ -1521,7 +1521,7 @@ const Editor = (() => {
   // Kleine kaart als voorbeeld in de lijst
   const THUMB_COLORS = {
     hout: "#2f6b3a", wol: "#8fc25a", graan: "#e2b93b", steen: "#c4622d", erts: "#7d7f8c",
-    goud: "#f2c94c", woestijn: "#d9c08c", meer: "#4aa3c9", vulkaan: "#6b2a22", dwaalbos: "#8a5a22", kust: "#3d8fae", zee: "#1d4f6e",
+    goud: "#f2c94c", woestijn: "#d9c08c", meer: "#4aa3c9", vulkaan: "#6b2a22", dwaalbos: "#8a5a22", reus: "#b75a2f", kust: "#3d8fae", zee: "#1d4f6e",
   };
 
   function thumbnail(map) {
@@ -2026,6 +2026,7 @@ const Editor = (() => {
       if (n >= 0 && n <= 9 && HOTKEYS[(n + 9) % 10]) select(HOTKEYS[(n + 9) % 10]); // 1-9 land, 0 zee
       else if (e.key === "m" || e.key === "M") select("mist");
       else if (e.key === "b" || e.key === "B") select("dwaalbos");
+      else if (e.key === "r" || e.key === "R") select("reus");
       else if (e.key === "f" || e.key === "F") toggleFullscreen();
     });
   }

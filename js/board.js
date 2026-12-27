@@ -5,7 +5,7 @@ const Board = (() => {
   const SVG_NS = "http://www.w3.org/2000/svg";
 
   // Landtypen (alles wat geen zee/kust is). Alleen landtegels krijgen hoekpunten en randen.
-  const LAND = new Set(["hout", "wol", "graan", "steen", "erts", "goud", "woestijn", "meer", "vulkaan", "dwaalbos"]);
+  const LAND = new Set(["hout", "wol", "graan", "steen", "erts", "goud", "woestijn", "meer", "vulkaan", "dwaalbos", "reus"]);
   // Misttegel: verborgen; bij het onthullen wordt het een van deze typen
   const MIST = "mist";
   const MIST_REVEALS = ["hout", "wol", "graan", "steen", "erts", "goud"];
@@ -294,7 +294,7 @@ const Board = (() => {
     return g;
   }
 
-  // Terrein, variant en fiche van een tegel opnieuw neerleggen (Dwaalbos: twee tegels zijn omgewisseld)
+  // Terrein, variant en fiche van een tegel opnieuw neerleggen (Dwaalbos: twee tegels omgewisseld; Slapende Reus: fiches gehusseld)
   function refreshTile(svg, tokenSvg, t) {
     const g = svg.querySelector(`.tile[data-tile="${t.id}"]`);
     if (g) { g.dataset.terrain = t.terrain; g.querySelector("image")?.setAttribute("href", `${TILE_PATH}${t.terrain}_${t.variant}.webp`); }

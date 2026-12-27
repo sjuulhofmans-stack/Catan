@@ -28,7 +28,7 @@ function renderMapChoice() {
 // standaardbord = alleen de vorm (3-4-5-4-3), want dat wordt elke keer willekeurig gelegd
 const THUMB_COLORS = {
   hout: "#2f6b3a", wol: "#8fc25a", graan: "#e2b93b", steen: "#c4622d", erts: "#7d7f8c",
-  goud: "#f2c94c", woestijn: "#d9c08c", meer: "#4aa3c9", vulkaan: "#6b2a22", dwaalbos: "#8a5a22", mist: "#dfe6ea",
+  goud: "#f2c94c", woestijn: "#d9c08c", meer: "#4aa3c9", vulkaan: "#6b2a22", dwaalbos: "#8a5a22", reus: "#b75a2f", mist: "#dfe6ea",
 };
 const THUMB_SEA = "#1f5577"; // donkerder dan een meer, zodat zee en meer niet door elkaar lopen
 function renderMapThumb() {
@@ -121,6 +121,7 @@ let plunderPending = null;   // { seat, options: [stad-id], resolve } de host ki
 let volcanoBusy = false;     // vulkaan barst uit (sectie "Vulkaan"): niet bouwen, geen beurt eindigen
 let volcanoNow = null;       // { tile, n } welke vulkaan en welke hoek (voor de host)
 let wanderBusy = false;      // het Dwaalbos gaat zo op pad of loopt (sectie "Dwaalbos"): niet bouwen, geen beurt eindigen
+let giantBusy = false;       // derde 7: de Slapende Reus wordt zo wakker of is wakker (sectie "Slapende Reus"): niet bouwen, geen beurt eindigen
 let turnSerial = 0;    // telt elke beurtwissel; ongedaan maken en weghalen alleen binnen de huidige beurt (staat hier: sendBuilds gebruikt hem al bij het laden)
 // Hostinstelling "stukken tonen" (zie sendHostSettings; staat hier: sendBoardToHost draait al bij het laden)
 const SHOW_PIECES_KEY = "hexbord-stukken-tonen";
@@ -376,6 +377,7 @@ function handleHostMessage(msg) {
   if (attackBusy) { rejectHost("Even wachten: de Noormannen vallen aan"); return; }
   if (volcanoBusy) { rejectHost("Even wachten: de vulkaan barst uit"); return; }
   if (wanderBusy) { rejectHost("Even wachten: het Dwaalbos gaat op pad"); return; }
+  if (giantBusy) { rejectHost("Even wachten: de reus is wakker"); return; }
   if (phase === "startroll" || phase === "busy") { rejectHost("Eerst wordt gedobbeld wie begint"); return; }
   if (msg.type === "dev") { playDevCard(msg.card); return; }
   if (msg.type === "prog") { playProgressCard(msg); return; }
@@ -747,7 +749,7 @@ function handleKnight(msg, cur) {
 //   Overloper, Gezant, Samenzwering, Koopman, en de puntenkaarten Drukpers en Handvest (elk één keer).
 //   De kaart vliegt eerst open naar het midden (DevCards.playProgress), bij de landing gebeurt het effect.
 const TRACK_NAMES = ["handel", "politiek", "wetenschap"];
-const PROG_RESOURCES = new Set(["hout", "wol", "graan", "steen", "erts", "dwaalbos"]); // koopman: alleen op een grondstoftegel
+const PROG_RESOURCES = new Set(["hout", "wol", "graan", "steen", "erts", "dwaalbos", "reus"]); // koopman: alleen op een grondstoftegel
 const PROG_POINTS = new Set(["drukpers", "handvest"]);
 
 // Bericht improve { track } van de host: stad van de speler aan de beurt een niveau verbeteren
@@ -1726,6 +1728,7 @@ window.board = model; // handig om in de console te bekijken
 Boats.init($("boats"), $("board"), model);
 SeaLife.init($("sealife"), $("board"), model);
 Dwaalbos.init($("dwaalfx"), $("board"));
+Reus.init({ svg: $("board"), tokenSvg: $("tokens"), napBox: $("reusnap"), armBox: $("reusarm"), fx: $("reusfx"), low: $("reuslaag") });
 Glow.init($("glow"), $("board"), $("tokens"), model);
 TurnFx.init($("turnfx"));
 Rover.init($("rover"), $("board"), model, $("rover-hint"));
@@ -1829,6 +1832,8 @@ function startGame() {
   stopAttack(); defenders.clear(); // Noormannenaanval: overlay weg, geen beschermers
   stopVolcano(); // geen uitbarsting meer bezig
   stopWander();  // en geen wandelend bos
+  giantBusy = false;
+  Reus.start(model); // de Slapende Reus slaapt weer diep
   Progress.stop(); Progress.renderMerchant(model, null); // voortgangskaarten: geen vliegende kaarten, geen koopman
   setTimeout(Dice.warmup, 1200); // tijdens de overgang van menu naar bord
   DevCards.newGame(model, { enabled: !isBB() }); // stapel ontwikkelingskaarten volgens het menu (niet bij Burchten en Barbaren)
@@ -2231,6 +2236,7 @@ function broadcastState() {
     // Vulkaan barst uit: busy = niets bouwen; tile + n (hoek, zodra de lavasteen ligt) om het steentje te laten gloeien
     volcano: volcanoBusy ? { busy: true, tile: volcanoNow?.tile ?? null, n: volcanoNow?.n ?? null } : null,
     wander: wanderBusy, // het Dwaalbos loopt: niets bouwen
+    giants: Reus.count ? { busy: giantBusy, n: Reus.levels() } : null, // Slapende Reus: gegooide zevens per reus
   });
   renderTestControls();
 }
@@ -2269,6 +2275,9 @@ function renderTestControls() {
     btn.disabled = true;
   } else if (wanderBusy) {
     setButtonText(btn, "Beurt eindigen", "het Dwaalbos gaat op pad");
+    btn.disabled = true;
+  } else if (giantBusy) {
+    setButtonText(btn, "Beurt eindigen", "de reus is wakker");
     btn.disabled = true;
   } else if (treasureRoads > 0 && Lobby.getSlots().host) {
     setButtonText(btn, "Beurt eindigen", `eerst ${treasureRoads === 2 ? "2 straten" : "1 straat"} van de schat`);
@@ -2317,7 +2326,7 @@ function endTurn() {
   if (plunderPending && !Lobby.getSlots().host) choosePlunder(plunderPending.options[0]); // geen host meer: dan de eerste stad
   if (attackBusy || Barbarians.busy && Barbarians.pos >= 7) { showToast("Even wachten: de Noormannen vallen aan"); return; }
   if (volcanoBusy) { showToast("Even wachten: de vulkaan barst uit"); return; }
-  if (wanderBusy) return; // het Dwaalbos loopt nog
+  if (wanderBusy || giantBusy) return; // het Dwaalbos loopt nog, of de reus is wakker
   if (treasureRoads > 0 && Lobby.getSlots().host) {
     showToast(`Eerst ${treasureRoads === 2 ? "de 2 straten" : "de straat"} van de schat bouwen`);
     return;
@@ -2712,6 +2721,7 @@ function clearAfterRoll() {
 // wait: Promise (Noormannenaanval) waarop de lichtdans wacht; de stenen vervagen wel meteen
 function afterRoll(sum, wait = null) {
   clearAfterRoll();
+  if (sum === 7) countSeven(); // Slapende Reus: onrustiger, of (derde 7) na de lichtdans wakker
   // Bij een 7: na de lichtdans de rover laten verplaatsen door de speler die gooide
   // Anders: na de lichtdans blijven de gegooide tegels rustig gemarkeerd tot de volgende worp
   const markRolled = () => {
@@ -2734,7 +2744,10 @@ function afterRoll(sum, wait = null) {
   // Burchten en Barbaren: bij een 7 kiest de speler struikrover óf zeerover, maar pas na de eerste aanval
   // van de Noormannen (daarvoor slapen ze: alleen de donkere dans; kaarten afleggen doen de spelers zelf)
   const opts = sum === 7
-    ? { onDone: () => { if (gameStarted && phase === "rolled" && (!isBB() || Barbarians.awake)) moveRover({ pirate: isBB() }); } }
+    ? { onDone: () => {
+      const rover = () => { if (gameStarted && phase === "rolled" && (!isBB() || Barbarians.awake)) moveRover({ pirate: isBB() }); };
+      if (giantBusy) wakeGiants().then((ok) => { if (ok) rover(); }); else rover(); // eerst de reus, dan kiest de speler met de nieuwe cijfers
+    } }
     : { onDone: markRolled };
   // Volgorde: stenen vervagen, daarna begint de lichtdans op de tegels (Glow).
   // (Het grote getal na de worp, "Inslag", is op verzoek weggehaald.)
@@ -2880,15 +2893,62 @@ function stopWander() {
   Dwaalbos.stop();
 }
 
+// ---------- Slapende Reus (js/reus.js) ----------
+// Geeft steen. Elke 7 (van wie dan ook) maakt hem onrustiger: eerst een oog open, dan een arm los. Bij de derde 7
+// staat hij na de donkere dans op en husselt hij de fiches van de buurtegels (zijn eigen fiche blijft); daarna slaapt
+// hij weer en begint het tellen opnieuw. Pas dan mag de struikrover verzet worden. Meer reuzen: na elkaar.
+let giantDue = [];
+function countSeven() {
+  if (!Reus.count) return;
+  giantDue = Reus.seven();
+  giantBusy = giantDue.length > 0;
+  broadcastState();
+}
+
+// Buurtegels met een fiche, met de klok mee
+function giantNeighbours(t) {
+  const ang = (o) => Math.atan2(o.center.y - t.center.y, o.center.x - t.center.x);
+  return model.tiles.filter((o) => o.number != null && Hex.distance(o, t) === 1).sort((a, b) => ang(a) - ang(b));
+}
+
+async function wakeGiants() {
+  const myGame = gameSerial;
+  const alive = () => gameStarted && gameSerial === myGame && giantBusy;
+  while (alive() && (DevCards.busy || Treasures.busy)) await new Promise((r) => setTimeout(r, 200));
+  const hot = (n) => n === 6 || n === 8;
+  for (const id of giantDue) {
+    if (!alive()) return false;
+    const t = model.tiles.find((o) => o.id === id), nb = giantNeighbours(t), nums = nb.map((o) => o.number);
+    // Mag deze verdeling? Geen 6 of 8 naast een andere 6 of 8 (ook niet naast tegels die niet meedoen)
+    const fine = (out) => {
+      const all = model.tiles.filter((o) => hot(nb.includes(o) ? out[nb.indexOf(o)] : o.number));
+      return all.every((a) => all.every((b) => a === b || Hex.distance(a, b) > 1));
+    };
+    const to = Reus.shuffle(nums, fine);
+    const done = await Reus.wake({ tile: t, nb, to });
+    if (!alive()) return false;
+    if (!done) continue;
+    to.forEach((d, i) => { nb[d].number = nums[i]; });
+    for (const o of nb) Board.refreshTile($("board"), $("tokens"), o);
+    Glow.setModel(model);
+    TileLife.refresh();
+    sendBoardToHost();
+    broadcastState();
+  }
+  giantBusy = false;
+  broadcastState();
+  return true;
+}
+
 // ---------- Rover (js/rover.js) ----------
 // Kiesmodus: de host tikt de tegel aan op de telefoon en bevestigt (klikken op het bord kan ook).
 // Na de landing (of bij annuleren) krijgt de host de nieuwe stand.
-const TERRAIN_NAMES = { hout: "Hout", wol: "Wol", graan: "Graan", steen: "Steen", erts: "Erts", goud: "Goud", woestijn: "Woestijn", meer: "Meer", vulkaan: "Vulkaan", dwaalbos: "Dwaalbos" };
+const TERRAIN_NAMES = { hout: "Hout", wol: "Wol", graan: "Graan", steen: "Steen", erts: "Erts", goud: "Goud", woestijn: "Woestijn", meer: "Meer", vulkaan: "Vulkaan", dwaalbos: "Dwaalbos", reus: "Slapende Reus" };
 // pirate: ook de zeerover mag (Burchten en Barbaren, na een 7): zeevakken lichten mee op; wie het eerst
 // gekozen wordt, gaat; de ander blijft staan.
 function moveRover({ pirate = false } = {}) {
   if (!gameStarted) return;
-  if (wanderBusy) return; // het Dwaalbos loopt: de struikrover lift misschien mee
+  if (wanderBusy || giantBusy) return; // het Dwaalbos loopt: de struikrover lift misschien mee
   if (Pirate.choosing) return; // de zeerover wordt al verzet (ridder): anders annuleert een keuze voor de struikrover hem
   const host = Boolean(Lobby.getSlots().host);
   const color = currentPlayer()?.color;
@@ -3103,7 +3163,9 @@ function goToMainMenu() {
   stopAttack(); defenders.clear();
   stopVolcano();
   stopWander();
+  giantBusy = false;
   Progress.stop();
+  setTimeout(() => { if (!gameStarted) Reus.stop(); }, 1000); // na het uitfaden van het bord
   setTimeout(() => { if (!gameStarted) { Boats.stop(); SeaLife.stop(); } }, 1000); // na het uitfaden van het bord
   Lobby.close();
   $("side-host").hidden = true;

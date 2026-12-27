@@ -174,6 +174,8 @@ function onMessage(msg) {
       volcano = msg.volcano || null; // vulkaan barst uit: { busy, tile, n }
       renderVolcano();
       wander = Boolean(msg.wander);
+      giants = msg.giants || null; // Slapende Reus: { busy, n: { tegel-id: zevens } }
+      renderGiants();
       // Schat "2 straten": meteen het gereedschap Straat kiezen
       if ((msg.treasureRoads || 0) > treasureRoads && tool !== "straat") selectTool("straat");
       treasureRoads = msg.treasureRoads || 0;
@@ -222,6 +224,7 @@ function onMessage(msg) {
 let devCards = [];         // [{ id, name, vp, left, total }]
 let devBusy = false;       // bord speelt nog een kaart af
 let barbarians = null;     // Burchten en Barbaren: Noormannenspoor { pos, attacks } (null = basisspel)
+let giants = null;         // Slapende Reus: hoe onrustig hij slaapt, en of hij wakker is
 let wander = false;        // het Dwaalbos loopt naar een andere plek
 let volcano = null;        // vulkaan barst uit: { busy, tile, n } (null = niets aan de hand)
 let devUsed = false;       // deze beurt al een kaart gespeeld (max. 1 per beurt; testbord: altijd false)
@@ -295,7 +298,7 @@ const PROG_CARDS = [
 ];
 const PROG_COLORS = { geel: "#e0a91b", blauw: "#2d63c8", groen: "#2f8f46" };
 const TRACKS = [["geel", "Handel"], ["blauw", "Politiek"], ["groen", "Wetenschap"]];
-const RESOURCES = new Set(["hout", "wol", "graan", "steen", "erts", "dwaalbos"]);
+const RESOURCES = new Set(["hout", "wol", "graan", "steen", "erts", "dwaalbos", "reus"]);
 let improvements = {};   // stoel -> [handel, politiek, wetenschap]
 let merchant = null;     // koopman { tile, seat }
 let progUsed = [];       // gespeelde puntenkaarten
@@ -672,6 +675,7 @@ function renderBoard() {
     }
   }
   renderVolcano();
+  renderGiants();
   // Visgronden: haak in zee langs twee kustranden met een klein fiche in de knik
   for (const f of board.fishgrounds ?? []) {
     tiles.prepend(el("polygon", { class: "h-fish", points: f.band.map((p) => `${p.x},${p.y}`).join(" ") }));
@@ -695,8 +699,19 @@ function renderVolcano() {
   document.querySelectorAll("#h-tokens .h-vc").forEach((g) => g.classList.toggle("hit", Boolean(volcano?.n) && g.dataset.tile === volcano.tile && Number(g.dataset.n) === volcano.n));
 }
 
+// Slapende Reus: drie bolletjes boven zijn fiche, één gevuld per gegooide 7 (bij drie wordt hij wakker)
+function renderGiants() {
+  document.querySelectorAll("#h-tokens .h-reus").forEach((g) => g.remove());
+  for (const t of board?.tiles ?? []) {
+    if (t.terrain !== "reus") continue;
+    const g = el("g", { class: "h-reus", transform: `translate(${t.x} ${t.y}) rotate(${rotated ? 180 : 0})` });
+    for (let i = 0; i < 3; i++) g.append(el("circle", { class: `h-reus-dot${i < (giants?.n?.[t.id] ?? 0) ? " on" : ""}`, cx: (i - 1) * 0.17, cy: 0.42, r: 0.06 }));
+    $("h-tokens").append(g);
+  }
+}
+
 // ---------- Struikrover ----------
-const TERRAIN_NAMES = { hout: "Hout", wol: "Wol", graan: "Graan", steen: "Steen", erts: "Erts", goud: "Goud", woestijn: "Woestijn", meer: "Meer", vulkaan: "Vulkaan", dwaalbos: "Dwaalbos" };
+const TERRAIN_NAMES = { hout: "Hout", wol: "Wol", graan: "Graan", steen: "Steen", erts: "Erts", goud: "Goud", woestijn: "Woestijn", meer: "Meer", vulkaan: "Vulkaan", dwaalbos: "Dwaalbos", reus: "Slapende Reus" };
 const tileOf = (id) => board?.tiles.find((t) => t.id === id);
 const canRoverGo = (t) => t && t.land && t.id !== rover.tile;
 
@@ -1137,6 +1152,8 @@ function renderTurn() {
         : [nd && `Dorp ${Math.min(setup.dorp, nd)}/${nd}`, ns && `stad ${Math.min(st, ns)}/${ns}`, `straat/boot ${Math.min(setup.straat, n)}/${n}`].filter(Boolean).join(" · ").replace(/^./, (c) => c.toUpperCase());
     } else if (volcano?.busy) {
       sub = volcano.n ? `De vulkaan barst uit: de rots valt op hoek ${volcano.n}` : "De vulkaan barst uit! De lavasteen rolt…";
+    } else if (giants?.busy) {
+      sub = "De reus is wakker! Hij husselt de cijfers…";
     } else if (wander) {
       sub = "Het Dwaalbos gaat op pad…";
     } else if (barbarians?.plunder) {
