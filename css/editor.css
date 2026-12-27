@@ -58,6 +58,8 @@ body.editor {
   border-radius: 12px;
   transition: background 0.2s, border-color 0.2s, transform 0.15s, box-shadow 0.2s;
 }
+/* Tegel met een maximum per kaart (Dwaalbos, Reus): alles gelegd */
+body.editor .ed-palette .ed-swatch-count.full { color: #fff; background: #a3261c; }
 .ed-swatch:hover { background: var(--ed-card-hover); transform: translateY(-2px); }
 .ed-swatch:active { transform: scale(0.96); }
 

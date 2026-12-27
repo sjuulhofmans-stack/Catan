@@ -149,6 +149,10 @@ const Editor = (() => {
   }
 
   const isComplete = () => cells.size > 0 && placed.size === cells.size;
+  // Bijzondere tegels: hoogstens zoveel per kaart (gebruikerswens)
+  const MAX_PER_MAP = { dwaalbos: 3, reus: 3 };
+  const countOf = (terrain) => [...placed.values()].filter((t) => t.terrain === terrain).length;
+  const atMax = (terrain) => terrain in MAX_PER_MAP && countOf(terrain) >= MAX_PER_MAP[terrain];
   const hasDesert = () => [...placed.values()].some((t) => t.terrain === "woestijn");
   const DESERT_MSG = "Leg minstens één woestijn: zonder woestijn kun je niet opslaan of spelen";
   let missingDesert = false; // vorige stand, voor de melding bij het volmaken
@@ -579,6 +583,7 @@ const Editor = (() => {
     if (!selected || isEdgeSel()) return;
     const old = placed.get(key);
     if (old?.terrain === selected) return;
+    if (atMax(selected)) { toast(`Maximaal ${MAX_PER_MAP[selected]} per kaart: ${TILE[selected].name}`); return; }
     const wasLand = TILE[old?.terrain]?.kind === "land";
     if (isSolidKind(selected) && !isSolidKind(old?.terrain) && landCount() >= maxLand()) { toast(`Maximaal ${maxLand()} land- en misttegels met de live-zee (de lichte zee heeft geen grens)`); return; }
     if (old) {
@@ -1244,8 +1249,10 @@ const Editor = (() => {
     document.querySelectorAll(".ed-swatch").forEach((b) => {
       const n = counts[b.dataset.terrain] ?? 0;
       const c = b.querySelector(".ed-swatch-count");
-      c.textContent = n || "";
+      const max = MAX_PER_MAP[b.dataset.terrain];
+      c.textContent = !n ? "" : max ? `${n}/${max}` : n; // "2/3" bij tegels met een maximum
       c.hidden = !n;
+      c.classList.toggle("full", Boolean(max) && n >= max);
     });
     const complete = isComplete();
     const desert = hasDesert();
@@ -1328,6 +1335,7 @@ const Editor = (() => {
     // Weghalen alleen bij dezelfde soort (of niets gekozen); een andere soort vervangt
     const here = placed.get(hoverKey);
     const willErase = (Boolean(here) && (!selected || here.terrain === selected)) || (!here && !selected && extra.has(hoverKey));
+    if (!willErase && atMax(selected)) { hoverRing.style.display = "none"; return; } // op: geen voorbeeld tonen
     hoverRing.setAttribute("points", pointsOf(Hex.corners(cell.center, SIZE * 0.96)));
     hoverRing.classList.toggle("erase", willErase);
     hoverRing.classList.toggle("place", !willErase && Boolean(selected));
@@ -1447,7 +1455,7 @@ const Editor = (() => {
       }
       if (drag === "place" && selected) {
         const slot = document.elementFromPoint(e.clientX, e.clientY)?.closest?.("[data-add]");
-        if (slot && addCell(slot.dataset.add)) place(slot.dataset.add);
+        if (slot && !atMax(selected) && addCell(slot.dataset.add)) place(slot.dataset.add);
       }
       const key = keyFromEvent(e);
       if (key !== hoverKey) { hoverKey = key; updateHover(); }
