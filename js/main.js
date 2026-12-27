@@ -2949,7 +2949,7 @@ function pirateVictims() {
 
 // ---------- Dobbelstenen (js/dice.js) ----------
 // Gegooid vanuit de schermhoek van de speler; ze landen binnen het bord. Geen WebGL.
-const DIE_SIZE_IN_TILES = 0.26; // steen = 0,26 tegelbreedte
+const DIE_SIZE_IN_TILES = 0.35; // steen = 0,35 tegelbreedte
 const LAND_RADIUS = 3.0; // in tegelstralen vanaf het midden: ruim binnen het eiland
 
 // Tegels voor "Start het spel!" (js/start-fx.js): schermpositie binnen #table
