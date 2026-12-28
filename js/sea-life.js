@@ -242,6 +242,12 @@ const SeaLife = (() => {
   const dot = (x, y, r) => { ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); };
 
   // ---------- Walvis ----------
+  // Heel zelden is het een witte (gebruikerswens): 1 op de 100, dus lang niet elk potje
+  const WHITE_CHANCE = 0.01;
+  const SKIN = {
+    gewoon: { deep: "rgb(74,120,146)", edge0: "#1c3345", mid: "#3f5f74", back: "#5c7f94", edge1: "#182c3c", fluke: "#2c495c", fin: "#16293a", ridge: "rgba(180,208,220,0.4)", jaw: "rgba(14,30,42,0.45)", mark: "#d5e3e8" },
+    wit:    { deep: "rgb(158,196,212)", edge0: "#a9bfca", mid: "#dbe6ea", back: "#ffffff", edge1: "#9fb6c2", fluke: "#dde8ec", fin: "#a3b8c3", ridge: "rgba(150,178,192,0.5)", jaw: "rgba(96,126,142,0.5)", mark: "#ffffff" },
+  };
   // Getekend met lengte 1, neus naar +x
   function whaleBody(g) {
     g.beginPath();
@@ -275,8 +281,7 @@ const SeaLife = (() => {
   function whaleDeep(w, alpha) {
     if (alpha <= 0.01) return;
     ctx.save();
-    ctx.fillStyle = "rgb(74,120,146)";
-    ctx.strokeStyle = "rgb(74,120,146)";
+    ctx.fillStyle = ctx.strokeStyle = w.skin.deep;
     ctx.lineJoin = "round";
     const sweep = Math.sin(w.t * 1.1) * 0.02, beat = 0.85 + 0.15 * Math.sin(w.t * 2);
     const part = (path) => {
@@ -307,20 +312,20 @@ const SeaLife = (() => {
     whaleBody(g); g.stroke();
     g.setLineDash([]);
     const skin = g.createLinearGradient(0, -0.115, 0, 0.115);
-    skin.addColorStop(0, "#1c3345"); skin.addColorStop(0.32, "#3f5f74");
-    skin.addColorStop(0.5, "#5c7f94"); skin.addColorStop(0.68, "#3f5f74"); skin.addColorStop(1, "#182c3c");
+    skin.addColorStop(0, w.skin.edge0); skin.addColorStop(0.32, w.skin.mid);
+    skin.addColorStop(0.5, w.skin.back); skin.addColorStop(0.68, w.skin.mid); skin.addColorStop(1, w.skin.edge1);
     g.fillStyle = skin;
     whaleBody(g); g.fill();
     if (!w.tailUp) {
       g.save(); g.translate(-0.42, 0); g.scale(0.85 + 0.15 * Math.sin(w.t * 2), 1);
-      g.fillStyle = "#2c495c"; fluke(g); g.fill(); g.restore();
+      g.fillStyle = w.skin.fluke; fluke(g); g.fill(); g.restore();
     }
     // rugkam, rugvin, spuitgat, kaaklijn en wat zeepokken
-    g.strokeStyle = "rgba(180,208,220,0.4)"; g.lineWidth = 0.01; g.lineCap = "round";
+    g.strokeStyle = w.skin.ridge; g.lineWidth = 0.01; g.lineCap = "round";
     g.beginPath(); g.moveTo(0.22, 0); g.lineTo(-0.36, 0); g.stroke();
-    g.strokeStyle = "rgba(14,30,42,0.45)"; g.lineWidth = 0.006;
+    g.strokeStyle = w.skin.jaw; g.lineWidth = 0.006;
     for (const s of [1, -1]) { g.beginPath(); g.moveTo(0.485, s * 0.02); g.quadraticCurveTo(0.4, s * 0.075, 0.26, s * 0.085); g.stroke(); }
-    g.fillStyle = "#16293a";
+    g.fillStyle = w.skin.fin;
     g.beginPath(); g.moveTo(-0.08, 0); g.quadraticCurveTo(-0.13, 0.017, -0.19, 0); g.quadraticCurveTo(-0.13, -0.017, -0.08, 0); g.fill();
     for (const s of [1, -1]) { g.beginPath(); g.ellipse(0.272, s * 0.011, 0.018, 0.005, s * 0.25, 0, TAU); g.fill(); }
     g.fillStyle = "rgba(214,228,232,0.6)";
@@ -348,8 +353,9 @@ const SeaLife = (() => {
     const tr = findTrack(side, { ...want, m: 0.45, avoid: ", .card-hand, .dev-pile, #test-controls" }) || findTrack(side, want);
     if (!tr) return null;
     if (!whaleBag.length) whaleBag = ["spuit", "staart"].sort(() => Math.random() - 0.5);
-    const type = variant || whaleBag.pop();
-    return { ...tr, type, done: {}, spout: 0, tailUp: false, update: type === "spuit" ? spoutWhale : tailWhale, draw: drawWhale, deep: 0, head: 0, rear: 0, lift: 0 };
+    const white = variant === "wit" || (!variant && Math.random() < WHITE_CHANCE);
+    const type = variant && variant !== "wit" ? variant : whaleBag.pop();
+    return { ...tr, type, skin: white ? SKIN.wit : SKIN.gewoon, done: {}, spout: 0, tailUp: false, update: type === "spuit" ? spoutWhale : tailWhale, draw: drawWhale, deep: 0, head: 0, rear: 0, lift: 0 };
   }
 
   const once = (w, key, at) => w.t >= at && !w.done[key] && (w.done[key] = true);
@@ -441,12 +447,12 @@ const SeaLife = (() => {
       ctx.restore();
       ctx.translate(-0.42, 0);
       ctx.scale(k, k);
-      ctx.fillStyle = "#2c495c";
+      ctx.fillStyle = w.skin.fluke;
       fluke(ctx); ctx.fill();
       ctx.save(); // lichte tekening op de staart, zoals bij een bultrug
       fluke(ctx); ctx.clip();
       ctx.globalAlpha = 0.75 * w.lift;
-      ctx.fillStyle = "#d5e3e8";
+      ctx.fillStyle = w.skin.mark;
       for (const e of [1, -1]) { ctx.beginPath(); ctx.ellipse(-0.075, e * 0.085, 0.022, 0.06, e * 0.65, 0, TAU); ctx.fill(); }
       ctx.restore();
       ctx.strokeStyle = "rgba(190,215,226,0.55)";
@@ -792,7 +798,7 @@ const SeaLife = (() => {
     raf = CalmClock.next(frame, 1);
   }
 
-  // Testen in de console: SeaLife.show("walvis", "spuit" | "staart"), SeaLife.show("dolfijnen" | "vissen"),
+  // Testen in de console: SeaLife.show("walvis", "spuit" | "staart" | "wit"), SeaLife.show("dolfijnen" | "vissen"),
   // SeaLife.show("vogels", "meeuw" | "gans" | "zwaan" | "aalscholver" | "ooievaar")
   return {
     init, start, stop, near, show: spawn,

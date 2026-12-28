@@ -3,6 +3,8 @@
 // Het versienummer rekent updates.js zelf uit (onderste blok = versie 1), dus nooit een blok ertussenuit halen.
 // Geschreven voor de vrienden die meespelen: gewone taal, geen techniek.
 window.UPDATES = [
+  { d: "2026-12-28", t: "De witte walvis", w: "Er gaat een gerucht over een witte walvis in de zee rond Gennep.", p: [
+    "Hij laat zich heel zelden zien, dus roep het als je hem spot"] },
   { d: "2026-12-28", t: "Meer vogels boven zee", w: "Naast de zeemeeuwen trekken er nu vier andere soorten over.", p: [
     "Ganzen in een strakke V, zwanen met z'n tweeën of drieën, een sliert aalscholvers en een enkele ooievaar",
     "Elke keer een andere soort, en net zo rustig als eerst"] },
