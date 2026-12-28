@@ -115,6 +115,7 @@ const Barbarians = (() => {
 
   return {
     mount,
+    art: SHIP, // ook achter het menu (js/menu-sea.js)
     reset,
     advance,
     get pos() { return pos; },

@@ -3,6 +3,8 @@
 // Het versienummer rekent updates.js zelf uit (onderste blok = versie 1), dus nooit een blok ertussenuit halen.
 // Geschreven voor de vrienden die meespelen: gewone taal, geen techniek.
 window.UPDATES = [
+  { d: "2026-12-28", t: "Rovers achter het menu", w: "Ook de zeerover en het Noormannenschip varen nu mee achter het hoofdmenu.", p: [
+    "De zeerover met wapperende doodshoofdvlag, de Noormannen al roeiend"] },
   { d: "2026-12-28", t: "De Kraken", w: "Wie dubbel gooit, stuurt een zeemonster op de boten van een ander af.", p: [
     "Bij dubbel verzet je de Kraken naar een ander zeevak, met de host of met een klik op het bord",
     "Ligt daar een boot van een ander, dan rolt de krakensteen: een kruis is mis, een Kraken trekt de boot de diepte in",

@@ -27,6 +27,7 @@ const Boats = (() => {
 
   let game, menu = false; // game = canvas, svg en model van het bord; menu = achter het menu (js/menu-sea.js)
   let canvas, ctx, svg, model;
+  let specials = []; // extra boottypen die alleen achter het menu varen
   let boats = [];
   let running = false, raf = 0, last = 0, nextSpawn = 0, clock = 0;
   const reserved = new Set(); // havens waar een boot naartoe vaart of ligt
@@ -43,6 +44,7 @@ const Boats = (() => {
 
   function use(scene) {
     ({ canvas, svg, model } = scene);
+    specials = scene.specials || [];
     ctx = canvas.getContext("2d");
     menu = scene !== game;
   }
@@ -412,6 +414,9 @@ const Boats = (() => {
 
   // ---------- Boten ----------
   function pickType() {
+    // Achter het menu varen ook zeerover en Noormannen mee: elk hooguit één keer, en altijd een van de twee bij het openen
+    const special = menu ? specials.filter((id) => !boats.some((b) => b.type === id)) : [];
+    if (special.length && ((!boats.length && special.length === specials.length) || Math.random() < 0.3)) return special[Math.floor(Math.random() * special.length)];
     const ids = BoatTypes.enabled.length ? BoatTypes.enabled : BoatTypes.list.map((t) => t.id);
     // niet twee keer hetzelfde type tegelijk als het anders kan
     const fresh = ids.filter((id) => !boats.some((b) => b.type === id));
@@ -424,7 +429,7 @@ const Boats = (() => {
     const b = screenBox();
     if (!b) return;
     const type = BoatTypes.byId[pickType()], pad = 0.9;
-    for (let tries = 0; tries < 8; tries++) {
+    for (let tries = 0; tries < 20; tries++) {
       const dir = Math.random() < 0.5 ? 1 : -1;
       const y = () => rand(b.y0 + 0.6, b.y1 - 0.6);
       const x = (f) => (dir > 0 ? b.x0 - pad + f * (b.x1 - b.x0 + 2 * pad) : b.x1 + pad - f * (b.x1 - b.x0 + 2 * pad));
@@ -434,10 +439,30 @@ const Boats = (() => {
       const s = underway ? path.len * rand(0.1, 0.75) : 0;
       const p = sample(path, s + 0.001);
       if (typeof SeaLife !== "undefined" && SeaLife.near(p, 3)) continue;
-      if (boats.some((o) => Math.hypot(o.x - p.x, o.y - p.y) < (o.len + type.len) / 2 + 1.2)) continue;
       const speed = type.speed * rand(0.9, 1.1);
+      if (boats.some((o) => meets(o, { path, s, speed, len: type.len }))) continue; // vaart iemand in de weg: andere route
       boats.push(newBoat(type, p, p.dir, speed, [{ path, s, speed }, { then: "gone" }]));
       return;
+    }
+  }
+
+  // Punt van de route bij afstand s, snel (halveren in plaats van aflopen)
+  function pointAt(path, s) {
+    let lo = 0, hi = path.pts.length - 1;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (path.pts[m].s < s) lo = m + 1; else hi = m; }
+    return path.pts[lo];
+  }
+
+  // Komen deze boot en een nieuwe route elkaar onderweg te na? Zo hoeven ze achter het menu nooit op elkaar te wachten
+  function meets(o, n) {
+    const leg = o.legs[0];
+    if (!leg?.path) return false;
+    const room = (o.len + n.len) / 2 + 0.35;
+    for (let t = 0; ; t += 0.8) {
+      const so = (leg.s || 0) + leg.speed * t, sn = n.s + n.speed * t;
+      if (so > leg.path.len || sn > n.path.len) return false;
+      const a = pointAt(leg.path, so), b = pointAt(n.path, sn);
+      if (Math.hypot(a.x - b.x, a.y - b.y) < room) return true;
     }
   }
 
@@ -906,7 +931,7 @@ const Boats = (() => {
       boat.wake.push({
         x: boat.x - Math.cos(boat.heading) * back,
         y: boat.y - Math.sin(boat.heading) * back,
-        h: boat.heading, age: 0, strength: Math.min(1, v / 0.3), w: boat.beam,
+        h: boat.heading, age: 0, strength: Math.min(1, v / 0.3), w: BoatTypes.byId[boat.type].hull || boat.beam,
       });
     }
     return true;

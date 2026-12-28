@@ -263,6 +263,7 @@ const Pirate = (() => {
 
   return {
     init, reset, hide, choose, cancel, place, vertexIds,
+    art: SHIP, // ook achter het menu (js/menu-sea.js)
     get choosing() { return choosing; },
     get hex() { return hex; },
     get moving() { return moving; },
