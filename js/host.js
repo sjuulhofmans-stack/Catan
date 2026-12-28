@@ -9,6 +9,7 @@
 //   bord -> host: dev { cards: [{ id, name, vp, left, total }], busy, used (al een kaart gespeeld deze beurt) }
 //   state.rover = { tile, choosing }: waar de struikrover staat en of hij verzet moet worden
 //     + pirate (zeevak "q,r"), pirateChoosing (na een 7: ook de zeerover mag), victims (hoekpunt-ids: daar mag de zeerover stelen)
+//     + asleep (7 gegooid, maar de rovers slapen nog tot de eerste aanval van de Noormannen)
 //   host -> bord: pirate { hex } (zeerover naar zeevak "q,r", na bevestigen; Burchten en Barbaren)
 //   bord -> host: state.kraken { hex, busy, step ("vak"|"boot"|null), keys, prey, options }
 //   host -> bord: kraken { hex } (Kraken naar zeevak "q,r") of kraken { boat } (welke boot hij aanvalt), na bevestigen
@@ -191,6 +192,8 @@ function onMessage(msg) {
       setup = msg.setup || null;
       current = msg.player;
       buildSeat = current?.seat ?? null; // bouwen kan alleen voor de speler aan de beurt
+      // Telefoon: de regel in de beurtbalk is daar te smal, dus ook even als melding
+      if (msg.rover?.asleep && !rover.asleep) flash("7! De rovers slapen tot de eerste aanval van de Noormannen", 5000);
       rover = msg.rover || { tile: null, choosing: false };
       if (!roverActive()) { roverPick = null; piratePick = null; }
       { const step = kraken?.step; kraken = msg.kraken || null; if (kraken?.step !== step) krakenChoice = null; } // Kraken: zeevak of boot kiezen
@@ -1327,6 +1330,8 @@ function renderTurn() {
       sub = `Ridder van ${board?.players.find((p) => p.seat === knightPending.seat)?.name ?? "?"} weggeduwd: tik een nieuwe plek aan`;
     } else if (tool === "inzet" && knightPick) {
       sub = "Ridder: tik waarheen (of de struikrover/zeerover)";
+    } else if (rover.asleep && phase === "rolled") {
+      sub = `7! Rovers slapen tot de eerste aanval (${barbarians?.pos ?? 0} / 7)`;
     } else if (progress?.alchemist && phase === "roll") {
       sub = `Goudmaker: rood ${progress.alchemist.red} · geel ${progress.alchemist.yellow}`;
     } else if (progress?.draw) {
@@ -1574,12 +1579,12 @@ function hint(id, kind) {
 }
 
 let flashTimer;
-function flash(text) {
+function flash(text, ms = 1600) {
   const m = $("host-msg");
   m.textContent = text;
   m.classList.add("show");
   clearTimeout(flashTimer);
-  flashTimer = setTimeout(() => m.classList.remove("show"), 1600);
+  flashTimer = setTimeout(() => m.classList.remove("show"), ms);
 }
 
 // ---------- Zoomen en schuiven (alleen het bord; de kolom met knoppen blijft staan) ----------
