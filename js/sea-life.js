@@ -7,8 +7,9 @@
 // Bordcoördinaten (1 = tegelstraal). Is er niets te zien, dan staat het canvas op 0×0 en loopt er geen frame.
 const SeaLife = (() => {
   const TAU = Math.PI * 2;
-  const WHALE = 0.8, DOLPHIN = 0.46;       // lengte
+  const WHALE = 0.8, DOLPHIN = 0.33;       // lengte
   const WS = WHALE / 1.25, WV = Math.sqrt(WS); // kringen, nevel en druppels van de walvis zijn getekend bij lengte 1,25
+  const DS = DOLPHIN / 0.46;                // idem voor de dolfijnen, getekend bij lengte 0,46
   const BIRD = 0.48;                       // maat van alle vogels samen (ook afstand in de vlucht en schaduw)
   // seconden: eerste keer, en daarna steeds na afloop
   const PLAN = {
@@ -532,7 +533,7 @@ const SeaLife = (() => {
     if (!tr) return null;
     const n = 3 + Math.floor(Math.random() * 2), speed = 0.5;
     const pod = [];
-    for (let i = 0; i < n; i++) pod.push({ along: -i * 0.3 + rand(-0.06, 0.06), off: (i % 2 ? 1 : -1) * rand(0.1, 0.2), phase: 1.3 + i * 0.32, jump: -1, size: rand(0.88, 1.08), dive: 0 });
+    for (let i = 0; i < n; i++) pod.push({ along: (-i * 0.3 + rand(-0.06, 0.06)) * DS, off: (i % 2 ? 1 : -1) * rand(0.1, 0.2) * DS, phase: 1.3 + i * 0.32, jump: -1, size: rand(0.88, 1.08), dive: 0 });
     return { ...tr, x0: tr.x, y0: tr.y, pod, speed, dur: tr.len / speed, update: updateDolphins, draw: drawDolphins };
   }
 
@@ -543,7 +544,7 @@ const SeaLife = (() => {
     g.y = g.y0 + s * g.speed * g.t;
     g.vis = smooth(0, 1.4, g.t) * (1 - smooth(g.dur - 1.2, g.dur, g.t));
     for (const d of g.pod) {
-      const off = d.off + Math.sin(g.t * 0.7 + d.phase * 3) * 0.04;
+      const off = d.off + Math.sin(g.t * 0.7 + d.phase * 3) * 0.04 * DS;
       d.x = g.x + c * d.along - s * off;
       d.y = g.y + s * d.along + c * off;
       d.dive += ((boatNear(d.x, d.y, 0.4) ? 1 : 0) - d.dive) * Math.min(1, dt * 4);
@@ -563,10 +564,10 @@ const SeaLife = (() => {
     return g.t < g.dur;
   }
   function wet(d, c, s, n) {
-    const x = d.x + c * 0.16, y = d.y + s * 0.16;
-    splash(x, y, n, 0.32, 0.012);
-    ring(x, y, 0.32, 1.7, 0.6);
-    puff(x, y, 0, 0, 0.1, 0.34, 1.4, 0.7);
+    const x = d.x + c * 0.16 * DS, y = d.y + s * 0.16 * DS;
+    splash(x, y, n, 0.32, 0.012 * DS, Math.sqrt(DS));
+    ring(x, y, 0.32 * DS, 1.7, 0.6);
+    puff(x, y, 0, 0, 0.1 * DS, 0.34 * DS, 1.4, 0.7);
   }
 
   function drawDolphins(g) {
@@ -577,7 +578,7 @@ const SeaLife = (() => {
         const a = 0.5 * g.vis * (1 - d.dive);
         if (a < 0.01) continue;
         ctx.save();
-        ctx.translate(d.x, d.y); ctx.rotate(g.h + Math.sin(g.t * 5 + d.off * 20) * 0.03); ctx.scale(L * 0.95, L * 0.95);
+        ctx.translate(d.x, d.y); ctx.rotate(g.h + Math.sin(g.t * 5 + d.off / DS * 20) * 0.03); ctx.scale(L * 0.95, L * 0.95);
         ctx.fillStyle = `rgba(104,152,178,${a.toFixed(3)})`;
         dolphinShape(ctx); ctx.fill();
         ctx.restore();
@@ -585,7 +586,7 @@ const SeaLife = (() => {
       }
       // schaduw op het water
       ctx.save();
-      ctx.translate(d.x + 0.13 * z, d.y + 0.17 * z); ctx.rotate(g.h); ctx.scale(L, L);
+      ctx.translate(d.x + 0.13 * DS * z, d.y + 0.17 * DS * z); ctx.rotate(g.h); ctx.scale(L, L);
       ctx.fillStyle = "rgba(3,22,36,0.28)";
       dolphinShape(ctx); ctx.fill();
       ctx.restore();
