@@ -3,6 +3,11 @@
 // Het versienummer rekent updates.js zelf uit (onderste blok = versie 1), dus nooit een blok ertussenuit halen.
 // Geschreven voor de vrienden die meespelen: gewone taal, geen techniek.
 window.UPDATES = [
+  { d: "2026-12-28", t: "De Kraken", w: "Wie dubbel gooit, stuurt een zeemonster op de boten van een ander af.", p: [
+    "Bij dubbel verzet je de Kraken naar een ander zeevak, met de host of met een klik op het bord",
+    "Ligt daar een boot van een ander, dan rolt de krakensteen: een kruis is mis, een Kraken trekt de boot de diepte in",
+    "Hij pakt de laatste boot van een rij; ligt de rij tussen twee eigen dorpen of steden, dan mag het elke boot zijn en kan de handelsroute breken",
+    "Zes verschillende aanvallen om de beurt, en je eigen boten zijn veilig als jij gooit"] },
   { d: "2026-12-28", t: "Leven achter het menu", w: "De zee achter het hoofdmenu is niet leeg meer.", p: [
     "Bootjes, walvissen, dolfijnen, vissen en vogels trekken voorbij terwijl je het spel klaarzet",
     "Begint het potje, dan vervaagt alles en verschijnt het eiland"] },

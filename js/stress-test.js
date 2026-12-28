@@ -115,6 +115,14 @@ const StressTest = (() => {
       }
       if (Rover.choosing) Rover.cancel(); // niet gelukt: niet blijven hangen
     }
+    // Kraken (dubbel gegooid en er ligt een boot binnen bereik): naar een vak met een boot, aanval laten uitspelen
+    await until(() => !krakenBusy, 15000);
+    if (krakenPick?.step === "vak") {
+      placeKraken(krakenPick.prey[0]);
+      await until(() => !krakenBusy, 20000);
+      if (krakenPick?.step === "boot") { chooseKrakenBoat(krakenPick.options[0]); await sleep(100); await until(() => !krakenBusy, 20000); }
+      moved = "kraken";
+    }
     await until(() => Date.now() >= lockUntil, 6000);
     endTurn();
     await sleep(3200); // komeet + banier van de beurtwissel

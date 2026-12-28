@@ -158,7 +158,7 @@ const Pirate = (() => {
     const s = model.size;
     for (const h of model.seaHexes) {
       const k = keyOf(h);
-      if (k === hex) continue;
+      if (k === hex || k === Kraken.hex) continue;
       const pts = [0, 1, 2, 3, 4, 5].map((i) => `${f3(h.center.x + 0.94 * s * Math.cos(i * Math.PI / 3))},${f3(h.center.y + 0.94 * s * Math.sin(i * Math.PI / 3))}`).join(" ");
       const hit = el("polygon", { class: "pirate-hit", points: pts });
       hit.style.setProperty("--d", `${Math.random() * 600}ms`);
@@ -182,7 +182,7 @@ const Pirate = (() => {
 
   // Van buitenaf (hosttelefoon): alleen in kiesmodus, op een ander zeevak
   function place(key) {
-    if (!choosing || moving || key === hex || !hexOf(key)) return false;
+    if (!choosing || moving || key === hex || key === Kraken.hex || !hexOf(key)) return false;
     moveTo(key);
     return true;
   }

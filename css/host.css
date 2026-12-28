@@ -180,6 +180,10 @@ button { font: inherit; cursor: pointer; border: none; }
   pointer-events: none; animation: h-rover-target 1.5s ease-in-out infinite;
 }
 .h-pirate-target.picked { fill: rgba(255, 215, 90, 0.3); stroke: #ffd75a; stroke-width: 0.08; stroke-dasharray: none; animation: none; }
+/* Kraken: gouden zeevakken = daar ligt een boot die hij mag pakken */
+.h-pirate-target.h-kraken-prey { fill: rgba(255, 215, 90, 0.16); stroke: #ffd75a; stroke-width: 0.06; stroke-dasharray: none; }
+.h-pirate-target.h-kraken-prey.picked { fill: rgba(255, 215, 90, 0.45); stroke-width: 0.1; }
+.h-victim.picked { fill: rgba(255, 215, 90, 0.4); stroke-width: 0.1; animation: none; }
 .h-victim { fill: none; stroke: #ffd75a; stroke-width: 0.07; pointer-events: none; animation: h-rover-ghost 1.4s ease-in-out infinite; }
 .h-hint { fill: none; stroke: #fff; stroke-width: 0.06; stroke-dasharray: 0.08 0.06; }
 

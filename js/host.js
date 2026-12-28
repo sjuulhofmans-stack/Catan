@@ -10,6 +10,8 @@
 //   state.rover = { tile, choosing }: waar de struikrover staat en of hij verzet moet worden
 //     + pirate (zeevak "q,r"), pirateChoosing (na een 7: ook de zeerover mag), victims (hoekpunt-ids: daar mag de zeerover stelen)
 //   host -> bord: pirate { hex } (zeerover naar zeevak "q,r", na bevestigen; Burchten en Barbaren)
+//   bord -> host: state.kraken { hex, busy, step ("vak"|"boot"|null), keys, prey, options }
+//   host -> bord: kraken { hex } (Kraken naar zeevak "q,r") of kraken { boat } (welke boot hij aanvalt), na bevestigen
 const PREFIX = "hexbord-";
 const NS = "http://www.w3.org/2000/svg";
 const TILE_PATH = "assets/tiles/land/";
@@ -172,6 +174,7 @@ function onMessage(msg) {
       buildSeat = current?.seat ?? null; // bouwen kan alleen voor de speler aan de beurt
       rover = msg.rover || { tile: null, choosing: false };
       if (!roverActive()) { roverPick = null; piratePick = null; }
+      { const step = kraken?.step; kraken = msg.kraken || null; if (kraken?.step !== step) krakenChoice = null; } // Kraken: zeevak of boot kiezen
       roverSent = false;
       devBusy = Boolean(msg.devBusy);
       barbarians = msg.barbarians || null; // Burchten en Barbaren: Noormannenspoor { pos, attacks }
@@ -242,7 +245,7 @@ function canPlayDev() {
 
 // Welk paneel staat er onder de spelers: gereedschap, struikrover, kaarten of voortgang
 function renderPanels() {
-  const choosing = started && roverActive();
+  const choosing = started && choosingNow();
   const bb = expansion === "bb";
   const dev = !choosing && (WIDE.matches ? !bb && devCards.length > 0 : devOpen);
   const prog = !choosing && !dev && (WIDE.matches ? bb : progOpen);
@@ -396,7 +399,7 @@ function progHelp() {
 
 function renderProg() {
   if (!canOpenProg()) closeProg();
-  $("btn-prog").disabled = !canOpenProg() || roverActive();
+  $("btn-prog").disabled = !canOpenProg() || choosingNow();
   renderPanels();
   renderProgMarks();
   if (WIDE.matches ? expansion !== "bb" : !progOpen) return;
@@ -585,6 +588,10 @@ let roverPick = null;      // gekozen tegel, nog niet bevestigd
 let piratePick = null;     // gekozen zeevak voor de zeerover ("q,r"), nog niet bevestigd
 // Na een 7 (of een ridder): struikrover, en bij Burchten en Barbaren ook de zeerover
 const roverActive = () => Boolean(rover.choosing || rover.pirateChoosing);
+let kraken = null;         // Kraken: { hex, busy, step: "vak"|"boot"|null, keys, prey, options }
+let krakenChoice = null;   // gekozen zeevak ("q,r") of boot (rand-id), nog niet bevestigd
+const krakenActive = () => Boolean(kraken?.step);
+const choosingNow = () => roverActive() || krakenActive(); // paneel "verzetten" in plaats van het gereedschap
 let roverSent = false;     // bevestigd, wacht op het bord
 let turnNo = null;         // beurtnummer van het bord: weghalen kan alleen wat deze beurt gebouwd is
 
@@ -787,6 +794,54 @@ function victimNames() {
   return seats.map((s) => board?.players.find((p) => p.seat === s)?.name ?? "?");
 }
 
+// ---------- Kraken: wie dubbel gooit verzet hem, en wijst bij meer boten daar een boot aan ----------
+const KRAKEN_ICON = `<g fill="none" stroke-linecap="round">${[["#062b45", 0.13], ["#5fd8e8", 0.075]].map(([c, w]) => `<path d="M-.1 .1C-.16 .4 -.42 .22 -.5 .48M-.04 .14C-.06 .46 -.2 .42 -.18 .62M.04 .14C.06 .46 .2 .42 .18 .62M.1 .1C.16 .4 .42 .22 .5 .48" stroke="${c}" stroke-width="${w}"/>`).join("")}</g>
+  <ellipse cy="-.16" rx=".29" ry=".34" fill="#5fd8e8" stroke="#062b45" stroke-width=".035"/><circle cx="-.11" cy="-.06" r=".06" fill="#04202f"/><circle cx=".11" cy="-.06" r=".06" fill="#04202f"/><circle cx="-.095" cy="-.08" r=".02" fill="#fff"/><circle cx=".125" cy="-.08" r=".02" fill="#fff"/>`;
+function krakenFigure(h, cls) {
+  const g = el("g", { class: cls, transform: `translate(${h.x} ${h.y}) scale(${board.size})` });
+  g.innerHTML = KRAKEN_ICON;
+  return g;
+}
+const boatMid = (id) => { const e = eById.get(id), a = vById.get(e?.a), b = vById.get(e?.b); return a && b ? { id, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } : null; };
+
+function drawKraken(layer) {
+  if (!kraken) return;
+  const s = board.size, vak = started && kraken.step === "vak";
+  if (vak) for (const k of kraken.keys) {
+    const h = seaHexOf(k);
+    if (h) layer.append(el("polygon", { class: `h-pirate-target${kraken.prey.includes(k) ? " h-kraken-prey" : ""}${k === krakenChoice ? " picked" : ""}`, points: hexPoints(h.x, h.y, s * 0.9) }));
+  }
+  const cur = seaHexOf(kraken.hex), to = vak && seaHexOf(krakenChoice);
+  if (cur) layer.append(krakenFigure(cur, `h-pirate${to ? " leaving" : ""}`));
+  if (to) layer.append(krakenFigure(to, "h-pirate ghost"));
+  // Boten waaruit gekozen wordt: gouden ringen boven de stukken
+  if (started && kraken.step === "boot") $("h-victims").append(...kraken.options.map(boatMid).filter(Boolean)
+    .map((b) => el("circle", { class: `h-victim${b.id === krakenChoice ? " picked" : ""}`, cx: b.x, cy: b.y, r: 0.34 * s })));
+}
+
+function krakenPanel() {
+  const boot = kraken.step === "boot", b = boot && builds.find((x) => x.id === krakenChoice);
+  $("rover-art").innerHTML = KRAKEN_ICON;
+  $("rover-title").textContent = boot ? "Kraken: welke boot?" : "Dubbel! Kraken verzetten";
+  $("rover-pick").textContent = boot
+    ? (b ? `De boot van ${board.players.find((p) => p.seat === b.seat)?.name ?? "?"}` : "Tik een van de gouden boten aan")
+    : krakenChoice ? (kraken.prey.includes(krakenChoice) ? "Hier kan hij een boot pakken" : "Hier ligt geen boot voor hem") : "Tik een zeevak aan (goud = boot binnen bereik)";
+  $("btn-rover-ok").disabled = !krakenChoice || roverSent;
+  $("btn-rover-ok").textContent = roverSent ? "De Kraken komt…" : "Bevestigen";
+}
+
+function krakenTap(p) {
+  if (roverSent) return;
+  const boot = kraken.step === "boot";
+  const list = boot ? kraken.options.map(boatMid).filter(Boolean) : kraken.keys.map((k) => { const h = seaHexOf(k); return h && { id: k, x: h.x, y: h.y }; }).filter(Boolean);
+  let best = null, bd = (boot ? SNAP * 1.6 : 1) * board.size;
+  for (const o of list) { const d = Math.hypot(o.x - p.x, o.y - p.y); if (d < bd) { bd = d; best = o; } }
+  if (!best) { flash(boot ? "Tik een van de gouden boten aan" : "Tik op een ander zeevak"); return; }
+  krakenChoice = best.id;
+  navigator.vibrate?.(20);
+  renderRover();
+}
+
 function renderRover() {
   const layer = $("h-rover");
   if (!layer || !board) return;
@@ -802,7 +857,7 @@ function renderRover() {
   }
   if (pirateChoosing) {
     for (const h of board.seaHexes ?? []) {
-      if (h.k === rover.pirate) continue;
+      if (h.k === rover.pirate || h.k === kraken?.hex) continue;
       layer.append(el("polygon", { class: `h-pirate-target${h.k === piratePick ? " picked" : ""}`, points: hexPoints(h.x, h.y, s * 0.9) }));
     }
   }
@@ -821,8 +876,11 @@ function renderRover() {
   const ppick = pirateChoosing && seaHexOf(piratePick);
   if (ppick) layer.append(pirateFigure(ppick, "h-pirate ghost", false));
 
+  drawKraken(layer);
+
   // Paneel in plaats van het gereedschap
   renderPanels();
+  if (krakenActive()) { krakenPanel(); renderTurn(); return; }
   $("rover-art").innerHTML = ppick || (pirateChoosing && !choosing) ? PIRATE_ICON : ROVER_ICON;
   $("rover-title").textContent = pirateChoosing ? (choosing ? "Struikrover of zeerover" : "Zeerover verzetten") : "Struikrover verzetten";
   $("rover-pick").textContent = pick
@@ -850,7 +908,7 @@ function roverTap(p) {
   }
   if (!best) { flash(rover.pirateChoosing ? "Tik op een tegel of een zeevak" : "Tik op een tegel"); return; }
   if (sea) {
-    if (best.k === rover.pirate) { flash("De zeerover moet naar een ander zeevak"); return; }
+    if (best.k === rover.pirate || best.k === kraken?.hex) { flash("De zeerover moet naar een ander zeevak"); return; }
     piratePick = best.k;
     roverPick = null;
   } else {
@@ -866,6 +924,10 @@ function roverTap(p) {
 
 $("btn-rover-ok").addEventListener("click", () => {
   if (roverSent) return;
+  if (krakenActive()) {
+    if (krakenChoice && send(kraken.step === "boot" ? { type: "kraken", boat: krakenChoice } : { type: "kraken", hex: krakenChoice })) { roverSent = true; renderRover(); }
+    return;
+  }
   if (piratePick) { if (send({ type: "pirate", hex: piratePick })) { roverSent = true; renderRover(); } return; }
   if (!roverPick) return;
   if (send({ type: "rover", id: roverPick })) { roverSent = true; renderRover(); }
@@ -1190,6 +1252,10 @@ function renderTurn() {
       sub = volcano.n ? `De vulkaan barst uit: de rots valt op hoek ${volcano.n}` : "De vulkaan barst uit! De lavasteen rolt…";
     } else if (giants?.busy) {
       sub = "De reus is wakker! Hij husselt de cijfers…";
+    } else if (krakenActive()) {
+      sub = roverSent ? "De Kraken komt…" : kraken.step === "boot" ? "Kraken: tik de boot aan die hij aanvalt" : "Dubbel! Tik een zeevak voor de Kraken aan";
+    } else if (kraken?.busy) {
+      sub = "De Kraken komt boven…";
     } else if (wander) {
       sub = "Het Dwaalbos gaat op pad…";
     } else if (barbarians?.plunder) {
@@ -1333,6 +1399,7 @@ function onTap(e) {
     if (best) { send({ type: "metro", id: best }); hint(best, "stad"); } else flash("Tik een van de gouden steden aan");
     return;
   }
+  if (started && krakenActive()) { krakenTap(p); return; } // dubbel gegooid: eerst de Kraken
   if (started && roverActive()) { roverTap(p); return; } // na een 7: eerst de struikrover (of de zeerover)
   if (progTap(p)) return; // voortgangskaart met een plek op het bord
   const built = (id) => builds.find((b) => b.id === id);

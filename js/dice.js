@@ -168,6 +168,7 @@ const Dice = (() => {
     geel: { body: "#f3cf0e", edge: "#cfa90a", pip: "#b81c17" },
     ivoor: { body: "#efe6d1", edge: "#cfc4a8" },                                    // gebeurtenissteen
     lava: { body: "#2b1a14", edge: "#1a0f0b", pip: "#ff8a1e", cracks: true },        // vulkaan
+    kraken: { body: "#0f4a63", edge: "#08293b" },                                    // 1-3 kruis (mis), 4-6 Kraken (raak)
   };
   const TEX = 128, FACE = 0.465; // FACE = halve zijde van het vlakke deel
   const A = 0.25, M = 0.5, Z = 0.75;
@@ -185,6 +186,7 @@ const Dice = (() => {
     x.beginPath(); x.roundRect(0, 0, TEX, TEX, TEX * 0.13); x.fill();
     if (L.cracks) { x.save(); x.clip(); cracks(x); x.restore(); }
     if (look === "ivoor") eventFace(x, v);
+    else if (look === "kraken") krakenFace(x, v);
     else for (const [u, w] of PIPS[v]) {
       const px = u * TEX, py = w * TEX, r = TEX * 0.09;
       x.fillStyle = L.pip; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill();
@@ -203,6 +205,24 @@ const Dice = (() => {
       x.strokeStyle = "rgba(255,80,20,.55)"; x.lineWidth = 2.6; x.stroke(p);
       x.strokeStyle = "rgba(255,200,90,.8)"; x.lineWidth = 0.9; x.stroke(p);
     }
+  }
+
+  // Krakensteen: kruis = hij slaat mis, lichtgevende Kraken = de boot gaat de diepte in; ontwerp 100×100
+  function krakenFace(x, v) {
+    x.save();
+    x.scale(TEX / 100, TEX / 100); x.lineCap = x.lineJoin = "round";
+    const P = (d, w, c) => { x.strokeStyle = c; x.lineWidth = w; x.stroke(new Path2D(d)); };
+    if (v <= 3) {
+      const d = "M29 29L71 71M71 29L29 71";
+      P(d, 21, "#062030"); P(d, 13, "#f3e3c2");
+    } else {
+      const arms = "M43 50C38 68 24 62 20 76M47 54C46 72 36 72 37 86M53 54C54 72 64 72 63 86M57 50C62 68 76 62 80 76";
+      x.fillStyle = "#1d86a3"; x.beginPath(); x.arc(50, 48, 42, 0, 7); x.fill();
+      P(arms, 13, "#062030"); P(arms, 7.5, "#aef8ff");
+      x.beginPath(); x.ellipse(50, 35, 20, 23, 0, 0, 7); x.fillStyle = "#aef8ff"; x.fill(); x.strokeStyle = "#062030"; x.lineWidth = 3; x.stroke();
+      x.fillStyle = "#062030"; for (const u of [42, 58]) { x.beginPath(); x.ellipse(u, 41, 4.5, 6, 0, 0, 7); x.fill(); }
+    }
+    x.restore();
   }
 
   // Gebeurtenissteen (Burchten en Barbaren, ontwerp "Ivoor"): 1-3 schip, 4 poort blauw, 5 groen, 6 geel; ontwerp 100×100
@@ -310,7 +330,7 @@ const Dice = (() => {
     return f;
   }
 
-  // o: values [1-6, …] (derde = gebeurtenissteen), lava, unit (px per steen), cx/cy (midden van het bord, px),
+  // o: values [1-6, …] (derde = gebeurtenissteen), look ("lava" | "kraken": één bijzondere steen), unit (px per steen), cx/cy (midden van het bord, px),
   // corner {x, y} (schermhoek van de speler, px), landR (px), onLanded. false = kon niet gooien.
   function roll(o) {
     clear();
@@ -326,7 +346,7 @@ const Dice = (() => {
     paths.forEach((path, i) => {
       const el = add("canvas", "die");
       el.width = el.height = Math.round(size * dpr);
-      const look = o.lava ? "lava" : ["rood", "geel", "ivoor"][i];
+      const look = o.look ?? ["rood", "geel", "ivoor"][i];
       T.dice.push({ el, ctx: el.getContext("2d", { willReadFrequently: true }), shadow: shadows[i], path, look, faces: numbering(path.top, o.values[i]) });
     });
     const secs = (Math.max(...paths.map((f) => f.length)) - 1) / FPS;

@@ -122,6 +122,8 @@ let volcanoBusy = false;     // vulkaan barst uit (sectie "Vulkaan"): niet bouwe
 let volcanoNow = null;       // { tile, n } welke vulkaan en welke hoek (voor de host)
 let wanderBusy = false;      // het Dwaalbos gaat zo op pad of loopt (sectie "Dwaalbos"): niet bouwen, geen beurt eindigen
 let giantBusy = false;       // derde 7: de Slapende Reus wordt zo wakker of is wakker (sectie "Slapende Reus"): niet bouwen, geen beurt eindigen
+let krakenBusy = false;      // de Kraken wordt zo verzet, zwemt of valt aan (sectie "Kraken"): niet bouwen, geen beurt eindigen
+let krakenPick = null;       // { step: "vak", keys, prey } kies een zeevak, of { step: "boot", options, resolve } kies welke boot
 let turnSerial = 0;    // telt elke beurtwissel; ongedaan maken en weghalen alleen binnen de huidige beurt (staat hier: sendBuilds gebruikt hem al bij het laden)
 // Hostinstelling "stukken tonen" (zie sendHostSettings; staat hier: sendBoardToHost draait al bij het laden)
 const SHOW_PIECES_KEY = "hexbord-stukken-tonen";
@@ -367,8 +369,15 @@ function handleHostMessage(msg) {
   // Zeerover verzetten (Burchten en Barbaren): de host heeft een zeevak gekozen en bevestigd
   if (msg.type === "pirate") {
     if (!Pirate.choosing) { rejectHost("De zeerover hoeft nu niet verzet te worden"); return; }
+    if (msg.hex === Kraken.hex) { rejectHost("Daar ligt de Kraken: kies een ander zeevak"); return; }
     if (msg.hex === Pirate.hex) { rejectHost("De zeerover moet naar een ander zeevak"); return; }
     if (!Pirate.place(msg.hex)) rejectHost("Kies een zeevak");
+    broadcastState();
+    return;
+  }
+  // Kraken: de host kiest het zeevak, en bij meer boten daar welke hij aanvalt
+  if (msg.type === "kraken") {
+    if (msg.hex ? !placeKraken(msg.hex) : !chooseKrakenBoat(msg.boat)) rejectHost(krakenPick?.step === "vak" ? "Kies een ander zeevak voor de Kraken" : krakenPick ? "Tik een van de gouden boten aan" : "De Kraken hoeft nu niet verzet te worden");
     broadcastState();
     return;
   }
@@ -378,6 +387,8 @@ function handleHostMessage(msg) {
   if (volcanoBusy) { rejectHost("Even wachten: de vulkaan barst uit"); return; }
   if (wanderBusy) { rejectHost("Even wachten: het Dwaalbos gaat op pad"); return; }
   if (giantBusy) { rejectHost("Even wachten: de reus is wakker"); return; }
+  if (krakenBusy) { rejectHost("Even wachten: de Kraken is in de buurt"); return; }
+  if (krakenPick) { rejectHost("Eerst de Kraken verzetten"); return; }
   if (phase === "startroll" || phase === "busy") { rejectHost("Eerst wordt gedobbeld wie begint"); return; }
   if (msg.type === "dev") { playDevCard(msg.card); return; }
   if (msg.type === "prog") { playProgressCard(msg); return; }
@@ -1734,6 +1745,7 @@ Glow.init($("glow"), $("board"), $("tokens"), model);
 TurnFx.init($("turnfx"));
 Rover.init($("rover"), $("board"), model, $("rover-hint"));
 Pirate.init($("pirate"), $("board"), model);
+Kraken.init({ board: $("board"), low: $("krakenlaag"), fx: $("krakenfx"), dim: $("krakendim"), pick: $("krakenkies"), table: $("table"), model });
 Weather.init($("weather"), $("board"), model);
 TileLife.init($("life"), $("board"), model, { skipTile: (id) => id === Rover.tile || Dwaalbos.hides(id) });
 Mist.init($("mist"), $("board"), model);
@@ -1835,6 +1847,7 @@ function startGame() {
   stopVolcano(); // geen uitbarsting meer bezig
   stopWander();  // en geen wandelend bos
   giantBusy = false;
+  stopKraken();  // de Kraken komt pas bij de eerste dubbele worp met een boot binnen bereik
   Reus.start(model); // de Slapende Reus slaapt weer diep
   Progress.stop(); Progress.renderMerchant(model, null); // voortgangskaarten: geen vliegende kaarten, geen koopman
   setTimeout(Dice.warmup, 1200); // tijdens de overgang van menu naar bord
@@ -2239,6 +2252,8 @@ function broadcastState() {
     volcano: volcanoBusy ? { busy: true, tile: volcanoNow?.tile ?? null, n: volcanoNow?.n ?? null } : null,
     wander: wanderBusy, // het Dwaalbos loopt: niets bouwen
     giants: Reus.count ? { busy: giantBusy, n: Reus.levels() } : null, // Slapende Reus: gegooide zevens per reus
+    // Kraken: waar hij ligt, of hij bezig is, en wat de host moet kiezen (zeevak of boot)
+    kraken: { hex: Kraken.hex, busy: krakenBusy, step: krakenPick?.step ?? null, keys: krakenPick?.keys ?? [], prey: krakenPick?.prey ?? [], options: krakenPick?.options ?? [] },
   });
   renderTestControls();
 }
@@ -2280,6 +2295,9 @@ function renderTestControls() {
     btn.disabled = true;
   } else if (giantBusy) {
     setButtonText(btn, "Beurt eindigen", "de reus is wakker");
+    btn.disabled = true;
+  } else if (krakenBusy) {
+    setButtonText(btn, "Beurt eindigen", "de Kraken komt boven");
     btn.disabled = true;
   } else if (treasureRoads > 0 && Lobby.getSlots().host) {
     setButtonText(btn, "Beurt eindigen", `eerst ${treasureRoads === 2 ? "2 straten" : "1 straat"} van de schat`);
@@ -2328,7 +2346,7 @@ function endTurn() {
   if (plunderPending && !Lobby.getSlots().host) choosePlunder(plunderPending.options[0]); // geen host meer: dan de eerste stad
   if (attackBusy || Barbarians.busy && Barbarians.pos >= 7) { showToast("Even wachten: de Noormannen vallen aan"); return; }
   if (volcanoBusy) { showToast("Even wachten: de vulkaan barst uit"); return; }
-  if (wanderBusy || giantBusy) return; // het Dwaalbos loopt nog, of de reus is wakker
+  if (wanderBusy || giantBusy || krakenBusy) return; // het Dwaalbos loopt nog, de reus is wakker of de Kraken is bezig
   if (treasureRoads > 0 && Lobby.getSlots().host) {
     showToast(`Eerst ${treasureRoads === 2 ? "de 2 straten" : "de straat"} van de schat bouwen`);
     return;
@@ -2345,6 +2363,7 @@ function endTurn() {
   phase = "roll";
   Rover.cancel(); // niet verzet? dan blijft hij staan (zeerover ook)
   Pirate.cancel(); // ook als alleen de zeerover verzet moest worden (ridder verjaagt hem)
+  cancelKraken();  // niet verzet of geen boot gekozen? dan blijft hij rustig liggen
   nextTurn(prevSeat);
 }
 
@@ -2742,6 +2761,8 @@ function afterRoll(sum, wait = null) {
     }
     // Dwaalbos met dit getal: na de kaarten (en na een vulkaan) ruilt het van plek met een buurtegel
     wanderForests(sum);
+    // Dubbel gegooid: als laatste mag de speler de Kraken verzetten
+    if (lastRoll?.red === lastRoll?.yellow || Kraken.debug.always) krakenTurn();
   };
   // Burchten en Barbaren: bij een 7 kiest de speler struikrover óf zeerover, maar pas na de eerste aanval
   // van de Noormannen (daarvoor slapen ze: alleen de donkere dans; kaarten afleggen doen de spelers zelf)
@@ -2781,7 +2802,7 @@ async function eruptVolcanoes(sum) {
     const n = Volcano.debug.corner ?? 1 + Math.floor(Math.random() * 6);
     volcanoNow = { tile: t.id, n: null };
     broadcastState();
-    await throwVolcanoDie(player, n);
+    await throwSpecialDie(player, n, "lava");
     if (!alive()) return;
     volcanoNow = { tile: t.id, n };
     Volcano.mark(t.id, n);
@@ -2820,11 +2841,11 @@ function volcanoHit(vid, shield) {
   renderPieces(); updatePoints(); sendBuilds(); checkSpecials();
 }
 
-// De lavasteen: één losse steen vanuit de hoek van de speler; klaar als hij weer vervaagd is
-function throwVolcanoDie(player, value) {
+// Lavasteen of krakensteen: één losse steen vanuit de hoek van de speler; klaar als hij weer vervaagd is
+function throwSpecialDie(player, value, look) {
   return new Promise((resolve) => {
     const landed = () => afterRollTimers.push(setTimeout(() => Dice.fade(resolve), DICE_HOLD_MS + 300));
-    if (!throwDice(player, [value], landed, { lava: true })) setTimeout(resolve, 400);
+    if (!throwDice(player, [value], landed, { look })) setTimeout(resolve, 400);
   });
 }
 
@@ -2942,6 +2963,157 @@ async function wakeGiants() {
   return true;
 }
 
+// ---------- Kraken (js/kraken.js) ----------
+// Regels van de gebruiker (2026-12-28): wie dubbel gooit, verzet na de opbrengst de Kraken naar een ander zeevak.
+// Ligt daar een boot van een tegenstander die hij mag pakken, dan rolt de krakensteen: kruis = mis, Kraken = de boot
+// gaat de diepte in (terug naar de voorraad). 50/50 (KRAKEN_CHANCE): bij 1 op 6 zonk er maar ±1,5 boot per potje en in
+// 1 op de 5 potjes geen enkele; nu ±4,6, gemiddeld 1 boot (2 kaarten) per 2 aanvallen, net zo zwaar als de struikrover.
+// Welke boot: van een open reeks alleen de laatste (zelfde regel als Verzetten), van een gesloten reeks (van een eigen
+// dorp/stad naar een ander eigen dorp/stad) elke boot; zo kan een handelsroute breken. Eigen boten blijven veilig.
+// Is er nergens een boot die hij kan pakken, dan gebeurt er bij dubbel niets.
+const KRAKEN_CHANCE = 0.5;
+const KRAKEN_DELAY_MS = 1800; // kaarten zijn dan grotendeels aangekomen
+
+// Eigen dorpen/steden die vanaf hoekpunt vid over eigen boten te bereiken zijn, zonder boot `except`
+function shipPorts(vid, seat, except) {
+  const seen = new Set(), out = new Set();
+  const go = (v) => {
+    if (seen.has(v)) return;
+    seen.add(v);
+    const b = builds.get(v);
+    if (b && b.seat === seat) { out.add(v); return; }
+    if (b || foreignKnight(v, seat)) return; // andermans dorp, stad of ridder onderbreekt
+    for (const e of ownShipsAt(v, seat, except)) go(e.a === v ? e.b : e.a);
+  };
+  go(vid);
+  return out;
+}
+// Mag de Kraken de boot op rand e pakken?
+function krakenMay(e, seat) {
+  if (shipIsOpenEnd(e, seat)) return true;
+  const A = shipPorts(e.a, seat, e.id), B = shipPorts(e.b, seat, e.id);
+  return [...A].some((a) => [...B].some((b) => a !== b)); // gesloten reeks tussen twee eigen dorpen/steden
+}
+const edgeMid = (e) => { const a = vertexById(e.a), b = vertexById(e.b); return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, rot: Math.atan2(b.y - a.y, b.x - a.x) }; };
+// Per zeevak de boten van tegenstanders die hij daar mag pakken: Map "q,r" -> [rand-id]
+function krakenPrey() {
+  const cur = curSeat(), s = model.size, map = new Map();
+  for (const e of allEdges()) {
+    const b = builds.get(e.id);
+    if (b?.kind !== "boot" || b.seat === cur || !krakenMay(e, b.seat)) continue;
+    const m = edgeMid(e);
+    for (const h of model.seaHexes ?? []) {
+      // Rand van dit zeevak: het midden ligt op de binnenstraal (√3/2) van het middelpunt
+      if (Math.abs(Math.hypot(m.x - h.center.x, m.y - h.center.y) - s * Math.sqrt(3) / 2) > 0.02 * s) continue;
+      const k = `${h.q},${h.r}`;
+      map.set(k, [...(map.get(k) ?? []), e.id]);
+    }
+  }
+  return map;
+}
+// Waar mag hij heen: elk ander zeevak, behalve dat van de zeerover
+const krakenKeys = () => (model.seaHexes ?? []).map((h) => `${h.q},${h.r}`).filter((k) => k !== Kraken.hex && k !== Pirate.hex);
+
+function krakenHint(title, line) {
+  const hint = $("rover-hint");
+  hint.innerHTML = `<b>${title}</b><span>${Lobby.getSlots().host ? "de host kiest op de telefoon" : line}</span>`;
+  hint.style.setProperty("--c", "#6ff3ff");
+  hint.classList.add("show");
+}
+
+async function krakenTurn() {
+  const possible = () => { const prey = krakenPrey(); return krakenKeys().filter((k) => prey.has(k)); };
+  if (krakenBusy || krakenPick || !possible().length) return;
+  const myGame = gameSerial;
+  const alive = () => gameStarted && gameSerial === myGame && krakenBusy;
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  krakenBusy = true;
+  broadcastState();
+  await pause(KRAKEN_DELAY_MS);
+  // Eerst afmaken wat nog bezig is (uitbarsting, Dwaalbos, kaart, schat)
+  while (alive() && (volcanoBusy || wanderBusy || DevCards.busy || Treasures.busy)) await pause(200);
+  if (!alive()) return;
+  krakenBusy = false;
+  const prey = possible(); // na een uitbarsting kan een reeks anders liggen
+  if (prey.length) {
+    krakenPick = { step: "vak", keys: krakenKeys(), prey };
+    Kraken.pickHex({ ...krakenPick, color: "#6ff3ff", picked: placeKraken });
+    krakenHint("Kraken verzetten", "klik op een zeevak");
+  }
+  broadcastState();
+}
+
+// Zeevak gekozen (host of klik op het bord). false = mag niet
+function placeKraken(key) {
+  if (krakenPick?.step !== "vak" || !krakenPick.keys.includes(key)) return false;
+  krakenAttack(key);
+  return true;
+}
+function chooseKrakenBoat(id) {
+  if (krakenPick?.step !== "boot" || !krakenPick.options.includes(id)) return false;
+  krakenPick.resolve(id);
+  return true;
+}
+
+async function krakenAttack(key) {
+  const myGame = gameSerial, player = currentPlayer();
+  const alive = () => gameStarted && gameSerial === myGame;
+  const busy = (on) => { krakenBusy = on; broadcastState(); };
+  krakenPick = null;
+  Kraken.unpick();
+  $("rover-hint").classList.remove("show");
+  busy(true);
+  await Kraken.moveTo(key);
+  if (!alive()) return;
+  const options = krakenPrey().get(key) ?? [];
+  let id = options[0];
+  if (options.length > 1) {
+    // Meer boten binnen bereik: de speler wijst er een aan (null = beurt geëindigd zonder te kiezen)
+    id = await new Promise((resolve) => {
+      krakenPick = { step: "boot", options, resolve };
+      Kraken.pickBoat({ boats: options.map((o) => ({ id: o, ...edgeMid(edgeById(o)) })), color: "#6ff3ff", picked: chooseKrakenBoat });
+      krakenHint("Welke boot?", "klik op een boot");
+      busy(false);
+    });
+    krakenPick = null;
+    Kraken.unpick();
+    $("rover-hint").classList.remove("show");
+    if (!alive()) return;
+    if (id) busy(true);
+  }
+  if (!id) { busy(false); return; }
+  const hit = Kraken.debug.hit ?? Math.random() < KRAKEN_CHANCE;
+  await throwSpecialDie(player, (hit ? 4 : 1) + Math.floor(Math.random() * 3), "kraken"); // 1-3 kruis, 4-6 Kraken
+  if (!alive()) return;
+  const b = builds.get(id), color = playerBySeat(b.seat)?.color ?? "#888";
+  const piece = document.querySelector(`#layer-roads .piece[data-key="${id}|boot|${b.seat}"]`);
+  if (piece) piece.style.visibility = "hidden"; // de animatie tekent de boot zelf
+  await Kraken.strike({ ...edgeMid(edgeById(id)), color }, hit);
+  if (!alive()) return;
+  if (hit) {
+    builds.delete(id);
+    buildHistory.push({ barrier: true, turn: -1 }); // de boot is weg: niets meer terugdraaien
+    renderPieces(); updatePoints(); sendBuilds();
+    checkSpecials(); // de langste handelsroute kan gebroken zijn
+  } else if (piece) piece.style.visibility = "";
+  busy(false);
+}
+
+// Beurt geëindigd zonder te verzetten (of zonder een boot te kiezen)
+function cancelKraken() {
+  if (!krakenPick) return;
+  const { resolve } = krakenPick;
+  krakenPick = null;
+  Kraken.unpick();
+  $("rover-hint").classList.remove("show");
+  resolve?.(null);
+}
+function stopKraken() {
+  krakenBusy = false;
+  cancelKraken();
+  Kraken.reset();
+}
+
 // ---------- Rover (js/rover.js) ----------
 // Kiesmodus: de host tikt de tegel aan op de telefoon en bevestigt (klikken op het bord kan ook).
 // Na de landing (of bij annuleren) krijgt de host de nieuwe stand.
@@ -2950,7 +3122,7 @@ const TERRAIN_NAMES = { hout: "Hout", wol: "Wol", graan: "Graan", steen: "Steen"
 // gekozen wordt, gaat; de ander blijft staan.
 function moveRover({ pirate = false } = {}) {
   if (!gameStarted) return;
-  if (wanderBusy || giantBusy) return; // het Dwaalbos loopt: de struikrover lift misschien mee
+  if (wanderBusy || giantBusy || krakenBusy || krakenPick) return; // het Dwaalbos loopt: de struikrover lift misschien mee
   if (Pirate.choosing) return; // de zeerover wordt al verzet (ridder): anders annuleert een keuze voor de struikrover hem
   const host = Boolean(Lobby.getSlots().host);
   const color = currentPlayer()?.color;
@@ -3029,14 +3201,14 @@ function fxTiles(filter) {
   }));
 }
 // Stenen gooien; onLanded zodra ze stilliggen (altijd, ook als het tekenen hapert). false = kon niet, spel gaat door.
-function throwDice(player, values, onLanded, { lava = false } = {}) {
+function throwDice(player, values, onLanded, { look } = {}) {
   const m = $("board").getScreenCTM();
   if (!m) return false;
   clearAfterRoll();
   const r = $("table").getBoundingClientRect(), seat = player?.seat ?? "br";
   try {
     return Dice.roll({
-      values, lava, onLanded,
+      values, look, onLanded,
       unit: DIE_SIZE_IN_TILES * 2 * model.size * m.a, // flat-top tegel = 2 stralen breed
       cx: m.e - r.left, cy: m.f - r.top,
       corner: { x: seat[1] === "l" ? 0 : r.width, y: seat[0] === "t" ? 0 : r.height },
@@ -3166,6 +3338,7 @@ function goToMainMenu() {
   stopVolcano();
   stopWander();
   giantBusy = false;
+  stopKraken();
   Progress.stop();
   setTimeout(() => { if (!gameStarted) Reus.stop(); }, 1000); // na het uitfaden van het bord
   setTimeout(() => { if (!gameStarted) { Boats.stop(); SeaLife.stop(); } }, 1000); // na het uitfaden van het bord

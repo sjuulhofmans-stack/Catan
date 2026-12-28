@@ -164,11 +164,13 @@ const SeaLife = (() => {
     return outer > inner ? { b, inner, outer, edge, solid, side } : null;
   }
 
-  // Dingen die stilliggen in zee: zeerover en schatten
+  // Dingen die stilliggen in zee: zeerover, Kraken en schatten
   function obstacles() {
     const out = [];
-    const hex = typeof Pirate !== "undefined" && Pirate.hex && model.seaHexes?.find((h) => `${h.q},${h.r}` === Pirate.hex);
-    if (hex) out.push({ x: hex.center.x, y: hex.center.y, r: 0.9 });
+    for (const key of [Pirate.hex, Kraken.hex]) {
+      const hex = key && model.seaHexes?.find((h) => `${h.q},${h.r}` === key);
+      if (hex) out.push({ x: hex.center.x, y: hex.center.y, r: 0.9 });
+    }
     if (typeof Treasures !== "undefined") for (const t of Treasures.list || []) out.push({ x: t.x, y: t.y, r: 0.3 });
     return out;
   }
