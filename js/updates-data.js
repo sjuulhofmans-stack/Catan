@@ -3,6 +3,8 @@
 // Het versienummer rekent updates.js zelf uit (onderste blok = versie 1), dus nooit een blok ertussenuit halen.
 // Geschreven voor de vrienden die meespelen: gewone taal, geen techniek.
 window.UPDATES = [
+  { d: "2026-12-28", t: "Iets onder het menu", w: "Ook de Kraken laat zich nu zien in de zee achter het hoofdmenu.", p: [
+    "Hij borrelt omhoog, kijkt even rond en zakt weer weg"] },
   { d: "2026-12-28", t: "De Piratenburcht", w: "Een vesting aan de kust met een kanon dat je tegels kapotschiet.", p: [
     "Op de twee kleine torens ligt elk een getal. Valt het eerste, dan komt het kanon uit de vloer. Valt het tweede, dan vuurt het",
     "Een willekeurige tegel met een dorp of stad eraan gaat kapot en geeft de eerstvolgende keer niets. Je dorp blijft gewoon staan",

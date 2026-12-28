@@ -368,6 +368,7 @@ const Kraken = (() => {
   }
 
   const api = { init, reset, moveTo, strike, pickHex, pickBoat, unpick, MOVES, sound: true,
+    art: rest, // ook achter het menu (js/sea-life.js)
     debug: { move: null, hit: null, always: false }, // move 0-5 = vaste aanval; hit true/false = vaste uitslag; always = bij elke worp
     get hex() { return hex; }, get busy() { return Boolean(act); } };
   return api;

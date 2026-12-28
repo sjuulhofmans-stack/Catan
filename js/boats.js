@@ -441,6 +441,7 @@ const Boats = (() => {
       if (typeof SeaLife !== "undefined" && SeaLife.near(p, 3)) continue;
       const speed = type.speed * rand(0.9, 1.1);
       if (boats.some((o) => meets(o, { path, s, speed, len: type.len }))) continue; // vaart iemand in de weg: andere route
+      if ([0, 2, 4, 6, 8, 10, 12, 14, 16].some((t) => SeaLife.near(pointAt(path, s + speed * t), 1.5))) continue; // recht op een walvis of de Kraken af
       boats.push(newBoat(type, p, p.dir, speed, [{ path, s, speed }, { then: "gone" }]));
       return;
     }

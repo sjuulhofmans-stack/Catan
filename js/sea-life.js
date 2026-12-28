@@ -14,8 +14,9 @@ const SeaLife = (() => {
     vogels:    { first: [16, 30], every: [45, 85] },
     walvis:    { first: [25, 45], every: [45, 85] },
     dolfijnen: { first: [55, 90], every: [60, 110] },
+    kraken:    { first: [20, 45], every: [60, 120], menu: true }, // alleen achter het menu; op het bord heeft hij zijn eigen rol
   };
-  const BIG = ["walvis", "dolfijnen"];
+  const BIG = ["walvis", "dolfijnen", "kraken"];
 
   let game, menu = false; // game = canvas, svg en model van het bord; menu = achter het menu (js/menu-sea.js)
   let canvas, ctx, svg, model, tmp, tctx, puffImg;
@@ -54,7 +55,7 @@ const SeaLife = (() => {
     if (!tmp) makeBuffers();
     running = true;
     due = {};
-    for (const k of Object.keys(PLAN)) due[k] = performance.now() + rand(...PLAN[k].first) * (menu ? 400 : 1000); // in het menu is er sneller iets te zien
+    for (const k of Object.keys(PLAN)) if (menu || !PLAN[k].menu) due[k] = performance.now() + rand(...PLAN[k].first) * (menu ? 400 : 1000); // in het menu is er sneller iets te zien
     timer = setInterval(schedule, 1000);
   }
 
@@ -378,7 +379,7 @@ const SeaLife = (() => {
     return { ...tr, type, skin: white ? SKIN.wit : SKIN.gewoon, done: {}, spout: 0, tailUp: false, update: type === "spuit" ? spoutWhale : tailWhale, draw: drawWhale, deep: 0, head: 0, rear: 0, lift: 0 };
   }
 
-  const once = (w, key, at) => w.t >= at && !w.done[key] && (w.done[key] = true);
+  const once = (w, key, at) => w.t >= at && !(w.done ??= {})[key] && (w.done[key] = true);
 
   function swim(w, dt, v) {
     w.h += Math.sin(w.t * 0.5) * 0.02 * dt;
@@ -479,6 +480,30 @@ const SeaLife = (() => {
       ctx.lineWidth = 0.006;
       fluke(ctx); ctx.stroke();
     }
+    ctx.restore();
+  }
+
+  // ---------- Kraken (alleen achter het menu) ----------
+  // Dezelfde tekening als op het bord (Kraken.art, straal 0,84): borrelt omhoog, blijft even kronkelen en zakt weer weg
+  const KRAKEN_S = 17;
+  function makeKraken(side) {
+    const tr = findTrack(side, { gap: 1, pad: 0.95, len: 0.2, m: 0.9, secs: KRAKEN_S });
+    return tr && { ...tr, seed: rand(0, 100), update: updateKraken, draw: drawKraken };
+  }
+  function updateKraken(g) {
+    if (g.t > 2.5 && g.t < KRAKEN_S - 3 && boatNear(g.x, g.y, 1)) g.t = KRAKEN_S - 3; // bootje in aantocht: eerder onderduiken
+    g.up = smooth(0.8, 3.4, g.t) * (1 - smooth(KRAKEN_S - 3, KRAKEN_S - 0.7, g.t));
+    if (once(g, "up", 2.4)) { ring(g.x, g.y, 1.2, 3.2, 0.5); ring(g.x, g.y, 0.9, 3, 0.4, 0.5); }
+    if (once(g, "gone", KRAKEN_S - 1.4)) ring(g.x, g.y, 0.9, 3, 0.4);
+    return g.t < KRAKEN_S;
+  }
+  function drawKraken(g) {
+    const sc = smooth(0, 1.2, g.t) * (1 - smooth(KRAKEN_S - 1, KRAKEN_S, g.t));
+    if (sc < 0.01) return;
+    ctx.save();
+    ctx.translate(g.x, g.y);
+    ctx.scale(sc, sc);
+    Kraken.art(ctx, g.seed + g.t, { up: g.up });
     ctx.restore();
   }
 
@@ -778,7 +803,7 @@ const SeaLife = (() => {
     ctx.beginPath(); ctx.moveTo(headX + sp.head * 0.7, 0.014); ctx.lineTo(headX + sp.head + sp.bill[0], 0); ctx.lineTo(headX + sp.head * 0.7, -0.014); ctx.fill();
   }
 
-  const MAKE = { walvis: makeWhale, dolfijnen: makeDolphins, vissen: makeFish, vogels: makeBirds };
+  const MAKE = { walvis: makeWhale, kraken: makeKraken, dolfijnen: makeDolphins, vissen: makeFish, vogels: makeBirds };
 
   // ---------- Per frame ----------
   function step(dt) {
@@ -801,6 +826,7 @@ const SeaLife = (() => {
     const layer = (kind) => { for (const g of groups) if (g.kind === kind) g.draw(g); };
     layer("vissen");
     drawRings();
+    layer("kraken");
     layer("walvis");
     layer("dolfijnen");
     drawPuffs();
@@ -819,7 +845,7 @@ const SeaLife = (() => {
   }
 
   // Testen in de console: SeaLife.show("walvis", "spuit" | "staart" | "wit"), SeaLife.show("dolfijnen" | "vissen"),
-  // SeaLife.show("vogels", "meeuw" | "gans" | "zwaan" | "aalscholver" | "ooievaar")
+  // SeaLife.show("kraken") (alleen in het menu), SeaLife.show("vogels", "meeuw" | "gans" | "zwaan" | "aalscholver" | "ooievaar")
   return {
     init, start, stop, near, show: spawn,
     debug: { groups: () => groups, step, draw, info: () => ({ awake, groups: groups.map((g) => g.kind), rings: rings.length, puffs: puffs.length, drops: drops.length }) },
