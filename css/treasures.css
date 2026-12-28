@@ -152,8 +152,8 @@ body.game-started #layer-treasures-sunk { animation: tr-mark-in 2s ease forwards
   0%, 100% { transform: translate(0, 0) rotate(0deg); }
   50%      { transform: translate(0.012px, 0.008px) rotate(2.5deg); }
 }
-.tr-sunk-glow { fill: url(#tr-glow-grad); animation: tr-glow 5s ease-in-out infinite; }
-@keyframes tr-glow { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
+.tr-sunk-glow { fill: url(#tr-glow-grad); animation: tr-sunk-glow 5s ease-in-out infinite; }
+@keyframes tr-sunk-glow { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
 .tr-spark {
   fill: #fff6d0;
   opacity: 0;
