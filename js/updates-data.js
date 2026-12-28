@@ -3,6 +3,8 @@
 // Het versienummer rekent updates.js zelf uit (onderste blok = versie 1), dus nooit een blok ertussenuit halen.
 // Geschreven voor de vrienden die meespelen: gewone taal, geen techniek.
 window.UPDATES = [
+  { d: "2026-12-28", t: "Piratenburcht houdt zee", w: "Vakken vullen in de kaarteditor bouwt de Piratenburcht niet meer in.", p: [
+    "Er blijft altijd een vaarweg van de poort naar open zee, de rest wordt gewoon land"] },
   { d: "2026-12-28", t: "Zien wie aan de beurt is", w: "Op de hosttelefoon zie je nu ook op het bord zelf wie er aan de beurt is.", p: [
     "Alle straten, boten, dorpen, steden en ridders van die speler hebben een brede witte rand",
     "De stukken van de anderen hebben een dunne donkere rand, welke kleur ze ook hebben"] },

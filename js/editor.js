@@ -640,9 +640,52 @@ const Editor = (() => {
   // Wat er al ligt telt mee, zodat het hele bord in verhouding blijft. Boven maxLand() (alleen bij de live-zee): zee.
   const FILL_MIX = { hout: 4, wol: 4, graan: 4, steen: 3, erts: 3, woestijn: 1 };
 
+  // De Piratenburcht mag bij het aanvullen niet ingebouwd raken: geeft de lege vakken die zee moeten worden, zodat er
+  // een vaarweg van zijn poort naar de open zee om de kaart blijft. Zo min mogelijk vakken, bestaande zee telt gratis mee,
+  // en liefst twee vakken recht vooruit (anders kan zijn schip niet uitvaren).
+  function fortChannel() {
+    const f = fortCell();
+    if (!f) return [];
+    const hexes = cellHexes(), qs = hexes.map((h) => h.q), rows = hexes.map((h) => rowOf(h.q, h.r));
+    const box = [Math.min(...qs), Math.max(...qs), Math.min(...rows), Math.max(...rows)];
+    const atSea = (h) => { const row = rowOf(h.q, h.r); return h.q < box[0] || h.q > box[1] || row < box[2] || row > box[3]; };
+    const step = (h, d) => ({ q: h.q + DIRS[d][0], r: h.r + DIRS[d][1] });
+    const blocked = (h) => isSolid(keyOf(h.q, h.r));
+    const isEmpty = (key) => cells.has(key) && !placed.has(key);
+    const cost = (h) => (isEmpty(keyOf(h.q, h.r)) ? 1 : 0);
+    // Goedkoopste weg van vak h naar buiten de kaart (null = helemaal ingesloten door land)
+    const wayOut = (h) => {
+      const open = [{ h, c: cost(h), path: [keyOf(h.q, h.r)] }], done = new Set([f.key]);
+      while (open.length) {
+        open.sort((a, b) => a.c - b.c || a.path.length - b.path.length);
+        const n = open.shift(), key = keyOf(n.h.q, n.h.r);
+        if (done.has(key)) continue;
+        done.add(key);
+        if (atSea(n.h)) return n;
+        for (let d = 0; d < 6; d++) {
+          const m = step(n.h, d), mk = keyOf(m.q, m.r);
+          if (!done.has(mk) && !blocked(m)) open.push({ h: m, c: n.c + cost(m), path: [...n.path, mk] });
+        }
+      }
+      return null;
+    };
+    let best = null;
+    for (let d = 0; d < 6; d++) {
+      const a = step(f, d), b = step(a, d);
+      if (blocked(a)) continue;
+      const straight = !blocked(b), way = wayOut(straight ? b : a);
+      const path = [keyOf(a.q, a.r), ...(way ? way.path : straight ? [keyOf(b.q, b.r)] : [])];
+      const score = new Set(path.filter(isEmpty)).size + (way ? 0 : 1000) + (straight ? 0 : 3)
+        + (!f.t.auto && d !== f.t.variant - 1 ? 1.5 : 0) + Math.random() * 0.4; // zelf gedraaide poort liefst zo laten
+      if (!best || score < best.score) best = { score, path };
+    }
+    return best ? [...new Set(best.path.filter(isEmpty))] : [];
+  }
+
   function fillRandom() {
-    const empty = [...cells.keys()].filter((key) => !placed.has(key));
-    if (!empty.length) { toast("Alle vakken zijn al gevuld"); return; }
+    const channel = fortChannel();
+    const empty = [...cells.keys()].filter((key) => !placed.has(key) && !channel.includes(key));
+    if (!empty.length && !channel.length) { toast("Alle vakken zijn al gevuld"); return; }
     const landRoom = Math.max(0, Math.min(empty.length, maxLand() - landCount()));
 
     // Doelaantallen voor het hele bord (bestaand mix-land + nieuw), grootste-rest-methode
@@ -668,6 +711,8 @@ const Editor = (() => {
     while (bag.length < empty.length) bag.push("zee");
     for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; }
 
+    empty.push(...channel);
+    bag.push(...channel.map(() => "zee"));
     const c = viewCenter();
     empty.forEach((key, i) => {
       const t = newTile(key, bag[i]);
