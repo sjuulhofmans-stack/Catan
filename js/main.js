@@ -2304,11 +2304,11 @@ function renderTestControls() {
   } else if (giantBusy) {
     setButtonText(btn, "Beurt eindigen", "de reus is wakker");
     btn.disabled = true;
-  } else if (krakenBusy) {
-    setButtonText(btn, "Beurt eindigen", "de Kraken komt boven");
-    btn.disabled = true;
   } else if (fortBusy) {
     setButtonText(btn, "Beurt eindigen", fortBusy === "herstel" ? "de tegel wordt weer heel" : "het kanon van de Piratenburcht");
+    btn.disabled = true;
+  } else if (krakenBusy) { // als laatste: hij wacht op alles hierboven
+    setButtonText(btn, "Beurt eindigen", "de Kraken komt boven");
     btn.disabled = true;
   } else if (treasureRoads > 0 && Lobby.getSlots().host) {
     setButtonText(btn, "Beurt eindigen", `eerst ${treasureRoads === 2 ? "2 straten" : "1 straat"} van de schat`);
