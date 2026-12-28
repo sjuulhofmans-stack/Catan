@@ -8,12 +8,15 @@ window.UPDATES = [
     "Je kunt ook een paar beurten terug beginnen",
     "Telefoons die nog openstaan verbinden vanzelf weer met het bord",
     "Je handkaarten liggen op tafel: bewaar die zelf als jullie stoppen"] },
+  { d: "2026-12-28", t: "Kleinere vogels en walvissen", w: "De dieren in en boven de zee passen nu beter bij het eiland.", p: [
+    "Alle vogels zijn ongeveer half zo groot",
+    "De walvis is een derde kleiner, en zijn fontein en plons ook"] },
   { d: "2026-12-28", t: "Iets onder het menu", w: "Ook de Kraken laat zich nu zien in de zee achter het hoofdmenu.", p: [
     "Hij borrelt omhoog, kijkt even rond en zakt weer weg"] },
   { d: "2026-12-28", t: "De Piratenburcht", w: "Een vesting aan de kust met een kanon dat je tegels kapotschiet.", p: [
     "Op de twee kleine torens ligt elk een getal. Valt het eerste, dan komt het kanon uit de vloer. Valt het tweede, dan vuurt het",
     "Een willekeurige tegel met een dorp of stad eraan gaat kapot en geeft de eerstvolgende keer niets. Je dorp blijft gewoon staan",
-    "Af en toe vaart er een piratenschip de poort binnen",
+    "Af en toe vaart er een piratenschip de poort binnen. Ligt de Kraken voor de poort, dan blijft het veilig binnen",
     "Te leggen in de kaarteditor (één per kaart) en te spelen in een eigen scenario"] },
   { d: "2026-12-28", t: "Rovers achter het menu", w: "Ook de zeerover en het Noormannenschip varen nu mee achter het hoofdmenu.", p: [
     "De zeerover met wapperende doodshoofdvlag, de Noormannen al roeiend"] },

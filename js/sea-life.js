@@ -7,7 +7,9 @@
 // Bordcoördinaten (1 = tegelstraal). Is er niets te zien, dan staat het canvas op 0×0 en loopt er geen frame.
 const SeaLife = (() => {
   const TAU = Math.PI * 2;
-  const WHALE = 1.25, DOLPHIN = 0.46;      // lengte
+  const WHALE = 0.8, DOLPHIN = 0.46;       // lengte
+  const WS = WHALE / 1.25, WV = Math.sqrt(WS); // kringen, nevel en druppels van de walvis zijn getekend bij lengte 1,25
+  const BIRD = 0.48;                       // maat van alle vogels samen (ook afstand in de vlucht en schaduw)
   // seconden: eerste keer, en daarna steeds na afloop
   const PLAN = {
     vissen:    { first: [7, 14],  every: [25, 50] },
@@ -219,10 +221,10 @@ const SeaLife = (() => {
   const ring = (x, y, r1, life, a = 0.5, delay = 0) => rings.push({ x, y, r1, life, a, age: -delay });
   const puff = (x, y, vx, vy, s0, s1, life, a) => puffs.push({ x, y, vx, vy, s0, s1, life, a, age: 0 });
 
-  function splash(x, y, n, power, size) {
+  function splash(x, y, n, power, size, k = 1) { // k = tempo van de druppels (kleiner dier, lagere plons)
     for (let i = 0; i < n; i++) {
-      const a = rand(0, TAU), v = power * Math.sqrt(Math.random());
-      drops.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, z: 0, vz: rand(0.5, 1) * (0.5 + power), s: size * rand(0.5, 1.2) });
+      const a = rand(0, TAU), v = k * power * Math.sqrt(Math.random());
+      drops.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, z: 0, vz: k * rand(0.5, 1) * (0.5 + power), s: size * rand(0.5, 1.2) });
     }
   }
 
@@ -395,7 +397,7 @@ const SeaLife = (() => {
     w.deep = 0.75 * smooth(0, 4, t) * (1 - smooth(13, 17, t));
     w.head = smooth(4, 6, t) * (1 - smooth(11.6, 13.2, t));
     w.rear = 0.8 * smooth(4.8, 7, t) * (1 - smooth(12.6, 14.6, t));
-    if (once(w, "up", 4.6)) { const p = onWhale(w, 0.2); ring(p.x, p.y, 0.8, 3.5, 0.45); ring(p.x, p.y, 0.6, 3, 0.35, 0.6); }
+    if (once(w, "up", 4.6)) { const p = onWhale(w, 0.2); ring(p.x, p.y, 0.8 * WS, 3.5, 0.45); ring(p.x, p.y, 0.6 * WS, 3, 0.35, 0.6); }
     if (t < 11 && (once(w, "s1", 6.2) || once(w, "s2", 9.4))) w.spout = 1.1;
     if (w.spout > 0) {
       w.spout -= dt;
@@ -403,15 +405,15 @@ const SeaLife = (() => {
       const p = onWhale(w, 0.27), pow = clamp(w.spout / 0.7);
       for (let i = 0; i < 2; i++) {
         const a = w.h + Math.PI + rand(-0.75, 0.75), v = rand(0.15, 0.85) * pow;
-        drops.push({ x: p.x, y: p.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, z: 0.02, vz: rand(0.9, 1.7) * pow + 0.1, s: rand(0.008, 0.017) });
+        drops.push({ x: p.x, y: p.y, vx: Math.cos(a) * v * WV, vy: Math.sin(a) * v * WV, z: 0.02, vz: (rand(0.9, 1.7) * pow + 0.1) * WV, s: rand(0.008, 0.017) * WV });
       }
       if (Math.random() < dt * 28) {
         const a = w.h + Math.PI + rand(-0.8, 0.8), v = rand(0.2, 0.9) * pow;
-        puff(p.x, p.y, Math.cos(a) * v, Math.sin(a) * v, 0.1, rand(0.4, 0.75), rand(1.6, 2.8), 0.6);
+        puff(p.x, p.y, Math.cos(a) * v * WS, Math.sin(a) * v * WS, 0.1 * WS, rand(0.4, 0.75) * WS, rand(1.6, 2.8), 0.6);
       }
     }
-    if (once(w, "dive", 12.2)) { const p = onWhale(w, 0.3); ring(p.x, p.y, 0.7, 3, 0.5); ring(p.x, p.y, 0.5, 2.6, 0.4, 0.5); foam(p, 8, 0.3); }
-    if (once(w, "gone", 14)) { const p = onWhale(w, -0.4); ring(p.x, p.y, 0.55, 3, 0.4); }
+    if (once(w, "dive", 12.2)) { const p = onWhale(w, 0.3); ring(p.x, p.y, 0.7 * WS, 3, 0.5); ring(p.x, p.y, 0.5 * WS, 2.6, 0.4, 0.5); foam(p, 8, 0.3); }
+    if (once(w, "gone", 14)) { const p = onWhale(w, -0.4); ring(p.x, p.y, 0.55 * WS, 3, 0.4); }
     return t < 17;
   }
 
@@ -426,18 +428,18 @@ const SeaLife = (() => {
     w.head = 0.9 * smooth(4, 5.6, t) * (1 - smooth(6, 7.4, t));
     w.rear = 0.85 * smooth(4.8, 6.2, t) * (1 - smooth(SLAP + 0.1, SLAP + 1.4, t));
     w.lift = smooth(6.9, 8.5, t) * (1 - Math.pow(clamp((t - (SLAP - 0.32)) / 0.32), 2));
-    if (once(w, "up", 4.6)) { const p = onWhale(w, 0.2); ring(p.x, p.y, 0.8, 3.5, 0.45); }
-    if (once(w, "dive", 6.6)) { const p = onWhale(w, 0.25); ring(p.x, p.y, 0.6, 3, 0.45); foam(p, 6, 0.25); }
+    if (once(w, "up", 4.6)) { const p = onWhale(w, 0.2); ring(p.x, p.y, 0.8 * WS, 3.5, 0.45); }
+    if (once(w, "dive", 6.6)) { const p = onWhale(w, 0.25); ring(p.x, p.y, 0.6 * WS, 3, 0.45); foam(p, 6, 0.25); }
     if (w.tailUp && w.lift > 0.3 && t < SLAP - 0.4 && Math.random() < dt * 22) { // water druipt van de staart
       const p = onWhale(w, -0.42 - 0.13 * w.lift * 1.5, rand(-0.22, 0.22));
-      drops.push({ x: p.x, y: p.y, vx: 0, vy: 0, z: 0.25 * w.lift, vz: 0, s: rand(0.007, 0.013) });
+      drops.push({ x: p.x, y: p.y, vx: 0, vy: 0, z: 0.25 * w.lift * WS, vz: 0, s: rand(0.007, 0.013) * WV });
     }
     if (once(w, "slap", SLAP)) {
       const p = onWhale(w, -0.52);
-      splash(p.x, p.y, 110, 0.95, 0.021);
-      splash(p.x, p.y, 40, 0.4, 0.028);
+      splash(p.x, p.y, 110, 0.95, 0.021 * WV, WV);
+      splash(p.x, p.y, 40, 0.4, 0.028 * WV, WV);
       foam(p, 26, 0.75);
-      ring(p.x, p.y, 1.25, 3.2, 0.8); ring(p.x, p.y, 1.0, 3.2, 0.6, 0.25); ring(p.x, p.y, 0.8, 3.4, 0.5, 0.6);
+      ring(p.x, p.y, 1.25 * WS, 3.2, 0.8); ring(p.x, p.y, 1.0 * WS, 3.2, 0.6, 0.25); ring(p.x, p.y, 0.8 * WS, 3.4, 0.5, 0.6);
     }
     return t < 14.5;
   }
@@ -445,7 +447,7 @@ const SeaLife = (() => {
   function foam(p, n, v0) {
     for (let i = 0; i < n; i++) {
       const a = rand(0, TAU), v = v0 * Math.sqrt(Math.random());
-      puff(p.x, p.y, Math.cos(a) * v, Math.sin(a) * v, 0.12, rand(0.3, 0.55), rand(1.8, 3.6), 0.65);
+      puff(p.x, p.y, Math.cos(a) * v * WS, Math.sin(a) * v * WS, 0.12 * WS, rand(0.3, 0.55) * WS, rand(1.8, 3.6), 0.65);
     }
   }
 
@@ -702,7 +704,7 @@ const SeaLife = (() => {
     for (let i = 0; i < n; i++) {
       const row = sp.form === "v" ? Math.ceil(i / 2) : i;
       const off = sp.form === "v" ? (i % 2 ? 1 : -1) * row : sp.form === "schuin" ? flip * (i - (n - 1) / 2) : 0;
-      birds.push({ along: -row * sp.gap[0] + j(), off: off * sp.gap[1] + j(), p: rand(0, TAU), rate: sp.rate * rand(0.92, 1.08), size: sp.size * rand(0.92, 1.08), w: rand(0.4, 0.8) });
+      birds.push({ along: (-row * sp.gap[0] + j()) * BIRD, off: (off * sp.gap[1] + j()) * BIRD, p: rand(0, TAU), rate: sp.rate * rand(0.92, 1.08), size: sp.size * BIRD * rand(0.92, 1.08), w: rand(0.4, 0.8) });
     }
     // ver genoeg buiten beeld beginnen en eindigen, ook voor de achterste
     const down = Math.random() < 0.5, out = 0.9, tail = out - Math.min(...birds.map((b) => b.along));
@@ -723,12 +725,12 @@ const SeaLife = (() => {
     const c = Math.cos(g.h), s = Math.sin(g.h), sp = g.sp;
     for (const shadow of [true, false]) { // eerst alle schaduwen, dan de vogels
       for (const b of g.birds) {
-        const al = b.along + Math.sin(g.t * b.w + b.p) * 0.04, of = b.off;
+        const al = b.along + Math.sin(g.t * b.w + b.p) * 0.04 * BIRD, of = b.off;
         const x = g.x + c * al - s * of, y = g.y + s * al + c * of;
         const beat = smooth(sp.glide - 0.25, sp.glide + 0.25, sp.glide <= -1 ? 1 : Math.sin(g.t * 0.8 + b.p)); // 0 = zweven, 1 = klapwieken
         const k = 1 - beat * (0.22 + 0.22 * Math.sin(g.t * b.rate + b.p));
         ctx.save();
-        ctx.translate(x + (shadow ? 0.2 : 0), y + (shadow ? 0.28 : 0));
+        ctx.translate(x + (shadow ? 0.2 * BIRD : 0), y + (shadow ? 0.28 * BIRD : 0));
         ctx.rotate(g.h);
         ctx.scale(b.size, b.size);
         (sp.shape || birdShape)(k, shadow, sp);

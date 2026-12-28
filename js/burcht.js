@@ -424,6 +424,8 @@ const Burcht = (() => {
     for (let y = 1.1; y <= lane; y += 0.5) { const p = world(0, y); if (nearBoat(y, 0.8) || (typeof SeaLife !== "undefined" && SeaLife.near(p, 1.6)) || !canSail(p)) return false; }
     return true;
   }
+  // Is de vaarweg nog open? (niet dicht door de Kraken, de zeerover of een boot van een speler)
+  function laneOpen() { for (let y = 1.1; y <= lane; y += 0.5) if (!canSail(world(0, y))) return false; return true; }
   // Vaarplan: [begin, duur, eigenschap, van, naar, versoepeling]
   const out = (x) => 1 - (1 - x) ** 1.5, inn = (x) => x * x * (1.6 - 0.6 * x);
   function sail() {
@@ -432,7 +434,7 @@ const Burcht = (() => {
     const plan = [[0, 1.2, "al", 0, 1], [0, T, "y", L, 1.55, out], [T - 2.4, 1.5, "gate", 0, 1], [T, 1.4, "sail", 1, 0], [T + 1.4, 2.8, "y", 1.55, 0.45], [T + 4.2, 1.4, "gate", 1, 0]];
     const D = T + 10.2; // afgemeerd in de kom
     plan.push([D, 1.4, "gate", 0, 1], [D + 1, 3.6, "y", 0.45, turnAt], [D + 4.6, 1.4, "gate", 1, 0], [D + 4.6, 2, "sail", 0, 1], [D + 4.6, 2.8, "a", 0, Math.PI], [D + 7.4, 4.6, "y", turnAt, L, inn], [D + 10.6, 1.4, "al", 1, 0]);
-    S = { x: 0, y: L, a: 0, sail: 1, al: 0, t: 0, rate: 1, stuck: 0, plan, end: D + 12, turn: [D + 4.2, D + 7.4] }; box = null;
+    S = { x: 0, y: L, a: 0, sail: 1, al: 0, t: 0, rate: 1, stuck: 0, look: 0, shut: false, fade: 1, plan, leave: D, end: D + 12, turn: [D + 4.2, D + 7.4] }; box = null;
     return true;
   }
   function stepShip(dt) {
@@ -441,13 +443,19 @@ const Burcht = (() => {
       if (laneClear()) sail(); else nextSail = now + 4;
       return;
     }
+    // Komt de Kraken (of de zeerover, of een boot) in de vaarweg terwijl het schip er al is? Binnen wacht het afgemeerd
+    // tot de weg vrij is, buiten vervaagt het: het vaart nooit door de Kraken heen
+    if (now >= S.look) { S.look = now + 0.3; S.shut = !laneOpen(); }
+    if (S.shut && S.fade === 1 && S.t >= S.leave - 0.5 && S.t < S.leave) return;
+    if (S.fade < 1 || (S.shut && S.y > 0.9)) S.fade = cl(S.fade - dt / 0.8);
     // Ligt er een bootje in de vaarrichting (of in de draaicirkel)? Dan rustig afremmen en wachten
     const turning = S.t >= S.turn[0] && S.t < S.turn[1], dir = S.t < S.turn[0] - 3.6 ? -1 : 1, out1 = S.y > 0.9;
     const block = turning ? nearBoat(S.y, 0.5) : (out1 || dir > 0) && nearBoat(S.y + dir * 0.6, 0.35);
     S.rate = cl(S.rate + (block ? -2 : 1.2) * dt); S.stuck = block ? S.stuck + dt : 0; S.t += dt * S.rate;
     for (const [t0, d, k, a, b, e = smooth] of S.plan) if (S.t >= t0) (k === "gate" ? F : S)[k] = a + (b - a) * e(cl((S.t - t0) / d));
+    if (S.fade < 1) S.al = Math.min(S.al, S.fade);
     if (S.rate > 0.3 && Math.random() < 0.6 * dt * 30 && (S.y > 1 && !(S.t < S.turn[0] && S.t > S.turn[0] - 0.1))) wake.push([rnd(-0.07, 0.07), S.y + (S.a > 1.5 ? -0.25 : 0.27), now]);
-    if (S.t >= S.end) { S = null; box = null; wake = []; F.gate = 0; nextSail = now + rnd(40, 80); if (typeof Boats !== "undefined") Boats.guest = null; return; }
+    if (S.t >= S.end || S.fade <= 0) { S = null; box = null; wake = []; to(F, "gate", 0, 0.8); nextSail = now + rnd(40, 80); if (typeof Boats !== "undefined") Boats.guest = null; return; }
     if (typeof Boats !== "undefined") { // bootjes zien het schip als een boot die altijd voorgaat
       const p = world(S.x, S.y);
       Boats.guest = S.y > 0.75 && S.al > 0.05 ? { x: p.x, y: p.y, heading: rot + S.a - Math.PI / 2, ...SHIP, stuck: S.stuck, legs: [{}] } : null;

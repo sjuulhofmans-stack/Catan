@@ -1304,12 +1304,12 @@ function renderTurn() {
       sub = "De reus is wakker! Hij husselt de cijfers…";
     } else if (fort?.busy) {
       sub = fort.busy === "herstel" ? "De kapotte tegel geeft niets en wordt weer heel" : fort.busy === "vuur" ? "Het kanon van de Piratenburcht vuurt!" : "Het kanon van de Piratenburcht staat zo paraat";
+    } else if (wander) {
+      sub = "Het Dwaalbos gaat op pad…";
     } else if (krakenActive()) {
       sub = roverSent ? "De Kraken komt…" : kraken.step === "boot" ? "Kraken: tik de boot aan die hij aanvalt" : "Dubbel! Tik een zeevak voor de Kraken aan";
     } else if (kraken?.busy) {
       sub = "De Kraken komt boven…";
-    } else if (wander) {
-      sub = "Het Dwaalbos gaat op pad…";
     } else if (barbarians?.plunder) {
       sub = `Noormannen! ${board?.players.find((p) => p.seat === barbarians.plunder.seat)?.name ?? "?"}: tik de stad die een dorp wordt`;
     } else if (barbarians?.attacking) {
