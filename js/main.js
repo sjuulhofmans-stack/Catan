@@ -582,7 +582,7 @@ function handleHostMessage(msg) {
   updatePoints();
   renderPieces();
   sendBuilds();
-  if (inSetup || treasureRoadsChanged()) broadcastState(); // knop "Beurt eindigen" wordt actief zodra alles staat
+  if (inSetup || treasureRoadsChanged() || msg.type === "improve" || msg.type === "undo") broadcastState(); // improve/undo: metropool kiezen aan of uit; // knop "Beurt eindigen" wordt actief zodra alles staat
   checkSpecials(); // langste handelsroute / havenmeester kunnen wisselen
 }
 
@@ -881,7 +881,11 @@ function chooseMetro(id) {
   renderPieces(); updatePoints(); sendBuilds(); broadcastState(); checkSpecials();
 }
 
-// Beurt eindigen terwijl de host nog niet gekozen heeft: dan de eerste stad
+// Metropool verdiend en nog niet geplaatst: niets anders doen, ook niet dobbelen of de beurt eindigen
+// (gebruikerswens 2026-12-28). Alleen zolang er een hosttelefoon is die kan kiezen.
+const metroWait = () => Boolean(metroPending && Lobby.getSlots().host);
+
+// Geen host meer om te kiezen: bij dobbelen of beurt eindigen de eerste vrije stad
 function resolveMetroPending() {
   if (!metroPending) return;
   const opts = metroPending.options.filter((id) => builds.get(id)?.kind === "stad" && !metros.includes(id));
@@ -2288,6 +2292,7 @@ function broadcastState() {
       pirate: Pirate.hex, pirateChoosing: Pirate.choosing, asleep: sleepTurn === turnSerial, // zeerover: zeevak "q,r" en of hij (ook) gekozen kan worden
       victims: pirateVictims() }, // dorpen/steden aan zijn vak (deze beurt verzet): daar mag gestolen worden
     devBusy: DevCards.busy, // er wordt een ontwikkelingskaart gespeeld
+    metroWait: metroWait(), // telefoon: eerst plaatst de host de metropool
     treasureRoads, // schat: zoveel straten moet de speler aan de beurt nog bouwen
     // Noormannenspoor (n / 7); attacking = krachtmeting loopt; plunder = de host kiest welke stad een dorp wordt
     barbarians: isBB() ? { pos: Barbarians.pos, attacks: Barbarians.attacks, attacking: attackBusy,
@@ -2325,7 +2330,10 @@ function renderTestControls() {
 
   const left = Math.ceil((lockUntil - Date.now()) / 1000);
   const st = setupStatus();
-  if (phase === "roll" || phase === "startroll") {
+  if (metroWait()) {
+    setButtonText(btn, phase === "roll" ? "Dobbelen" : "Beurt eindigen", "eerst de metropool plaatsen");
+    btn.disabled = true;
+  } else if (phase === "roll" || phase === "startroll") {
     setButtonText(btn, "Dobbelen", phase === "startroll" ? "wie begint?" : "");
     btn.disabled = false;
   } else if (phase === "busy") {
@@ -2391,6 +2399,7 @@ function endTurn() {
   if (!gameStarted) return;
   if (phase === "setup") { endSetupTurn(); return; }
   if (phase !== "rolled" || Date.now() < lockUntil) return;
+  if (metroWait()) return; // eerst de metropool plaatsen
   if (DevCards.busy) { showToast("Even wachten: er wordt een ontwikkelingskaart gespeeld"); return; }
   if (Treasures.busy) { showToast("Even wachten: er duikt een schat op"); return; }
   if (plunderPending && !Lobby.getSlots().host) choosePlunder(plunderPending.options[0]); // geen host meer: dan de eerste stad
@@ -2407,7 +2416,7 @@ function endTurn() {
   Cards.clear();
   DevCards.endTurn(); // gespeelde actiekaarten weg; ridders en punten blijven liggen
   resolveKnightPending(); // weggeduwde ridder zonder nieuwe plek: naar de dichtstbijzijnde vrije plek
-  resolveMetroPending();  // metropool nog niet geplaatst: op de eerste vrije stad
+  resolveMetroPending();  // metropool nog niet geplaatst en geen host meer: op de eerste vrije stad
   const prevSeat = curSeat();
   rollBusy = false;
   turnNo++;
@@ -2645,10 +2654,11 @@ function updateTimer() {
 // ---------- Dobbelen ----------
 function roll() {
   if (!gameStarted || phase !== "roll") return;
+  if (metroWait()) return; // eerst de metropool plaatsen
   // Ridder vóór het dobbelen: eerst de kaart en de struikrover afmaken
   if (DevCards.busy) { showToast("Even wachten: er wordt een ontwikkelingskaart gespeeld"); return; }
   if (Rover.choosing || Pirate.choosing) { showToast("Eerst de struikrover of zeerover verzetten, dan dobbelen"); return; }
-  if (metroPending) { resolveMetroPending(); sendBuilds(); } // nog geen stad gekozen: de eerste (vóór een aanval van de Noormannen)
+  if (metroPending) { resolveMetroPending(); sendBuilds(); } // geen host meer om te kiezen: de eerste stad (vóór een aanval van de Noormannen)
   // Het bord bepaalt de uitslag; de stenen worden zo gegooid dat ze daarop landen
   // Goudmaker (voortgangskaart): de speler heeft de rode en de gele steen zelf gekozen
   const gold = alchemist?.turn === turnSerial ? alchemist : null;
@@ -3026,7 +3036,7 @@ function shipNear(p, r) {
 // Rustig moment in het spel: geen worp, alle animaties klaar en niemand hoeft iets te kiezen (js/ambush.js)
 function boardCalm() {
   return gameStarted && (phase === "roll" || phase === "rolled") &&
-    !(rollBusy || attackBusy || volcanoBusy || fortBusy || wanderBusy || giantBusy || krakenBusy || krakenPick || treasureRoads) &&
+    !(rollBusy || attackBusy || volcanoBusy || fortBusy || wanderBusy || giantBusy || krakenBusy || krakenPick || treasureRoads || metroPending) &&
     !(DevCards.busy || Treasures.busy || Rover.busy || Rover.choosing || Pirate.choosing || Pirate.moving);
 }
 

@@ -47,7 +47,7 @@ function join() {
   if (code.length !== 4) { setStatus("Vul een code van 4 letters in."); return; }
   if (typeof Peer === "undefined") { setStatus("PeerJS kon niet laden. Is er internet?"); return; }
 
-  setStatus("Verbindenâ€¦");
+  setStatus("Verbinden…");
   roomFull = false;
   $("btn-join").disabled = true;
   clearInterval(heartbeat);
@@ -111,7 +111,7 @@ function onMessage(msg) {
       showJoin();
       break;
     case "state":
-      ui = { phase: msg.phase, player: msg.player, unlockAt: Date.now() + (msg.lockMs || 0), setup: msg.setup || null, treasureRoads: msg.treasureRoads || 0, shared: msg.diceMode === "one" };
+      ui = { phase: msg.phase, player: msg.player, unlockAt: Date.now() + (msg.lockMs || 0), setup: msg.setup || null, treasureRoads: msg.treasureRoads || 0, metroWait: Boolean(msg.metroWait), shared: msg.diceMode === "one" };
       render();
       break;
   }
@@ -187,7 +187,10 @@ function renderWait(p) {
 function renderButton() {
   clearTimeout(countdownTimer);
   const btn = $("btn-action");
-  if (ui.phase === "roll") {
+  if (ui.metroWait) {
+    setButtonText(btn, ui.phase === "roll" ? "Dobbelen" : "Beurt eindigen", "host plaatst eerst de metropool");
+    btn.disabled = true;
+  } else if (ui.phase === "roll") {
     setButtonText(btn, "Dobbelen", "tik om te gooien");
     btn.disabled = false;
   } else if (ui.phase === "startroll") {
@@ -215,12 +218,12 @@ function renderButton() {
       btn.disabled = false;
     }
   } else {
-    setButtonText(btn, "Wachtenâ€¦", "");
+    setButtonText(btn, "Wachten…", "");
     btn.disabled = true;
   }
 }
 
-// Tekst op Ã©Ã©n regel; past hij niet, dan krimpt de letter (niet het vak)
+// Tekst op één regel; past hij niet, dan krimpt de letter (niet het vak)
 function fitText(el, text) {
   if (el.textContent === text && el.dataset.fitW === String(el.clientWidth)) return;
   el.textContent = text;
