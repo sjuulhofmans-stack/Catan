@@ -72,7 +72,7 @@ const Boats = (() => {
     CLEAR_R = far + 0.15;
     blocks = blocksNow();
     blockKey = keyOf(blocks);
-    spots = []; ghosts = [];
+    spots = []; ghosts = []; tileGap = null;
     buildLand();
     boats = [];
     reserved.clear();
@@ -133,6 +133,7 @@ const Boats = (() => {
   let spots = [];              // plek waar de Kraken net een bootje grijpt: even geen andere bootjes
   let ghosts = [];             // gegrepen bootjes: alleen hun kielzog vervaagt nog
   let grid = null;             // { x0, y0, w, h, gap, sea }
+  let tileGap = null;          // vrije ruimte per cel tot alleen de tegels (null = nieuw bord)
 
   // Afstand (hexagonaal, bij benadering) van (x, y) tot het dichtstbijzijnde land; < 0 = op land.
   // Begrensd op 3: verder weg doet er niet toe.
@@ -163,11 +164,24 @@ const Boats = (() => {
   }
   const HULL_PTS = [[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5], [0.28, 0.42], [0.28, -0.42], [-0.35, 0.42], [-0.35, -0.42]];
 
+  // Vrije ruimte volgens het rooster; buiten het rooster onbekend (NaN, dan rekent segClear zelf)
+  function gridGap(x, y) {
+    if (!grid) return NaN;
+    const i = Math.round((x - grid.x0) / CELL), j = Math.round((y - grid.y0) / CELL);
+    return i < 0 || j < 0 || i >= grid.w || j >= grid.h ? NaN : grid.gap[j * grid.w + i];
+  }
+
   // Ligt het lijnstuk p-q overal minstens c van het land?
   function segClear(p, q, c, skip) {
     const n = Math.max(1, Math.ceil(Math.hypot(q.x - p.x, q.y - p.y) / 0.04));
     for (let i = 0; i <= n; i++) {
-      if (landGap(p.x + ((q.x - p.x) * i) / n, p.y + ((q.y - p.y) * i) / n, skip) <= c) return false;
+      const x = p.x + ((q.x - p.x) * i) / n, y = p.y + ((q.y - p.y) * i) / n;
+      // Eerst het rooster: de dichtstbijzijnde cel ligt hooguit 0,057 verderop, dus alleen bij twijfel echt rekenen
+      // (spots staan niet in het rooster)
+      const g = gridGap(x, y);
+      if (g > c + 0.06 && (!spots.length || gapTo(spots, x, y) > c)) continue;
+      if (!skip && g < c - 0.06) return false;
+      if (landGap(x, y, skip) <= c) return false;
     }
     return true;
   }
@@ -176,10 +190,16 @@ const Boats = (() => {
   function buildLand() {
     S = model.size || 1;
     land = [...model.tiles.map((t) => ({ x: t.center.x, y: t.center.y })), ...blocks];
-    const R = Math.max(COAST_R + 1.6, ...blocks.map((b) => Math.hypot(b.x, b.y) + 2));
+    // ruim genoeg om het verste zeevak heen, zodat het rooster even groot blijft waar de Kraken ook gaat liggen
+    const R = Math.max(COAST_R + 1.6, ...blocks.map((b) => Math.hypot(b.x, b.y) + 2), ...(menu ? [] : model.seaHexes ?? []).map((h) => Math.hypot(h.center.x, h.center.y) + 2));
     const w = Math.ceil((2 * R) / CELL) + 1;
-    const gap = new Float32Array(w * w);
-    for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) gap[j * w + i] = landGap(-R + i * CELL, -R + j * CELL);
+    // De afstand tot de tegels één keer per bord uitrekenen: bij verzetten komen alleen de vakken van zeerover en Kraken erbij
+    if (tileGap?.length !== w * w) {
+      const tiles = land.slice(0, model.tiles.length);
+      tileGap = new Float32Array(w * w);
+      for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) tileGap[j * w + i] = gapTo(tiles, -R + i * CELL, -R + j * CELL);
+    }
+    const gap = blocks.length ? tileGap.map((g, id) => Math.min(g, gapTo(blocks, -R + (id % w) * CELL, -R + Math.floor(id / w) * CELL))) : tileGap;
     // Vanaf de rand van het rooster (open zee) vullen
     const sea = new Uint8Array(w * w);
     const stack = [];
@@ -493,13 +513,15 @@ const Boats = (() => {
       }
       return;
     }
-    // hooguit één nieuwe route per beeld
-    const b = boats.find((o) => o.recheck && !o.fading && o.legs[0]?.path);
-    if (!b) return;
-    b.recheck = false;
-    const leg = b.legs[0], rest = { pts: leg.path.pts.filter((p) => p.s >= (leg.s || 0)), len: leg.path.len };
-    if (rest.pts.length < 2 || hullClear(rest, b, b.harbor, leg.reverse)) { if (leg.reverse) b.recheck = true; return; } // daarna de volgende etappe nog
-    if (leg.reverse) vanish(b); else reroute(b);
+    for (const b of boats) {
+      if (!b.recheck || b.fading || !b.legs[0]?.path) continue;
+      const leg = b.legs[0], rest = { pts: leg.path.pts.filter((p) => p.s >= (leg.s || 0)), len: leg.path.len };
+      const clear = rest.pts.length < 2 || hullClear(rest, b, b.harbor, leg.reverse);
+      if (clear && leg.reverse) continue; // zijn volgende etappe komt nog; ondertussen de andere bootjes nakijken
+      b.recheck = false;
+      if (clear) continue;
+      if (leg.reverse) vanish(b); else { reroute(b); return; } // hooguit één nieuwe route per beeld
+    }
   }
 
   // Begin van een nieuwe route: waar hij nu is, plus een stukje rechtdoor als dat kan
@@ -1148,18 +1170,7 @@ const Boats = (() => {
     if (!running) return;
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
-    clock += dt;
-
-    if (clock >= nextSpawn) {
-      if (boats.length < MAX_BOATS) spawn();
-      nextSpawn = clock + rand(4, 12);
-    }
-    watchBlocks();
-    boats = boats.filter(advanceLegs);
-    avoid(dt);
-    boats.forEach((b) => update(b, dt));
-    boats = boats.filter((b) => !giveUp(b, dt));
-    if (debug.watch) watchLand();
+    step(dt);
 
     const dpr = canvas.width / Math.max(1, innerWidth);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -1175,16 +1186,33 @@ const Boats = (() => {
     raf = CalmClock.next(frame, 0);
   }
 
+  function step(dt) {
+    clock += dt;
+
+    if (clock >= nextSpawn) {
+      if (boats.length < MAX_BOATS) spawn();
+      nextSpawn = clock + rand(4, 12);
+    }
+    watchBlocks();
+    boats = boats.filter(advanceLegs);
+    avoid(dt);
+    boats.forEach((b) => update(b, dt));
+    boats = boats.filter((b) => !giveUp(b, dt));
+    if (debug.watch) watchLand();
+  }
+
   // Testen: Boats.debug.watch = true telt rompen die over land komen in Boats.debug.hits
   function watchLand() {
     for (const b of boats) {
       const gap = hullLand(b.x, b.y, b.heading, b.len, b.beam);
-      if (gap < 0) debug.hits.push({ id: b.id, type: b.type, x: +b.x.toFixed(2), y: +b.y.toFixed(2), gap: +gap.toFixed(3), off: +Math.hypot(b.ox, b.oy).toFixed(2), rest: +((b.legs[0]?.path?.len ?? 0) - (b.legs[0]?.s || 0)).toFixed(2), leg: Object.keys(b.legs[0] || {}).join(",") });
+      if (gap < 0 && !b.fading) debug.hits.push({ id: b.id, type: b.type, x: +b.x.toFixed(2), y: +b.y.toFixed(2), gap: +gap.toFixed(3), off: +Math.hypot(b.ox, b.oy).toFixed(2), rest: +((b.legs[0]?.path?.len ?? 0) - (b.legs[0]?.s || 0)).toFixed(2), leg: Object.keys(b.legs[0] || {}).join(",") });
     }
   }
 
   // debug: in de console bijv. Boats.debug.spawn() of Boats.debug.boats()
-  const debug = { boats: () => boats, spawn, hullDist, hullLand, watch: false, hits: [], gaveUp: 0, landGap: (x, y) => landGap(x, y) };
+  const debug = { boats: () => boats, spawn, hullDist, hullLand, watch: false, hits: [], gaveUp: 0, landGap: (x, y) => landGap(x, y),
+    // versneld naspelen zonder tekenen: Boats.debug.run(60) = een minuut
+    run(sec) { for (let t = 0; t < sec; t += 1 / 30) step(1 / 30); } };
   // guest = piratenschip van de Piratenburcht (js/burcht.js): geen bootje van hier, maar alle bootjes blijven eraf
   const api = { init, start, stop, debug, lure, passing, ready, grab, guest: null, get list() { return api.guest ? [...boats, api.guest] : boats; } };
   return api;

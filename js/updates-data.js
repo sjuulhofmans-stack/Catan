@@ -7,7 +7,7 @@ window.UPDATES = [
     "Soms scheert een bootje rakelings langs hem: de ene keer grijpt hij net mis, de andere keer sleurt hij het de diepte in",
     "In het hoofdmenu gebeurt het regelmatig, tijdens een potje maar heel af en toe",
     "Je eigen boten lopen hierbij geen gevaar",
-    "Bootjes varen nu altijd om de Kraken en de zeerover heen"] },
+    "Bootjes varen nu altijd om de Kraken en de zeerover heen, en op grote kaarten hapert het bord daar niet meer bij"] },
   { d: "2026-12-28", t: "Verder spelen", w: "Het potje wordt nu vanzelf bewaard. Loopt er iets vast of is het laat, dan ga je later gewoon verder.", p: [
     "Nieuwe knop Verder spelen in het hoofdmenu, met de laatste drie potjes",
     "Je kunt ook een paar beurten terug beginnen",
