@@ -1531,7 +1531,7 @@ function updatePoints() {
 // Steden op het bord, inactieve en actieve ridders en of het eiland veilig is tegen de Noormannen:
 // veilig = actieve riddersterkte (som van de niveaus) >= aantal steden. Anders "niet veilig voor" de spelers
 // met minstens één stad die de minste actieve riddersterkte hebben (wie geen stad heeft, loopt geen gevaar).
-// Ontwerp: variant 5 "Twee latten" (icoon + getal, oordeel rechts; past het oordeel niet, dan krimpt het: fitOverview).
+// Ontwerp: twee planken, even diep als die van de spelers (icoon boven getal, oordeel rechts; past het oordeel niet, dan krimpt het: fitOverview).
 const OV_ICON = {
   stad: '<svg viewBox="0 0 28 24" aria-hidden="true"><path d="M2 22V13L8 8L14 13V22ZM14 22V7h2.5V4h2v3h2V4h2v3h2.5V22Z" fill="#e8d6b3" stroke="#1a0d06" stroke-width="1.4" stroke-linejoin="round"/></svg>',
   shield: (fill, rim, star) => `<svg viewBox="0 0 28 24" aria-hidden="true"><path d="M7 2H21V12C21 17 17.5 20.5 14 22.5C10.5 20.5 7 17 7 12Z" fill="${fill}" stroke="${rim}" stroke-width="1.4" stroke-linejoin="round"/><path transform="translate(14 11) scale(.6)" d="M0-7 2-2 7-2 3 1 5 7 0 3-5 7-3 1-7-2-2-2Z" fill="${star}" stroke="#111" stroke-width="1.1"/></svg>`,
@@ -1584,8 +1584,8 @@ function updateOverview() {
     ovShown.verdict = key;
     el.querySelector(".ov-verdict").innerHTML = `<span class="ov-vin ov-fit">` + (safe
       ? `${OV_ICON.seal}<span class="ov-ok">Veilig</span>`
-      : `<span class="ov-bad">Niet veilig:</span>` +
-        risk.map((p) => `<i class="ov-dot" style="--c:${p.color}" title="${p.name}"></i>`).join("")) + `</span>`;
+      : `<span class="ov-bad">Niet veilig</span><span class="ov-dots">` +
+        risk.map((p) => `<i class="ov-dot" style="--c:${p.color}" title="${p.name}"></i>`).join("") + `</span>`) + `</span>`;
   }
   fitOverview();
 }
