@@ -397,6 +397,8 @@ function handleHostMessage(msg) {
   if (krakenPick) { rejectHost("Eerst de Kraken verzetten"); return; }
   if (fortBusy) { rejectHost(fortBusy === "herstel" ? "Even wachten: de kapotte tegel wordt weer heel" : "Even wachten: het kanon van de Piratenburcht"); return; }
   if (phase === "startroll" || phase === "busy") { rejectHost("Eerst wordt gedobbeld wie begint"); return; }
+  // Metropool verdiend: eerst de stad kiezen (anders overschrijft de volgende metropool deze keuze); Terug mag wel
+  if (metroPending && msg.type !== "metro" && msg.type !== "undo") { rejectHost(`Tik eerst de stad voor de metropool ${TRACK_LABELS[metroPending.t]} aan`); return; }
   if (msg.type === "dev") { playDevCard(msg.card); return; }
   if (msg.type === "prog") { playProgressCard(msg); return; }
   if (msg.type === "metro") { chooseMetro(msg.id); return; }
@@ -783,7 +785,7 @@ function improveCity(msg, cur) {
   if (lv[t] >= 5) return no(`${cur.name} heeft ${TRACK_NAMES[t]} al op het hoogste niveau`);
   // Metropool: de eerste op niveau 4 krijgt hem; niveau 5 pakt hem af van een houder die op 4 staat
   const next = lv[t] + 1, holder = metros[t] ? builds.get(metros[t])?.seat : null;
-  const gets = (next === 4 && !metros[t]) ||
+  const gets = (next >= 4 && !metros[t]) ||
     (next === 5 && holder && holder !== cur.seat && (improvements.get(holder)?.[t] ?? 0) < 5);
   if (gets && !metroCities(cur.seat).length) return no(`${cur.name} heeft geen stad vrij voor de metropool`);
   buildHistory.push({ improve: { seat: cur.seat, t, prev: lv[t] }, metros: [...metros], metroPending, turn: turnSerial });
@@ -2646,6 +2648,7 @@ function roll() {
   // Ridder vóór het dobbelen: eerst de kaart en de struikrover afmaken
   if (DevCards.busy) { showToast("Even wachten: er wordt een ontwikkelingskaart gespeeld"); return; }
   if (Rover.choosing || Pirate.choosing) { showToast("Eerst de struikrover of zeerover verzetten, dan dobbelen"); return; }
+  if (metroPending) { resolveMetroPending(); sendBuilds(); } // nog geen stad gekozen: de eerste (vóór een aanval van de Noormannen)
   // Het bord bepaalt de uitslag; de stenen worden zo gegooid dat ze daarop landen
   // Goudmaker (voortgangskaart): de speler heeft de rode en de gele steen zelf gekozen
   const gold = alchemist?.turn === turnSerial ? alchemist : null;

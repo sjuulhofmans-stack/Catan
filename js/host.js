@@ -437,10 +437,10 @@ function renderProg() {
     b.type = "button";
     b.className = "prog-imp";
     b.style.setProperty("--c", PROG_COLORS[col]);
-    b.disabled = !city || lv[t] >= 5 || !canOpenProg();
+    b.disabled = !city || lv[t] >= 5 || !canOpenProg() || Boolean(metroPending); // metropool: eerst de stad aantikken
     b.innerHTML = `<span class="prog-imp-name"></span><span class="prog-cells">${[0, 1, 2, 3, 4].map((i) => `<i class="${i < lv[t] ? "on" : ""}"></i>`).join("")}</span>`;
     b.querySelector(".prog-imp-name").textContent = WIDE.matches ? name : `${name} +1`; // computer: "+1" rechts van de vakjes (CSS)
-    b.title = city ? `${name}: niveau ${lv[t]} van 5` : "Eerst een stad bouwen";
+    b.title = metroPending ? "Tik eerst de stad voor de metropool aan" : city ? `${name}: niveau ${lv[t]} van 5` : "Eerst een stad bouwen";
     b.addEventListener("click", () => send({ type: "improve", track: t }));
     return b;
   }));

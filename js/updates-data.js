@@ -3,6 +3,9 @@
 // Het versienummer rekent updates.js zelf uit (onderste blok = versie 1), dus nooit een blok ertussenuit halen.
 // Geschreven voor de vrienden die meespelen: gewone taal, geen techniek.
 window.UPDATES = [
+  { d: "2026-12-28", t: "Alle drie de metropolen", w: "Verbeterde je handel, politiek en wetenschap snel achter elkaar, dan kreeg je maar één metropool. Dat is opgelost.", p: [
+    "Na een metropool tik je eerst de stad aan waar hij komt, daarna kun je weer verder verbeteren",
+    "Zo kun je met drie steden ook echt drie metropolen hebben"] },
   { d: "2026-12-28", t: "Eerst zien, dan bouwen", w: "Op het hostscherm op de computer zie je het gekozen stuk al liggen voor je klikt.", p: [
     "Ga met de muis over het bord: kan het daar, dan zie je het stuk in je eigen kleur",
     "Kan het daar niet, dan is het grijs met een rood kruis",
