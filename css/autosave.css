@@ -1,0 +1,35 @@
+/* Verder spelen (js/autosave.js): bewaarde potjes in een venster boven het startmenu. Maten in --m (css/style.css). */
+#screen-menu:has(#btn-resume:not([hidden])) { gap: calc(20 * var(--m)); }
+#screen-menu:has(#btn-resume:not([hidden])) .logo { height: calc(316 * var(--m)); }
+
+.sv-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: calc(12 * var(--m)); }
+.sv-game {
+  display: flex; align-items: center; gap: calc(12 * var(--m));
+  padding: calc(14 * var(--m)) calc(16 * var(--m));
+  background: var(--mm-card);
+  border: 1px solid var(--mm-card-line);
+  border-radius: calc(6 * var(--m));
+}
+.sv-info { width: calc(500 * var(--m)); }
+.sv-players { display: flex; flex-wrap: wrap; gap: calc(4 * var(--m)) calc(18 * var(--m)); font-size: calc(18 * var(--m)); font-weight: 700; }
+.sv-player { display: inline-flex; align-items: center; gap: calc(7 * var(--m)); white-space: nowrap; }
+.sv-player b { color: var(--mm-gold); font-variant-numeric: tabular-nums; }
+.sv-hex { width: calc(18 * var(--m)); height: calc(16 * var(--m)); clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); }
+.sv-meta { margin-top: calc(6 * var(--m)); font: 400 calc(15 * var(--m)) / 1.3 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--mm-muted); }
+.sv-stepper { flex: none; }
+.mm-stepper output.sv-step { width: calc(180 * var(--m)); flex-direction: column; gap: calc(2 * var(--m)); font-size: calc(18 * var(--m)); }
+.sv-step small { max-width: 95%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 calc(13 * var(--m)) / 1.3 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--mm-muted); }
+.sv-game .mm-btn { flex: none; width: calc(120 * var(--m)); padding: 0; }
+.sv-game .sv-del { width: calc(72 * var(--m)); font-size: calc(20 * var(--m)); }
+
+/* Lobby van een bewaard potje: geen stappen, want de spelers staan al vast */
+#screen-lobby.lobby-resume .mm-steps { display: none; }
+
+@media (max-aspect-ratio: 4/5) {
+  #screen-menu:has(#btn-resume:not([hidden])) .logo { height: calc(300 * var(--m)); }
+  .sv-game { flex-wrap: wrap; justify-content: space-between; width: calc(360 * var(--m)); padding: calc(12 * var(--m)); }
+  .sv-info { width: 100%; }
+  .sv-stepper { width: 100%; }
+  .mm-stepper output.sv-step { width: auto; flex: 1; }
+  .sv-game .mm-btn:not(.sv-del) { flex: 1; }
+}

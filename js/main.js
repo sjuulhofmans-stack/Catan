@@ -5,6 +5,7 @@ const $ = (id) => document.getElementById(id);
 // De editor zet bij "Spelen" de kaart in localStorage (PLAY_MAP_KEY) en opent index.html#spelen.
 const PLAY_MAP_KEY = "hexbord-play-map";
 let playMap = null;
+let boardMap = null; // de kaart waarmee het huidige bord gelegd is (voor het bewaren, js/autosave.js)
 try {
   const m = JSON.parse(localStorage.getItem(PLAY_MAP_KEY));
   if (m && Array.isArray(m.tiles) && m.tiles.some((t) => Board.LAND.has(t.terrain))) playMap = m;
@@ -122,6 +123,8 @@ let volcanoBusy = false;     // vulkaan barst uit (sectie "Vulkaan"): niet bouwe
 let volcanoNow = null;       // { tile, n } welke vulkaan en welke hoek (voor de host)
 let wanderBusy = false;      // het Dwaalbos gaat zo op pad of loopt (sectie "Dwaalbos"): niet bouwen, geen beurt eindigen
 let giantBusy = false;       // derde 7: de Slapende Reus wordt zo wakker of is wakker (sectie "Slapende Reus"): niet bouwen, geen beurt eindigen
+let rollBusy = false;        // van de worp tot en met de kaarten (of de keuze na een 7): dan wordt er niet bewaard (js/autosave.js)
+let turnNo = 0;              // hoeveelste beurt van het gewone spel (0 = nog in de opbouw)
 let krakenBusy = false;      // de Kraken wordt zo verzet, zwemt of valt aan (sectie "Kraken"): niet bouwen, geen beurt eindigen
 let krakenPick = null;       // { step: "vak", keys, prey } kies een zeevak, of { step: "boot", options, resolve } kies welke boot
 let turnSerial = 0;    // telt elke beurtwissel; ongedaan maken en weghalen alleen binnen de huidige beurt (staat hier: sendBuilds gebruikt hem al bij het laden)
@@ -1633,15 +1636,18 @@ function pingBuild(id, kind, color) {
 }
 
 // Nieuw bord: kaart uit de editor (vast terrein) of het standaardbord met willekeurig terrein
-function newBoard() {
+// saved = bewaard potje (js/autosave.js): zelfde kaart, met de bewaarde tegels, cijfers, havens, visgronden en schatten
+function newBoard(saved = null) {
   Glow.stop();
   StartFx.stop();
   for (const k of Object.keys(model)) delete model[k];
-  Object.assign(model, Board.createModel({ radius: 2, size: 1, map: playMap }));
+  boardMap = saved ? saved.map : playMap;
+  Object.assign(model, Board.createModel({ radius: 2, size: 1, map: boardMap }));
   // Gebalanceerd bord (js/mapgen.js); een kaart uit de editor houdt zijn terrein en krijgt alleen eerlijke fiches
-  if (playMap) MapGen.numbers(model, { bb: isBB() });
+  if (saved) Autosave.layTiles(model, saved);
+  else if (playMap) MapGen.numbers(model, { bb: isBB() });
   else MapGen.generate(model, { bb: isBB() }); // Burchten en Barbaren: hout/wol/erts (handelsgoederen) wegen zwaarder
-  FishGrounds.build(model, playMap); // visgronden (js/fishgrounds.js): na de havens en de mapgenerator
+  if (!saved) FishGrounds.build(model, playMap); // visgronden (js/fishgrounds.js): na de havens en de mapgenerator
   Volcano.setup(model); // vulkaan: hoeknummers 1-6 vanaf een willekeurige hoek (js/volcano.js)
   Board.render($("board"), model, { tokenSvg: $("tokens") });
   applyTileScale();
@@ -1656,7 +1662,8 @@ function newBoard() {
     const w = innerWidth / k, h = innerHeight / k;
     view = { x: vx + vw / 2 - w / 2, y: vy + vh / 2 - h / 2, w, h };
   }
-  Treasures.build(model, view, playMap); // editorkaart met gelegde schatten: precies die plekken
+  if (saved) Treasures.restore(saved.treasures);
+  else Treasures.build(model, view, playMap); // editorkaart met gelegde schatten: precies die plekken
   Treasures.renderSunk(); // verzonken kisten zichtbaar onder water (fonkelen zachtjes)
   updateSeaShore();
   Glow.setModel(model);
@@ -1835,7 +1842,9 @@ let autoStartTimer = null;
 
 function startGame() {
   if (gameStarted) return;
+  const saved = Autosave.begin(); // bewaard potje dat verder gaat, anders null
   gameStarted = true;
+  rollBusy = false; turnNo = 0;
   gameSerial++;
   clearTimeout(autoStartTimer);
   Music.stop(); // menumuziek fadet weg
@@ -1852,6 +1861,7 @@ function startGame() {
   Progress.stop(); Progress.renderMerchant(model, null); // voortgangskaarten: geen vliegende kaarten, geen koopman
   setTimeout(Dice.warmup, 1200); // tijdens de overgang van menu naar bord
   DevCards.newGame(model, { enabled: !isBB() }); // stapel ontwikkelingskaarten volgens het menu (niet bij Burchten en Barbaren)
+  if (saved) Autosave.restore(saved); // stukken, kaarten en beurt terug op hun plek
   sendDev();
   if (!withPhones) quickStart(); // testbord: startposities staan al, meteen dobbelen
   Lobby.markStarted();
@@ -1870,10 +1880,10 @@ function startGame() {
     Weather.start();    // wolkenschaduwen, buien, mist
     TileLife.start();   // rook, kringen, glinsteringen, schapen, vogels
     Mist.start();       // mistbank boven de verborgen tegels (fadet in met de tegels mee)
-    setTimeout(() => { if (gameStarted) { Rover.reset(); Pirate.reset(); broadcastState(); } }, 2400); // rover verschijnt op de woestijn (de zeerover vaart pas bij de eerste keer verzetten aan)
+    setTimeout(() => { if (gameStarted) { Rover.reset(saved?.rover); Pirate.reset(saved?.pirate); if (saved?.kraken) Kraken.reset(saved.kraken); broadcastState(); } }, 2400); // rover verschijnt op de woestijn (de zeerover vaart pas bij de eerste keer verzetten aan)
   }, 800);
   // Eerste speler aankondigen zodra de spelersvakken zichtbaar zijn
-  setTimeout(() => { if (gameStarted) announceTurn(null); }, 4200);
+  setTimeout(() => { if (gameStarted) { announceTurn(null); if (saved) Autosave.layCards(saved); } }, 4200);
 }
 
 // ---------- Menu ----------
@@ -1977,10 +1987,12 @@ async function copyField(btn) {
 }
 document.querySelectorAll(".mm-copy-btn").forEach((b) => b.addEventListener("click", () => copyField(b)));
 
-function openLobby() {
+// resumed = bewaard potje waarmee verder gespeeld wordt (js/autosave.js): liefst dezelfde roomcode als toen
+function openLobby(resumed = null) {
   // Testbord: alleen de hosttelefoon, dobbelen met de knop op het bord
   $("screen-lobby").classList.toggle("lobby-test", !withPhones);
-  $("lobby-title").textContent = withPhones ? "Nieuw spel" : "Testbord";
+  $("screen-lobby").classList.toggle("lobby-resume", Boolean(resumed));
+  $("lobby-title").textContent = resumed ? "Verder spelen" : withPhones ? "Nieuw spel" : "Testbord";
   applyDiceMode();
   showScreen("lobby");
   $("room-code").textContent = "····";
@@ -1994,7 +2006,9 @@ function openLobby() {
   renderSlots(Lobby.getSlots());
 
   Lobby.open({
+    code: resumed?.code,
     onRoom(code) {
+      Autosave.room = code;
       const url = new URL(`controller.html?room=${code}`, location.href).href;
       const hostUrl = new URL(`host.html?room=${code}`, location.href).href;
       $("room-code").textContent = code;
@@ -2132,7 +2146,7 @@ $("btn-back").addEventListener("click", () => {
   $("side-host").hidden = true;
   clearTimeout(autoStartTimer);
   Lobby.close();
-  showScreen("settings");
+  showScreen(Autosave.cancel() ? "menu" : "settings"); // verder spelen: terug naar het hoofdmenu
 });
 
 // ---------- Beurten + timer ----------
@@ -2359,6 +2373,8 @@ function endTurn() {
   resolveKnightPending(); // weggeduwde ridder zonder nieuwe plek: naar de dichtstbijzijnde vrije plek
   resolveMetroPending();  // metropool nog niet geplaatst: op de eerste vrije stad
   const prevSeat = curSeat();
+  rollBusy = false;
+  turnNo++;
   turnIndex = (turnIndex + 1) % turnOrder.length;
   phase = "roll";
   Rover.cancel(); // niet verzet? dan blijft hij staan (zeerover ook)
@@ -2547,6 +2563,7 @@ function endSetupTurn() {
         if (!gameStarted || phase !== "busy") return;
         phase = "roll";
         turnIndex = 0;
+        turnNo = 1;
         startRolls = {};
         renderStartRolls();
         nextTurn(prevSeat); // lichtkomeet van de laatste opbouwer naar de startspeler
@@ -2604,6 +2621,7 @@ function roll() {
   // Burchten en Barbaren: derde steen = gebeurtenissteen (1-3 schip, 4 blauw, 5 groen, 6 geel; zie EVENT_FACES)
   const ev = !isBB() ? 0 : Barbarians.debug.ship ? 1 : 1 + Math.floor(Math.random() * 6);
   lastRoll = { red: d1, yellow: d2, sum: d1 + d2, event: ev ? EVENT_FACES[ev] : null, turn: turnSerial };
+  rollBusy = true;
   const player = currentPlayer();
   const resultText = `${player ? player.name : "Worp"}: ${d1} + ${d2} = ${d1 + d2}${ev ? ` · ${EVENT_FACES[ev]}` : ""}`;
   phase = "rolled";
@@ -2747,6 +2765,7 @@ function afterRoll(sum, wait = null) {
   // Anders: na de lichtdans blijven de gegooide tegels rustig gemarkeerd tot de volgende worp
   const markRolled = () => {
     if (!gameStarted || phase !== "rolled") return;
+    rollBusy = false;
     Board.setRolled($("tokens"), model, model.tiles.filter((t) => Board.hits(t, sum)).map((t) => t.id), sum);
     FishGrounds.setRolled($("tokens"), model, sum);
     // Grondstof-, vis- en (Burchten en Barbaren) handelskaarten vliegen naar de spelers (js/cards.js)
@@ -2768,7 +2787,7 @@ function afterRoll(sum, wait = null) {
   // van de Noormannen (daarvoor slapen ze: alleen de donkere dans; kaarten afleggen doen de spelers zelf)
   const opts = sum === 7
     ? { onDone: () => {
-      const rover = () => { if (gameStarted && phase === "rolled" && (!isBB() || Barbarians.awake)) moveRover({ pirate: isBB() }); };
+      const rover = () => { rollBusy = false; if (gameStarted && phase === "rolled" && (!isBB() || Barbarians.awake)) moveRover({ pirate: isBB() }); };
       if (giantBusy) wakeGiants().then((ok) => { if (ok) rover(); }); else rover(); // eerst de reus, dan kiest de speler met de nieuwe cijfers
     } }
     : { onDone: markRolled };
@@ -2990,7 +3009,14 @@ function shipPorts(vid, seat, except) {
 }
 // Mag de Kraken de boot op rand e pakken?
 function krakenMay(e, seat) {
-  if (shipIsOpenEnd(e, seat)) return true;
+  // Laatste van een open reeks. Andermans dorp, stad of ridder onderbreekt: de boot die daartegenaan ligt is ook de laatste
+  // (anders was een reeks met een vreemde ridder ertussen nergens te pakken)
+  const isEnd = (vid) => {
+    const b = builds.get(vid);
+    if (b && b.seat === seat) return false;
+    return Boolean(b) || foreignKnight(vid, seat) || ownShipsAt(vid, seat, e.id).length === 0;
+  };
+  if (isEnd(e.a) || isEnd(e.b)) return true;
   const A = shipPorts(e.a, seat, e.id), B = shipPorts(e.b, seat, e.id);
   return [...A].some((a) => [...B].some((b) => a !== b)); // gesloten reeks tussen twee eigen dorpen/steden
 }
@@ -3304,6 +3330,9 @@ function setConfirmHome(open) {
 }
 
 $("btn-home").addEventListener("click", () => {
+  $("confirm-text").textContent = withPhones
+    ? "Het potje wordt bewaard: kies later Verder spelen in het hoofdmenu. De telefoons worden losgekoppeld."
+    : "Het testbord stopt en de telefoon wordt losgekoppeld.";
   setSideMenu(false);
   setConfirmHome(true);
 });
@@ -3316,6 +3345,7 @@ $("btn-confirm-home").addEventListener("click", () => {
 
 // Spel stoppen en telefoons loskoppelen
 function goToMainMenu() {
+  Autosave.end(); // nog één keer bewaren, dan staat het potje klaar onder "Verder spelen"
   gameStarted = false;
   resetTurns();
   Sea.setShore(false);

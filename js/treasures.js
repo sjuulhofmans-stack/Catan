@@ -406,13 +406,21 @@ const Treasures = (() => {
     return t.reward;
   }
 
+  // Bewaard potje (js/autosave.js): dezelfde kisten, gevonden of niet, en wat er nog in de zak zit
+  const save = () => ({ list: list.map((t) => ({ ...t })), bag: [...bag] });
+  function restore(s) {
+    clearStage();
+    list = s.list.map((t) => ({ ...t, shown: t.found }));
+    bag = [...s.bag];
+  }
+
   // Menu / nieuw potje
   function clear() {
     clearStage();
   }
 
   return {
-    build, at, reveal, renderMarkers, renderSunk, clear,
+    build, save, restore, at, reveal, renderMarkers, renderSunk, clear,
     chestSvg: chestSvgInner, // ook voor de editor (gereedschap Schat)
     get busy() { return busy; },
     get list() { return list; },

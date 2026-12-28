@@ -3,6 +3,11 @@
 // Het versienummer rekent updates.js zelf uit (onderste blok = versie 1), dus nooit een blok ertussenuit halen.
 // Geschreven voor de vrienden die meespelen: gewone taal, geen techniek.
 window.UPDATES = [
+  { d: "2026-12-28", t: "Verder spelen", w: "Het potje wordt nu vanzelf bewaard. Loopt er iets vast of is het laat, dan ga je later gewoon verder.", p: [
+    "Nieuwe knop Verder spelen in het hoofdmenu, met de laatste drie potjes",
+    "Je kunt ook een paar beurten terug beginnen",
+    "Telefoons die nog openstaan verbinden vanzelf weer met het bord",
+    "Je handkaarten liggen op tafel: bewaar die zelf als jullie stoppen"] },
   { d: "2026-12-28", t: "Rovers achter het menu", w: "Ook de zeerover en het Noormannenschip varen nu mee achter het hoofdmenu.", p: [
     "De zeerover met wapperende doodshoofdvlag, de Noormannen al roeiend"] },
   { d: "2026-12-28", t: "De Kraken", w: "Wie dubbel gooit, stuurt een zeemonster op de boten van een ander af.", p: [

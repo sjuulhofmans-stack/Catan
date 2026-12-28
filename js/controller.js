@@ -31,7 +31,18 @@ function showJoin() {
   $("btn-join").disabled = false;
 }
 
+// Bord weg (herladen, vastgelopen, potje later verder): 10 minuten lang elke 5 s opnieuw proberen met dezelfde code
+let retryUntil = 0, retryTimer = null;
+function retryLater() {
+  if (Date.now() > retryUntil) return false;
+  setStatus("Het bord is even weg. Opnieuw verbinden…");
+  clearTimeout(retryTimer);
+  retryTimer = setTimeout(join, 5000);
+  return true;
+}
+
 function join() {
+  clearTimeout(retryTimer);
   const code = $("code").value.trim().toUpperCase();
   if (code.length !== 4) { setStatus("Vul een code van 4 letters in."); return; }
   if (typeof Peer === "undefined") { setStatus("PeerJS kon niet laden. Is er internet?"); return; }
@@ -49,21 +60,24 @@ function join() {
     c.on("open", () => {
       setStatus("Verbonden");
       lastFromBoard = Date.now();
+      retryUntil = Date.now() + 10 * 60000;
       clearInterval(heartbeat);
       heartbeat = setInterval(beat, 2000);
     });
-    c.on("data", (msg) => { lastFromBoard = Date.now(); if (msg?.type !== "pong") onMessage(msg); });
+    c.on("data", (msg) => { lastFromBoard = Date.now(); retryUntil = lastFromBoard + 10 * 60000; if (msg?.type !== "pong") onMessage(msg); });
     c.on("close", () => {
       if (c !== conn) return; // oude verbinding na opnieuw verbinden
       clearInterval(heartbeat);
       if (!roomFull) setStatus("Verbinding verbroken.");
       showJoin();
+      if (!roomFull) retryLater();
     });
   });
 
   peer.on("error", (err) => {
     setStatus(err.type === "peer-unavailable" ? "Room niet gevonden. Klopt de code?" : `Fout: ${err.type}`);
     showJoin();
+    if (err.type !== "browser-incompatible") retryLater();
   });
 
   keepScreenAwake();

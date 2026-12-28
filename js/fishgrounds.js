@@ -206,6 +206,11 @@ const FishGrounds = (() => {
     return model.fishgrounds;
   }
 
+  // Bewaard potje (js/autosave.js): raw = lijst zonder de berekende vorm; die volgt hier weer uit het bord
+  const KEEP = ["tileId", "dir", "inner", "landId", "vertexIds", "edgeIds", "number"];
+  const raw = (model) => (model.fishgrounds ?? []).map((f) => Object.fromEntries(KEEP.map((k) => [k, f[k]])));
+  const restore = (model, list) => { model.fishgrounds = finish(model, list); };
+
   const hits = (f, sum) => f.number === sum;
 
   // ---------- SVG ----------
@@ -327,5 +332,5 @@ const FishGrounds = (() => {
     }
   }
 
-  return { build, render, setRolled, hits, shape, edgeIndex, candidate, candidateInner, context, roundPath, school, drawSchool, NUMBERS, WIDTH, ROUND };
+  return { build, raw, restore, render, setRolled, hits, shape, edgeIndex, candidate, candidateInner, context, roundPath, school, drawSchool, NUMBERS, WIDTH, ROUND };
 })();

@@ -111,6 +111,7 @@ const DevCards = (() => {
   }
 
   // ---------- Spelstand ----------
+  let total = {};    // id -> hoeveel er dit potje meedoen (de keuze in het menu bij het begin)
   let deck = {};     // id -> nog te spelen
   let played = {};   // seat -> [id] in volgorde van spelen (geland)
   let busy = false;  // er vliegt/schittert een kaart
@@ -127,11 +128,19 @@ const DevCards = (() => {
   function newGame(boardModel, opts = {}) {
     model = boardModel;
     active = opts.enabled !== false;
+    total = { ...config };
     deck = active ? { ...config } : {};
     played = {};
     holder = {};
     target = {};
     clear();
+  }
+
+  // Bewaard potje (js/autosave.js). De stapels bij de spelershoeken tekent relayout() zodra die op hun plek staan
+  const saveGame = () => JSON.parse(JSON.stringify({ active, total, deck, played, holder }));
+  function restore(s) {
+    ({ active, total, deck, played, holder } = JSON.parse(JSON.stringify(s)));
+    target = { ...holder };
   }
 
   // Iets pas doen als er geen kaart meer vliegt (volgende speciale kaart, of de struikrover na een ridder)
@@ -162,7 +171,7 @@ const DevCards = (() => {
   // Voor de hosttelefoon
   function info() {
     if (!active) return []; // host: knop Kaart blijft uit
-    return DEFS.filter((d) => config[d.id] > 0).map((d) => ({ id: d.id, name: d.name, vp: Boolean(d.vp), left: deck[d.id] ?? 0, total: config[d.id] }));
+    return DEFS.filter((d) => total[d.id] > 0).map((d) => ({ id: d.id, name: d.name, vp: Boolean(d.vp), left: deck[d.id] ?? 0, total: total[d.id] }));
   }
 
   // ---------- Animatie ----------
@@ -285,7 +294,7 @@ const DevCards = (() => {
   }
 
   function relayout() {
-    for (const seat in piles) buildPile(seat);
+    for (const seat of new Set([...Object.keys(piles), ...Object.keys(played), ...Object.values(holder).filter(Boolean)])) buildPile(seat);
   }
 
   // Einde van de beurt: alleen ridders en overwinningspunten blijven liggen (en de speciale kaarten);
@@ -523,7 +532,7 @@ const DevCards = (() => {
   return {
     DEFS, renderMenu, resetConfig, summary,
     count: (id) => config[id] || 0, // hoeveel van deze kaart meedoen (menu)
-    SPECIALS, PROG, newGame, check, play, playProgress, award, whenIdle, clear, endTurn, info, vpOf, knightsOf,
+    SPECIALS, PROG, newGame, save: saveGame, restore, relayout, check, play, playProgress, award, whenIdle, clear, endTurn, info, vpOf, knightsOf,
     holderOf: (id) => target[id] ?? null, // wie hem heeft of krijgt
     get busy() { return busy; },
     get played() { return played; },

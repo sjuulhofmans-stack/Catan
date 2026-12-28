@@ -8,6 +8,7 @@ const Lobby = (() => {
   const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // zonder I en O (verwarring met 1/0)
 
   let peer = null;
+  let session = 0; // telt elke gesloten room (een nieuwe poging voor de oude code vervalt dan)
   let handlers = {};
   let started = false;
   let openSides = [...SIDES]; // dobbeltelefoons die mogen joinen (1 telefoon: alleen "links"; geen: geen)
@@ -31,17 +32,42 @@ const Lobby = (() => {
       handlers.onStatus("PeerJS kon niet laden. Is er internet?");
       return;
     }
-    createPeer();
+    createPeer(h.code);
   }
 
-  function createPeer() {
-    const code = randomCode();
-    peer = new Peer(PREFIX + code);
+  // De server houdt een code na het sluiten nog ±1 minuut vast, behalve voor wie zich met hetzelfde token meldt.
+  // Daarom één vast token per browser: dan krijgt dit bord zijn oude code meteen terug, ook na een crash.
+  const TOKEN_KEY = "hexbord-room-token";
+  let myToken = null;
+  function token() {
+    if (myToken) return myToken;
+    try { myToken = localStorage.getItem(TOKEN_KEY); } catch { /* opslag geblokkeerd */ }
+    if (!myToken) {
+      myToken = Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+      try { localStorage.setItem(TOKEN_KEY, myToken); } catch { /* opslag geblokkeerd */ }
+    }
+    return myToken;
+  }
+
+  // wanted = roomcode van een bewaard potje: telefoons die nog openstaan vinden het bord dan vanzelf terug.
+  // Lukt dat een paar keer niet, dan een nieuwe code.
+  function createPeer(wanted = null, tries = 4) {
+    const code = wanted || randomCode();
+    const me = peer = new Peer(PREFIX + code, { token: token() });
     peer.on("open", () => handlers.onRoom(code));
     peer.on("connection", onConnection);
-    peer.on("disconnected", () => { if (peer && !peer.destroyed) peer.reconnect(); });
+    // Alleen de open room: destroy() meldt ook "disconnected", en opnieuw verbinden zou dan de oude code bezet houden
+    peer.on("disconnected", () => { if (me === peer && !me.destroyed) me.reconnect(); });
     peer.on("error", (err) => {
-      if (err.type === "unavailable-id") { peer.destroy(); createPeer(); return; } // code bezet: nieuwe
+      if (me !== peer) return; // room intussen gesloten
+      if (err.type === "unavailable-id") { // code bezet: nieuwe
+        peer = null;
+        me.destroy();
+        const mine = session;
+        if (wanted && tries > 0) setTimeout(() => { if (mine === session) createPeer(wanted, tries - 1); }, 1500);
+        else createPeer();
+        return;
+      }
       handlers.onStatus(`Verbindingsfout: ${err.type}`);
     });
   }
@@ -55,7 +81,9 @@ const Lobby = (() => {
         const old = slots.host;
         old.side = null; // berichten en "close" van de oude verbinding tellen niet meer
         slots.host = null;
-        try { old.close(); } catch {}
+        // Eerst zeggen dat hij vervangen is, anders verbindt hij zelf opnieuw en pakt hij de plek weer terug
+        try { old.send({ type: "replaced" }); } catch {}
+        setTimeout(() => { try { old.close(); } catch {} }, 500);
       }
       // Dobbeltelefoon die opnieuw verbindt, vraagt zijn oude kant terug. Is die nog bezet door een
       // verbinding die al even stil is (dezelfde telefoon, weggevallen), dan neemt hij die plek over.
@@ -127,8 +155,10 @@ const Lobby = (() => {
 
   function close() {
     for (const s of ROLES) { slots[s]?.close(); slots[s] = null; }
-    peer?.destroy();
+    session++;
+    const old = peer;
     peer = null;
+    old?.destroy();
   }
 
   return { SIDES, ROLES, open, close, broadcast, send, markStarted, getSlots, setSides };

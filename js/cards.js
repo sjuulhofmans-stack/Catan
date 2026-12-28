@@ -291,6 +291,13 @@ const Cards = (() => {
     };
   }
 
+  // Bewaard potje (js/autosave.js): wat er nu in de handen ligt, en dat zonder vlucht weer neerleggen
+  const save = () => current.filter((g) => g.landed && !g.dropped).map((g) => ({ seat: g.seat, type: g.type, ...(g.keep ? { keep: true } : {}) }));
+  function restore(model, list) {
+    clear(true);
+    for (const g of add(model, list.map((x) => ({ ...x })), null, { fly: false })) land(g, false);
+  }
+
   // Kaart ligt in de hand: zichtbaar maken en het getal ophogen (pop = even oplichten)
   function land(g, pop = true) {
     g.landed = true;
@@ -326,5 +333,5 @@ const Cards = (() => {
     }
   }
 
-  return { give, show, add, land, clear, gains, startGains, src };
+  return { save, restore, give, show, add, land, clear, gains, startGains, src };
 })();

@@ -127,13 +127,14 @@ const Rover = (() => {
 
   // ---------- Openbaar ----------
   // Begin van een spel: rover op de woestijn (of nergens als er geen woestijn is)
-  function reset() {
+  // savedId: bewaard potje, dan de tegel waar hij stond
+  function reset(savedId = null) {
     cancel();
     cancelAnimationFrame(anim);
     moving = false;
     syncViewBox();
     clearShade(false);
-    const desert = model.tiles?.find((t) => t.terrain === "woestijn");
+    const desert = tileById(savedId) ?? model.tiles?.find((t) => t.terrain === "woestijn");
     tileId = desert ? desert.id : null;
     if (!desert) { figure.style.display = "none"; return; }
     drawShade(desert);

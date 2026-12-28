@@ -333,11 +333,13 @@ const Kraken = (() => {
   function unpick() { onPick = null; el.pick?.replaceChildren(); }
 
   // Alles stil en van het bord af (begin van een potje, terug naar het menu)
-  function reset() {
+  // savedHex: bewaard potje, dan ligt hij meteen weer op zijn zeevak
+  function reset(savedHex = null) {
     unpick(); hex = null;
     cancelAnimationFrame(raf); CalmClock.cancel(calm); raf = calm = 0;
     if (act) finish(false);
     ctxOf(el.low, null); ctxOf(el.fx, null); el.dim.style.opacity = 0;
+    if (hexOf(savedHex)) { hex = savedHex; run(); }
   }
 
   // ---------- Dreun en geluid (Web Audio, geen bestanden) ----------

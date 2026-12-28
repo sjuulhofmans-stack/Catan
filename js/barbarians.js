@@ -74,6 +74,12 @@ const Barbarians = (() => {
     render(true);
   }
 
+  // Bewaard potje (js/autosave.js): schip meteen op zijn plek
+  function restore(s) {
+    pos = s.pos; attacks = s.attacks;
+    render(true);
+  }
+
   // Eén plek dichterbij. onAttack(nr) wordt aangeroepen als het schip de poort bereikt; mag een Promise
   // teruggeven (de krachtmeting), dan wacht het schip daarop. advance() geeft een Promise terug als deze
   // stap de aanval inluidt (klaar als de aanval afgehandeld is), anders null.
@@ -117,6 +123,7 @@ const Barbarians = (() => {
     mount,
     art: SHIP, // ook achter het menu (js/menu-sea.js)
     reset,
+    restore,
     advance,
     get pos() { return pos; },
     get attacks() { return attacks; },

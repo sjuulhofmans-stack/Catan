@@ -132,7 +132,8 @@ const Pirate = (() => {
 
   // ---------- Openbaar ----------
   // Begin van een spel: nog niet op het bord (vaart bij de eerste keer verzetten aan)
-  function reset() {
+  // savedHex: bewaard potje, dan ligt hij meteen weer op zijn zeevak
+  function reset(savedHex = null) {
     cancel(true);
     cancelAnimationFrame(anim);
     moving = false;
@@ -140,6 +141,8 @@ const Pirate = (() => {
     hex = null;
     heading = 0;
     hideAll();
+    const h = hexOf(savedHex);
+    if (h) { hex = savedHex; setShip(h.center); setChain(h.center, true); }
   }
 
   function hide() { reset(); }

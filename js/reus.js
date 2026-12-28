@@ -294,6 +294,8 @@ const Reus = (() => {
     if (naps.length) { shake(0.35); thud(0.2); }
     return naps.filter((s) => s.n >= 3).map((s) => s.t.id);
   }
+  // Bewaard potje (js/autosave.js): gegooide zevens per reus terug
+  const restore = (n) => naps.forEach((s) => { s.n = n[s.t.id] ?? 0; });
   const levels = () => Object.fromEntries(naps.map((s) => [s.t.id, Math.min(3, s.n)]));
 
   // ---------- Wakker worden op het bord ----------
@@ -350,7 +352,7 @@ const Reus = (() => {
     naps = [];
   }
 
-  const api = { init, start, stop, seven, levels, wake, shuffle, sleep, W, H, sound: true, debug: { move: null, set(n) { naps.forEach((s) => { s.n = n; }); }, get now() { return now; } },
+  const api = { init, start, stop, seven, levels, restore, wake, shuffle, sleep, W, H, sound: true, debug: { move: null, set(n) { naps.forEach((s) => { s.n = n; }); }, get now() { return now; } },
     get busy() { return Boolean(now); }, get count() { return naps.length; } };
   return api;
 })();
