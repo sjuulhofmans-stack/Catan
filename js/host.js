@@ -33,7 +33,7 @@ let points = {};
 let current = null;        // speler aan de beurt
 let started = false;
 let buildSeat = null;      // wie er bouwt (standaard de speler aan de beurt)
-let tool = "dorp";
+let tool = "dorp";          // null = niets gekozen
 let rotated = null;        // 180° gedraaid (bovenste spelers kijken van de andere kant)
 let shipMoved = false;     // deze beurt al een boot verzet (max. 1 per beurt)
 let treasures = [];        // gevonden schatten (open kistjes) [{ id, x, y, reward }]
@@ -301,7 +301,7 @@ function renderDev() {
     }
     b.innerHTML = `<img src="assets/devcards/${c.id}.webp" alt=""><span class="dev-left"></span>`;
     b.querySelector(".dev-left").textContent = c.vp ? (c.left > 0 ? "+1 punt" : "gespeeld") : (c.left > 0 ? `nog ${c.left}` : "op");
-    b.addEventListener("click", () => { devPick = c.id; navigator.vibrate?.(20); renderDev(); });
+    b.addEventListener("click", () => { devPick = devPick === c.id ? null : c.id; navigator.vibrate?.(20); renderDev(); });
     grid.append(b);
   }
   const pick = devCards.find((c) => c.id === devPick);
@@ -1501,7 +1501,8 @@ function onTap(e) {
   if (started && roverActive()) { roverTap(p); return; } // na een 7: eerst de struikrover (of de zeerover)
   if (progTap(p)) return; // voortgangskaart met een plek op het bord
   const built = (id) => builds.find((b) => b.id === id);
-  if (tool !== "weg" && knightTap(p)) return;
+  if (tool !== "weg" && knightTap(p)) return; // ook een weggeduwde ridder neerzetten, zonder gereedschap
+  if (!tool) { flash("Kies eerst wat je wilt bouwen"); return; }
 
   if (tool === "weg") {
     // Dichtstbijzijnde stuk (hoekpunt of rand) dat de speler aan de beurt deze beurt gebouwd heeft
@@ -1743,8 +1744,10 @@ hboard.addEventListener("click", (e) => {
 $("tools").addEventListener("click", (e) => {
   const b = e.target.closest("[data-tool]");
   if (!b) return;
-  if (WIDE.matches && progPick) { closeProg(); renderProg(); } // gereedschap gekozen: het bord luistert niet meer naar de kaart
-  selectTool(b.dataset.tool);
+  const hadCard = WIDE.matches && progPick;
+  if (hadCard) { closeProg(); renderProg(); } // gereedschap gekozen: het bord luistert niet meer naar de kaart
+  // Nog eens op het gekozen gereedschap = loslaten (niets gekozen: een tik op het bord bouwt dan niets)
+  selectTool(b.dataset.tool === tool && !hadCard ? null : b.dataset.tool);
 });
 
 $("btn-undo").addEventListener("click", () => send({ type: "undo" }));
