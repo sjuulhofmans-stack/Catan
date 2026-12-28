@@ -279,7 +279,8 @@ const Reus = (() => {
       s.m += cl(goal - s.m, -dt / 1.2, dt / 1.2);
       const awakeNow = now?.t === s.t, dim = s.g?.classList.contains("dimmed"), deep = s.g?.classList.contains("dimmed-deep");
       for (const [c, only] of [[s.body, "body"], [s.arms, "arms"]]) {
-        c.style.visibility = awakeNow ? "hidden" : ""; c.classList.toggle("dimmed", Boolean(dim)); c.classList.toggle("dimmed-deep", Boolean(deep));
+        c.style.visibility = awakeNow || Burcht.broken === s.t.id ? "hidden" : ""; // ook als de Piratenburcht hem kapotschoot
+        c.classList.toggle("dimmed", Boolean(dim)); c.classList.toggle("dimmed-deep", Boolean(deep));
         if (awakeNow) continue;
         const x = c.getContext("2d"), k = c.width / (2 * REACH);
         x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, c.width, c.height); x.setTransform(k, 0, 0, k, c.width / 2, c.height / 2);

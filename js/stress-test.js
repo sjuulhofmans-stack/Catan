@@ -103,7 +103,7 @@ const StressTest = (() => {
     // zoals aan tafel, en de animatie (sprong / draaikolk) laten uitspelen
     let moved = "";
     if (Rover.choosing) {
-      const land = model.tiles.filter((t) => Board.LAND.has(t.terrain) && t.id !== Rover.tile);
+      const land = model.tiles.filter((t) => Board.LAND.has(t.terrain) && t.terrain !== "burcht" && t.id !== Rover.tile);
       const sea = isBB() && Pirate.choosing ? model.seaHexes || [] : [];
       if (sea.length && Math.random() < 0.5) {
         const h = sea[Math.floor(Math.random() * sea.length)];

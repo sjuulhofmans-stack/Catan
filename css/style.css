@@ -635,6 +635,13 @@ body.sea-fallback .fish-band { display: inline; }
 #reusnap, #reusarm { position: absolute; inset: 0; pointer-events: none; }
 #reusnap canvas, #reusarm canvas { position: absolute; opacity: 0; transition: opacity 0.8s ease, filter 0.35s ease; }
 #reusnap canvas.on, #reusarm canvas.on { opacity: 1; }
+/* Piratenburcht (js/burcht.js): burcht en kapotte tegel als kleine canvassen op hun plek; dimmen net als de tegels */
+#burcht, #burchtkapot { position: absolute; pointer-events: none; }
+#burcht { opacity: 0; transition: opacity 0.8s ease, filter 0.35s ease; }
+#burcht.on { opacity: 1; }
+#burchtkapot { transition: filter 0.35s ease; }
+:is(#burcht, #burchtkapot).dimmed { filter: brightness(0.45) saturate(0.7); }
+:is(#burcht, #burchtkapot).dimmed-deep { filter: brightness(0.32) saturate(0.6); }
 :is(#reusnap, #reusarm) canvas.dimmed { filter: brightness(0.45) saturate(0.7); }
 :is(#reusnap, #reusarm) canvas.dimmed-deep { filter: brightness(0.32) saturate(0.6); }
 

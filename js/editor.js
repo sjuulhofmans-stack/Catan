@@ -31,7 +31,7 @@ const Editor = (() => {
       ["hout", "Hout"], ["wol", "Wol"], ["graan", "Graan"], ["steen", "Steen"], ["erts", "Erts"],
     ].map(([id, name]) => ({ id, name, kind: "land", count: 6, group: "basis" })),
     ...[
-      ["goud", "Goud"], ["woestijn", "Woestijn"], ["meer", "Meer"], ["vulkaan", "Vulkaan"], ["dwaalbos", "Dwaalbos"], ["reus", "Reus"],
+      ["goud", "Goud"], ["woestijn", "Woestijn"], ["meer", "Meer"], ["vulkaan", "Vulkaan"], ["dwaalbos", "Dwaalbos"], ["reus", "Reus"], ["burcht", "Burcht"],
     ].map(([id, name]) => ({ id, name, kind: "land", count: 6, group: "speciaal" })),
     // Mist: verborgen tegel; in het spel trekt de mist op en ligt er een basistegel of goud onder
     { id: "mist", name: "Mist", kind: "mist",  count: 1,  group: "speciaal" },
@@ -150,12 +150,20 @@ const Editor = (() => {
 
   const isComplete = () => cells.size > 0 && placed.size === cells.size;
   // Bijzondere tegels: hoogstens zoveel per kaart (gebruikerswens)
-  const MAX_PER_MAP = { dwaalbos: 3, reus: 3 };
+  const MAX_PER_MAP = { dwaalbos: 3, reus: 3, burcht: 1 };
   const countOf = (terrain) => [...placed.values()].filter((t) => t.terrain === terrain).length;
   const atMax = (terrain) => terrain in MAX_PER_MAP && countOf(terrain) >= MAX_PER_MAP[terrain];
+  // Piratenburcht: moet aan zee liggen (een leeg vak telt nog als zee); de poort draait vanzelf naar het water
+  const burchtDirAt = (q, r, want = -1) => Board.burchtDir(q, r, (a, b) => isSolid(keyOf(a, b)), want);
+  const fortCell = () => { for (const [key, t] of placed) if (t.terrain === "burcht") return { ...cells.get(key), key, t }; return null; };
+  const fortStuck = () => { const f = fortCell(); return Boolean(f) && burchtDirAt(f.q, f.r) < 0; };
+  const FORT_MSG = "De Piratenburcht moet aan zee liggen";
+  const isFort = (q, r) => placed.get(keyOf(q, r))?.terrain === "burcht";
+  const atFort = (e) => Board.touchesBurcht(e, isFort); // haven of visgrond tegen de Piratenburcht aan mag niet
   const hasDesert = () => [...placed.values()].some((t) => t.terrain === "woestijn");
   const DESERT_MSG = "Leg minstens één woestijn: zonder woestijn kun je niet opslaan of spelen";
   let missingDesert = false; // vorige stand, voor de melding bij het volmaken
+  let fortWasStuck = false;
 
   // ---------- Opslaan / laden ----------
   function serialize() {
@@ -549,6 +557,7 @@ const Editor = (() => {
 
   function newTile(key, terrain) {
     const def = TILE[terrain];
+    if (terrain === "burcht") { const { q, r } = cells.get(key); return { terrain, variant: Math.max(0, burchtDirAt(q, r)) + 1, auto: true }; }
     if (def.kind === "land") return { terrain, variant: pickVariant(key, terrain), auto: true };
     if (ROTATES(terrain)) return { terrain, variant: orient(key) ?? 1, auto: true };
     return { terrain, variant: 1, auto: true };
@@ -584,6 +593,7 @@ const Editor = (() => {
     const old = placed.get(key);
     if (old?.terrain === selected) return;
     if (atMax(selected)) { toast(`Maximaal ${MAX_PER_MAP[selected]} per kaart: ${TILE[selected].name}`); return; }
+    if (selected === "burcht" && burchtDirAt(cells.get(key).q, cells.get(key).r) < 0) { toast(FORT_MSG); return; }
     const wasLand = TILE[old?.terrain]?.kind === "land";
     if (isSolidKind(selected) && !isSolidKind(old?.terrain) && landCount() >= maxLand()) { toast(`Maximaal ${maxLand()} land- en misttegels met de live-zee (de lichte zee heeft geen grens)`); return; }
     if (old) {
@@ -676,7 +686,13 @@ const Editor = (() => {
     const count = TILE[t?.terrain]?.count ?? 1;
     if (!t || count < 2) return;
     t.auto = false;
-    setVariant(key, ((t.variant - 1 + dir + count) % count) + 1);
+    let v = ((t.variant - 1 + dir + count) % count) + 1;
+    if (t.terrain === "burcht") { // alleen kanten met zee ervoor
+      const { q, r } = cells.get(key);
+      for (let i = 0; i < 6 && burchtDirAt(q, r, v - 1) !== v - 1; i++) v = ((v - 1 + dir + count) % count) + 1;
+      if (v === t.variant) return;
+    }
+    setVariant(key, v);
     updateHover();
     dirty = true;
     save();
@@ -709,7 +725,7 @@ const Editor = (() => {
     return null;
   }
 
-  const harborValid = (h) => isLand(keyOf(h.q, h.r)) && !isSolid(keyOf(h.q + DIRS[h.dir][0], h.r + DIRS[h.dir][1]));
+  const harborValid = (h) => isLand(keyOf(h.q, h.r)) && !atFort(h) && !isSolid(keyOf(h.q + DIRS[h.dir][0], h.r + DIRS[h.dir][1]));
 
   // Dichtstbijzijnde geldige rand bij punt p (bordcoördinaten)
   function nearestEdge(p) {
@@ -832,7 +848,7 @@ const Editor = (() => {
 
   const fishCorners = (f) => fishGeo(f).P.map(ptKey);
 
-  const fishValid = (f) => isLand(keyOf(f.q, f.r)) && (f.inner ? Boolean(innerParts(f))
+  const fishValid = (f) => isLand(keyOf(f.q, f.r)) && !fishEdges(f).some((k) => { const [q, r, dir] = k.split(",").map(Number); return atFort({ q, r, dir }); }) && (f.inner ? Boolean(innerParts(f))
     : [f.dir, (f.dir + 1) % 6].every((d) => !isSolid(keyOf(f.q + DIRS[d][0], f.r + DIRS[d][1]))));
 
   const fishOnHarbor = (f) => fishEdges(f).some((k) => harbors.has(k));
@@ -1152,7 +1168,15 @@ const Editor = (() => {
     toast(`${list.length} havens gelegd: ${n("algemeen")}× 3:1 en ${list.length - n("algemeen")}× 2:1`);
   }
 
+  // Ligt er intussen land voor de poort, dan draait de burcht naar een andere kant met zee
+  function turnFort() {
+    const f = fortCell(); if (!f) return;
+    const d = burchtDirAt(f.q, f.r, f.t.auto ? -1 : f.t.variant - 1);
+    if (d >= 0 && d !== f.t.variant - 1) setVariant(f.key, d + 1);
+  }
+
   function changed() {
+    turnFort();
     validateHarbors();
     validateFish();
     validateTreasures();
@@ -1172,9 +1196,9 @@ const Editor = (() => {
   }
 
   // ---------- Paneel ----------
-  // Sneltoetsen: 1-9 voor land, 0 voor zee, M voor mist, B voor Dwaalbos, R voor de Slapende Reus
-  const HOTKEYS = [...TILES.filter((t) => t.kind === "land" && t.id !== "dwaalbos" && t.id !== "reus").map((t) => t.id), "zee"];
-  const hotLabel = (id) => { if (id === "mist") return "M"; if (id === "dwaalbos") return "B"; if (id === "reus") return "R"; const i = HOTKEYS.indexOf(id); return i < 0 ? "" : String((i + 1) % 10); };
+  // Sneltoetsen: 1-9 voor land, 0 voor zee, M voor mist, B voor Dwaalbos, R voor de Slapende Reus, P voor de Piratenburcht
+  const HOTKEYS = [...TILES.filter((t) => t.kind === "land" && !["dwaalbos", "reus", "burcht"].includes(t.id)).map((t) => t.id), "zee"];
+  const hotLabel = (id) => { if (id === "mist") return "M"; if (id === "dwaalbos") return "B"; if (id === "reus") return "R"; if (id === "burcht") return "P"; const i = HOTKEYS.indexOf(id); return i < 0 ? "" : String((i + 1) % 10); };
 
   // Palet: alles is een zeshoek. Zee = effen water (CSS), haven = steigers met bordje, vis en schat = symbool op water.
   function paletteIcon(t) {
@@ -1256,11 +1280,12 @@ const Editor = (() => {
     });
     const complete = isComplete();
     const desert = hasDesert();
-    const playable = complete && desert;
+    const stuck = fortStuck();
+    const playable = complete && desert && !stuck;
     const play = $("ed-play");
     // Altijd zichtbaar (geen verspringende knoppen); grijs zolang de kaart niet speelbaar is
     if (playable && play.disabled) { play.classList.remove("pop"); void play.offsetWidth; play.classList.add("pop"); }
-    const notReady = !complete ? `Eerst alle vakken vullen (nog ${cells.size - placed.size})` : !desert ? "Leg minstens één woestijn" : "";
+    const notReady = !complete ? `Eerst alle vakken vullen (nog ${cells.size - placed.size})` : !desert ? "Leg minstens één woestijn" : stuck ? FORT_MSG : "";
     play.disabled = !playable;
     play.title = playable ? "Deze kaart spelen" : notReady;
     const saveBtn = $("ed-save");
@@ -1269,10 +1294,12 @@ const Editor = (() => {
 
     // Vol maar geen woestijn: vaste melding onder de knoppen, en een toast zodra het zo wordt
     const missing = complete && !desert;
-    $("ed-warn").textContent = missing ? DESERT_MSG : "";
-    $("ed-warn").hidden = !missing;
+    $("ed-warn").textContent = missing ? DESERT_MSG : stuck ? FORT_MSG : "";
+    $("ed-warn").hidden = !missing && !stuck;
     document.querySelector('.ed-swatch[data-terrain="woestijn"]')?.classList.toggle("needed", missing);
     if (missing && !missingDesert) toast(DESERT_MSG);
+    if (stuck && !fortWasStuck) toast(FORT_MSG);
+    fortWasStuck = stuck;
     missingDesert = missing;
     const fillBtn = $("ed-fill");
     fillBtn.disabled = complete;
@@ -1529,7 +1556,7 @@ const Editor = (() => {
   // Kleine kaart als voorbeeld in de lijst
   const THUMB_COLORS = {
     hout: "#2f6b3a", wol: "#8fc25a", graan: "#e2b93b", steen: "#c4622d", erts: "#7d7f8c",
-    goud: "#f2c94c", woestijn: "#d9c08c", meer: "#4aa3c9", vulkaan: "#6b2a22", dwaalbos: "#8a5a22", reus: "#b75a2f", kust: "#3d8fae", zee: "#1d4f6e",
+    goud: "#f2c94c", woestijn: "#d9c08c", meer: "#4aa3c9", vulkaan: "#6b2a22", dwaalbos: "#8a5a22", reus: "#b75a2f", burcht: "#4a4f58", kust: "#3d8fae", zee: "#1d4f6e",
   };
 
   function thumbnail(map) {
@@ -1820,6 +1847,7 @@ const Editor = (() => {
   let modalMode = null;
 
   function openModal(mode) {
+    if (isComplete() && hasDesert() && fortStuck()) { toast(FORT_MSG); return; }
     if (!isComplete() || !hasDesert()) { toast(!isComplete() ? `Eerst alle vakken vullen (nog ${cells.size - placed.size} leeg)` : DESERT_MSG); return; }
     modalMode = mode;
     $("ed-modal-title").textContent = mode === "save" ? "Scenario opslaan" : "Spelen met deze kaart";
@@ -2035,6 +2063,7 @@ const Editor = (() => {
       else if (e.key === "m" || e.key === "M") select("mist");
       else if (e.key === "b" || e.key === "B") select("dwaalbos");
       else if (e.key === "r" || e.key === "R") select("reus");
+      else if (e.key === "p" || e.key === "P") select("burcht");
       else if (e.key === "f" || e.key === "F") toggleFullscreen();
     });
   }

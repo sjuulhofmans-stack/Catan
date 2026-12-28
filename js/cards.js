@@ -47,12 +47,12 @@ const Cards = (() => {
   const COMMODITY_OF = { hout: "papier", wol: "doeken", erts: "munten" };
 
   // Wat krijgt wie? -> [{ seat, type, tileId }] in de volgorde van de tegels
-  // commodities: true = steden leveren handelsgoederen (Burchten en Barbaren)
-  function gains(model, builds, sum, blockedTile, { commodities = false } = {}) {
+  // commodities: true = steden leveren handelsgoederen (Burchten en Barbaren); broken = kapotte tegel (Piratenburcht)
+  function gains(model, builds, sum, blockedTile, { commodities = false, broken = null } = {}) {
     const out = [];
     for (const t of model.tiles) {
       const type = yieldOf(t, sum);
-      if (!type || t.id === blockedTile) continue;
+      if (!type || t.id === blockedTile || t.id === broken) continue;
       for (const vid of t.vertexIds) {
         const b = builds.get(vid);
         const n = b && PER_BUILD[b.kind];

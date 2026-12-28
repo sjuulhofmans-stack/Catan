@@ -2,12 +2,12 @@
 // Elk scenario is een rooster van rijen (tekst): één teken per kolom, van links naar rechts.
 // Flat-top: kolommen met een oneven index liggen een halve tegel lager dan de even kolommen.
 //   . = open zee      # = land uit de mix (vast geschud per scenario)
-//   H hout  W wol  G graan  S steen  E erts  O goud  D woestijn  M meer  V vulkaan  B dwaalbos  R slapende reus  X mist
+//   H hout  W wol  G graan  S steen  E erts  O goud  D woestijn  M meer  V vulkaan  B dwaalbos  R slapende reus  P piratenburcht  X mist
 // Havens worden gelijkmatig langs de kust verdeeld (types in de volgorde van `harbors`, geschud);
 // nooit op of naar een misttegel. De mix moet precies evenveel tegels hebben als er # staan.
 // Uitkomst: kaarten in hetzelfde formaat als de editor (version 2).
 const Scenarios = (() => {
-  const LETTERS = { H: "hout", W: "wol", G: "graan", S: "steen", E: "erts", O: "goud", D: "woestijn", M: "meer", V: "vulkaan", B: "dwaalbos", R: "reus", X: "mist" };
+  const LETTERS = { H: "hout", W: "wol", G: "graan", S: "steen", E: "erts", O: "goud", D: "woestijn", M: "meer", V: "vulkaan", B: "dwaalbos", R: "reus", P: "burcht", X: "mist" };
   const DIRS = [[0, -1], [1, -1], [1, 0], [0, 1], [-1, 1], [-1, 0]];
   const SQRT3 = Math.sqrt(3);
   const RES = ["hout", "wol", "graan", "steen", "erts"];
@@ -42,6 +42,21 @@ const Scenarios = (() => {
       ],
       mix: { hout: 4, wol: 4, graan: 4, steen: 2, erts: 3, woestijn: 1 },
       harbors: ["algemeen", "algemeen", "algemeen", "algemeen", ...RES],
+    },
+    {
+      id: "burcht",
+      name: "De Piratenburcht",
+      description: "Een eiland met een piratenvesting aan de kust. Vallen de twee getallen op de torens, dan schiet het kanon een tegel kapot.",
+      seed: 23,
+      rows: [
+        ".###.",
+        "#####",
+        "####P",
+        "#####",
+        "..#..",
+      ],
+      mix: { hout: 4, wol: 3, graan: 4, steen: 3, erts: 3, woestijn: 1 },
+      harbors: ["algemeen", "algemeen", "algemeen", ...RES],
     },
     {
       id: "basis",
@@ -401,6 +416,7 @@ const Scenarios = (() => {
         let terrain = "zee";
         if (ch === "#") terrain = bag[k++ % bag.length];
         else if (LETTERS[ch]) terrain = LETTERS[ch];
+        if (terrain === "burcht") { const d = Board.burchtDir(q, r, (a, b) => !".".includes(def.rows[b + Math.floor(a / 2)]?.[a] ?? ".")); tiles.push({ q, r, terrain, variant: d + 1 }); continue; } // poort naar zee
         tiles.push({ q, r, terrain, variant: terrain === "zee" || terrain === "mist" ? 1 : 1 + Math.floor(rand() * 6) });
       }
     }
@@ -416,6 +432,7 @@ const Scenarios = (() => {
       const c = pixel(t.q, t.r);
       DIRS.forEach(([dq, dr], dir) => {
         if (land.has(`${t.q + dq},${t.r + dr}`) || mist.has(`${t.q + dq},${t.r + dr}`)) return;
+        if (Board.touchesBurcht({ q: t.q, r: t.r, dir }, (q, r) => land.get(`${q},${r}`)?.terrain === "burcht")) return; // geen haven tegen de Piratenburcht
         const n = pixel(t.q + dq, t.r + dr);
         const mx = (c.x + n.x) / 2, my = (c.y + n.y) / 2;
         const len = Math.hypot(n.x - c.x, n.y - c.y), tx = -(n.y - c.y) / len, ty = (n.x - c.x) / len;

@@ -741,6 +741,7 @@ const Boats = (() => {
   function avoid(dt) {
     const order = [...boats].sort((a, b) => (priority(b) - priority(a)) || (a.id - b.id));
     const planned = [];
+    if (api.guest) planned.push({ boat: api.guest, traj: Array.from({ length: Math.round(HORIZON / STEP) }, () => hullNow(api.guest)), sweep: null }); // piratenschip
     for (const b of order) { b.dodgeFrom = null; b.blockedBy = boats.includes(b.touched) ? b.touched : null; b.touched = null; trackProgress(b, dt); }
 
     order.forEach((b, rank) => {
@@ -818,7 +819,7 @@ const Boats = (() => {
         const fast = leg.wait !== undefined || leg.reverse || (leg.arrive && leg.path.len - (leg.s || 0) < 1.0); // bij de steiger moet hij precies liggen
         const k = Math.max(0, m - (fast ? 0.3 : 0.09) * dt) / m;
         const nx = b.x - b.ox * (1 - k), ny = b.y - b.oy * (1 - k);
-        const room = fast || boats.every((o) => o === b ||
+        const room = fast || api.list.every((o) => o === b ||
           hullDist({ x: nx, y: ny, h: b.heading, len: b.len, beam: b.beam }, hullNow(o)) > GAP * 2);
         if (room) { b.ox *= k; b.oy *= k; if (m < 1e-3) b.ox = b.oy = 0; }
       }
@@ -831,7 +832,7 @@ const Boats = (() => {
   const stateOf = (b) => ({ x: b.x, y: b.y, h: b.heading, len: b.len, beam: b.beam });
   function allowed(boat, to, from) {
     if (Math.abs(to.x - from.x) + Math.abs(to.y - from.y) + Math.abs(to.h - from.h) < 1e-9) return true;
-    for (const o of boats) {
+    for (const o of api.guest ? [...boats, api.guest] : boats) {
       if (o === boat || Math.hypot(o.x - to.x, o.y - to.y) > (o.len + boat.len + o.beam + boat.beam) / 2 + 0.1) continue;
       const d = hullDist(to, stateOf(o));
       if (d < NO_TOUCH && d < hullDist(from, stateOf(o)) + 1e-9) { boat.touched = o; return false; }
@@ -1020,5 +1021,7 @@ const Boats = (() => {
 
   // debug: in de console bijv. Boats.debug.spawn() of Boats.debug.boats()
   const debug = { boats: () => boats, spawn, hullDist, hullLand, watch: false, hits: [], gaveUp: 0, landGap: (x, y) => landGap(x, y) };
-  return { init, start, stop, debug, get list() { return boats; } };
+  // guest = piratenschip van de Piratenburcht (js/burcht.js): geen bootje van hier, maar alle bootjes blijven eraf
+  const api = { init, start, stop, debug, guest: null, get list() { return api.guest ? [...boats, api.guest] : boats; } };
+  return api;
 })();
