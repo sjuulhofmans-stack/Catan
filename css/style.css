@@ -1185,7 +1185,7 @@ body:has(.rover-hint.show) .test-controls { filter: opacity(0); pointer-events: 
    Maten in --m: 1 ontwerp-px van een 1280×720-scherm, zodat alles op elk scherm in verhouding blijft
    (js/fit.js krimpt nog verder als het toch niet past). Alle knoppen zijn even hoog (56) en in Cinzel. */
 .mm-screen {
-  --m: calc(min(100vh, 100vw * 0.5625) / 720);
+  --m: calc(min(100vh, 100vw * 0.5625) / 720 * var(--fit, 1)); /* --fit: js/fit.js, als het niet past */
   --mm-text: #f3e3c0;
   --mm-muted: #d6bf94;
   --mm-gold: #e2c06c;
@@ -1313,7 +1313,7 @@ body:has(.rover-hint.show) .test-controls { filter: opacity(0); pointer-events: 
 .mm-head {
   height: calc(64 * var(--m));
   display: flex; align-items: center; justify-content: space-between;
-  padding-right: calc(72 * var(--m));
+  padding-right: calc(136 * var(--m)); /* vrij van de speaker- en fullscreenknop */
 }
 .mm-brand { display: flex; align-items: center; gap: calc(16 * var(--m)); }
 .mm-logo { height: calc(62 * var(--m)); width: auto; }
@@ -1524,7 +1524,7 @@ a.mm-copy-btn:not([href]) { background: #4b4643; color: #a39c97; border-color: #
    Past het dan nog niet in de hoogte, dan krimpt fit.js de rest. */
 @media (max-aspect-ratio: 4/5) {
   /* svh = hoogte mét de balken van Safari, zodat alles ook dan zonder krimpen past */
-  .mm-screen { --m: calc(min(100vw / 440, 100vh / 950)); --m: calc(min(100vw / 440, 100svh / 950)); --mm-h: calc(48 * var(--m)); gap: calc(12 * var(--m)); padding: calc(14 * var(--m)); }
+  .mm-screen { --m: calc(min(100vw / 440, 100vh / 950) * var(--fit, 1)); --m: calc(min(100vw / 440, 100svh / 950) * var(--fit, 1)); --mm-h: calc(48 * var(--m)); gap: calc(12 * var(--m)); padding: calc(14 * var(--m)); }
   .mm-icon { top: calc(14 * var(--m)); right: calc(14 * var(--m)); }
   .mm-icon.btn-music { right: calc(24 * var(--m) + var(--mm-h)); }
 
@@ -1533,7 +1533,7 @@ a.mm-copy-btn:not([href]) { background: #4b4643; color: #a39c97; border-color: #
   .mm-menu .mm-btn { width: calc(300 * var(--m)); }
 
   /* Kop: alleen de cijfers van de stappen */
-  .mm-head { height: var(--mm-h); padding-right: calc(60 * var(--m)); }
+  .mm-head { height: var(--mm-h); padding-right: calc(114 * var(--m)); }
   .mm-logo { height: calc(48 * var(--m)); }
   .mm-brand { gap: calc(10 * var(--m)); }
   .mm-title { font-size: calc(22 * var(--m)); }

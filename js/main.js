@@ -1855,7 +1855,7 @@ function startGame() {
   clearTimeout(autoStartTimer);
   Music.stop(); // menumuziek fadet weg
   MenuSea.fade(); // bootjes en dieren achter het menu vervagen
-  $("test-controls").hidden = playDiceMode() !== "none"; // testbord of zonder dobbeltelefoons: knop onderin
+  $("test-controls").hidden = dicePhoneJoined(); // testbord, of geen dobbeltelefoon verbonden: dobbelknop op het bord
   resetTurns();
   Barbarians.reset(); // Noormannenschip terug naar het begin van het spoor
   stopAttack(); defenders.clear(); // Noormannenaanval: overlay weg, geen beschermers
@@ -1905,8 +1905,19 @@ function openSettings(phones) {
   Settings.render();
   renderMapChoice();
   renderDevShort();
+  settingsPage("spelers");
   showScreen("settings");
 }
+
+// Telefoon: spelers en spelregels op twee tabbladen (css/phone.css; op een groot scherm staan ze naast elkaar)
+function settingsPage(page) {
+  $("screen-settings").classList.toggle("page-regels", page === "regels");
+  document.querySelectorAll("#settings-tabs button").forEach((b) => b.classList.toggle("selected", b.dataset.page === page));
+}
+$("settings-tabs").addEventListener("click", (e) => {
+  const page = e.target.closest("[data-page]")?.dataset.page;
+  if (page) settingsPage(page);
+});
 
 $("btn-new").addEventListener("click", () => openSettings(true));
 $("btn-solo").addEventListener("click", () => openSettings(false));
@@ -2012,8 +2023,8 @@ function openLobby(resumed = null) {
   for (const s in diceWasJoined) delete diceWasJoined[s];
   const host =gameConfig?.players.find((p) => p.seat === gameConfig.host);
   $("slot-host-name").textContent = host ? `Host (${host.name})` : "Host";
-  $("lobby-status").textContent = "Room wordt aangemaakt…";
   renderSlots(Lobby.getSlots());
+  $("lobby-status").textContent = "Room wordt aangemaakt…";
 
   Lobby.open({
     code: resumed?.code,
@@ -2038,9 +2049,8 @@ function openLobby(resumed = null) {
       }
       $("side-room-code").textContent = code;
       $("side-host").hidden = false;
-      $("lobby-status").textContent = location.protocol === "file:"
-        ? "Let op: lokaal geopend. Telefoons kunnen alleen joinen via de GitHub Pages-versie."
-        : "";
+      if (location.protocol === "file:") $("lobby-status").textContent = "Let op: lokaal geopend. Telefoons kunnen alleen joinen via de GitHub Pages-versie.";
+      else renderSlots(Lobby.getSlots()); // zet de regel onder de codes
     },
     onSlots: renderSlots,
     onJoin: (side) => { if (side === "host") sendBoardToHost(); },
@@ -2051,14 +2061,13 @@ function openLobby(resumed = null) {
 
 let hostWasJoined = false;
 function renderSlots(slots) {
-  const joined = Object.values(slots).filter(Boolean).length;
   for (const side of Lobby.ROLES) {
     const li = $(`slot-${side}`);
     li.classList.toggle("joined", slots[side]);
     li.querySelector(".slot-state").textContent = slots[side] ? "verbonden ✓" : "wachten…";
   }
-  // Met de knop op het bord kan het spel ook zonder enige telefoon starten; het testbord kan niet zonder host
-  $("btn-start").disabled = withPhones ? joined === 0 && diceMode !== "none" : !slots.host;
+  // Een gewoon spel kan altijd starten (geen dobbeltelefoon: dobbelknop op het bord); het testbord niet zonder host
+  $("btn-start").disabled = !withPhones && !slots.host;
 
   // Status van de hosttelefoon in het zijmenu; tijdens het spel een melding als hij wegvalt
   const hostState = $("side-host-state");
@@ -2069,19 +2078,24 @@ function renderSlots(slots) {
   hostWasJoined = slots.host;
   updateSideDice(slots);
 
-  if (gameStarted) { broadcastState(); return; } // telefoon die tijdens het spel (opnieuw) joint
+  if (gameStarted) { // telefoon die tijdens het spel (opnieuw) joint
+    if (dicePhoneJoined()) $("test-controls").hidden = true; // komt er alsnog een dobbeltelefoon bij, dan gooit die
+    broadcastState();
+    return;
+  }
   clearTimeout(autoStartTimer);
   // Vanzelf starten zodra de dobbeltelefoon(s) van deze keuze én de host er zijn.
   // Zonder dobbeltelefoons (alleen de host) niet vanzelf: dan klik je zelf op "Nu starten".
   const sides = DICE_SIDES[playDiceMode()];
   const needed = [...sides, "host"];
   if (!sides.length) {
-    $("lobby-status").textContent = slots.host ? "Hosttelefoon verbonden. Klik op Nu starten." : "";
+    $("lobby-status").textContent = slots.host ? "Hosttelefoon verbonden. Klik op Nu starten."
+      : withPhones ? "" : "Verbind eerst de hosttelefoon.";
   } else if (needed.every((r) => slots[r])) {
     $("lobby-status").textContent = "Iedereen is er! Het spel start…";
     autoStartTimer = setTimeout(startGame, 2000);
-  } else if (joined > 0) {
-    $("lobby-status").textContent = "";
+  } else {
+    $("lobby-status").textContent = dicePhoneJoined() ? "" : "Zonder dobbeltelefoon gooi je op het bord.";
   }
 }
 
@@ -2143,6 +2157,11 @@ function applyDiceMode() {
 // Hoe er in dit potje gedobbeld wordt: het testbord altijd met de knop op het bord (de opgeslagen keuze blijft)
 function playDiceMode() {
   return withPhones ? diceMode : "none";
+}
+
+function dicePhoneJoined() {
+  const slots = Lobby.getSlots();
+  return DICE_SIDES[playDiceMode()].some((s) => slots[s]);
 }
 
 $("dice-mode").addEventListener("click", (e) => {
@@ -3393,6 +3412,12 @@ function setSideMenu(open) {
 
 document.addEventListener("mousemove", (e) => {
   if (gameStarted && e.clientX <= EDGE_PX) setSideMenu(true);
+});
+// Aanraakscherm: tik langs de linkerrand opent, tik ernaast sluit
+document.addEventListener("pointerdown", (e) => {
+  if (!gameStarted || e.pointerType === "mouse") return;
+  if (e.clientX <= 28) setSideMenu(true);
+  else if (!sideMenu.contains(e.target)) setSideMenu(false);
 });
 sideMenu.addEventListener("mouseenter", () => clearTimeout(menuCloseTimer));
 sideMenu.addEventListener("mouseleave", () => {

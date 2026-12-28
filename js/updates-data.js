@@ -3,6 +3,11 @@
 // Het versienummer rekent updates.js zelf uit (onderste blok = versie 1), dus nooit een blok ertussenuit halen.
 // Geschreven voor de vrienden die meespelen: gewone taal, geen techniek.
 window.UPDATES = [
+  { d: "2026-12-28", t: "Menu op de telefoon", w: "Het menu en de lobby passen nu goed op een telefoon, staand en liggend.", p: [
+    "Grotere knoppen: de spelers en de spelregels hebben elk een eigen tabblad",
+    "De lobby is overzichtelijker, en de knoppen bovenin zitten niet meer over elkaar",
+    "Een nieuw spel start nu altijd, ook zonder telefoons: dan staat de dobbelknop op het bord",
+    "Staat het bord op een staand scherm, dan ligt de dobbelknop onder het eiland in plaats van over de tegels"] },
   { d: "2026-12-28", t: "Piratenburcht houdt zee", w: "Vakken vullen in de kaarteditor bouwt de Piratenburcht niet meer in.", p: [
     "Er blijft altijd een vaarweg van de poort naar open zee, de rest wordt gewoon land"] },
   { d: "2026-12-28", t: "Zien wie aan de beurt is", w: "Op de hosttelefoon zie je nu ook op het bord zelf wie er aan de beurt is.", p: [
