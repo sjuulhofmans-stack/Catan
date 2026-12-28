@@ -161,7 +161,9 @@ body.hide-pieces .kn-ring { opacity: 1; }
   display: block;
 }
 
-/* Bootjes en zeeleven (js/sea-life.js): canvas onder het bord, boven de zee */
+/* Zeerandjes en schatten (#seabed), daarboven bootjes en zeeleven (js/sea-life.js): onder het bord, boven de zee */
+#seabed { overflow: visible; }
+#seabed,
 #boats,
 #sealife {
   position: absolute;
@@ -726,6 +728,17 @@ body.game-started .player-panel.turn-arrive .pc-hex { animation: turn-arrive 0.9
 }
 /* Alleen de oplichtende tegels vangen klikken: zo blijven de zeevakken van de zeerover (laag eronder) klikbaar */
 #rover .rover-hit { pointer-events: auto; }
+
+/* ---------- Kraken (js/kraken.js): kleine canvassen (plek en maat uit het script), verduistering, kiezen ---------- */
+#krakenlaag, #krakenfx { position: absolute; pointer-events: none; }
+#krakendim { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
+#krakenkies { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; pointer-events: none; }
+.kr-hit {
+  fill: rgba(111, 243, 255, 0.05); stroke: #6ff3ff; stroke-width: 0.03; stroke-linejoin: round; stroke-dasharray: 0.1 0.08;
+  cursor: pointer; pointer-events: auto;
+}
+.kr-hit.prey { fill: rgba(255, 215, 90, 0.16); stroke: #ffd75a; stroke-width: 0.06; stroke-dasharray: none; animation: rover-pulse 1.6s ease-in-out infinite; }
+.kr-hit:hover { fill: rgba(111, 243, 255, 0.3); stroke-width: 0.07; animation: none; }
 
 /* ---------- Zeerover (js/pirate.js): kaperschip, ketting om zijn vak, trechter bij verzetten ---------- */
 #pirate { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; overflow: visible; }

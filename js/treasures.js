@@ -1,5 +1,5 @@
 // Schatten (eigen mechaniek): op kruisingen in zee, een rand van de kust af. Zichtbaar als dichte kist
-// onder water die zachtjes fonkelt (renderSunk, in #board).
+// onder water die zachtjes fonkelt (renderSunk, in #seabed: onder de bootjes).
 // Komt er een boot (bouwen of verzetten) tegen zo'n kruising te liggen, dan duikt de schat op:
 // belletjes, de kist komt boven, gaat open, en de beloning zweeft naar het midden en dan naar de speler.
 // Beloningen (uit een geschudde zak, zodat ze eerlijk verdeeld zijn):
@@ -7,7 +7,7 @@
 //   ontwikkeling: 1 ontwikkelingskaart (de speler pakt er zelf een van de stapel);
 //                 bij Burchten en Barbaren (info.bb) 1 voortgangskaart van een stapel naar keuze
 //   grondstoffen: 3 grondstofkaarten naar keuze (kaarten met de achterkant in de hand)
-// Na het opduiken blijft een kleine open kist op de kruising liggen (laag #layer-treasures in #pieces).
+// Na het opduiken blijft een kleine open kist op de kruising liggen (laag #layer-treasures in #seabed).
 const Treasures = (() => {
   const REWARDS = ["straten", "ontwikkeling", "grondstoffen"];
   let list = [];   // [{ id (hoekpunt), x, y, found, reward, seat }]
@@ -85,11 +85,14 @@ const Treasures = (() => {
   }
 
   // ---------- Verzonken kist (nog niet gevonden): onder water, fonkelt zachtjes ----------
-  // In #board (boven de zee, onder de tegels), dus build() moet na Board.render; de vondst haalt hem weg.
+  // In #seabed (onder #boats: de bootjes varen eroverheen), met dezelfde viewBox als #board, dus na Board.render.
+  // De zeerandjes verhuizen mee, anders lopen die lijntjes over de kisten. De vondst haalt de kist weg.
   function renderSunk() {
-    const svg = $("board");
-    if (!svg) return;
-    svg.querySelector("#layer-treasures-sunk")?.remove();
+    const svg = $("seabed"), board = $("board");
+    if (!svg || !board) return;
+    const grid = board.querySelector("#layer-sea-grid") || svg.querySelector("#layer-sea-grid"); // nieuw bord, of al verhuisd
+    svg.replaceChildren(...(grid ? [grid] : [])); // ook de open kistjes van het vorige potje weg
+    svg.setAttribute("viewBox", board.getAttribute("viewBox") || "");
     const layer = document.createElementNS(NS, "g");
     layer.id = "layer-treasures-sunk";
     layer.innerHTML = `
@@ -107,8 +110,7 @@ const Treasures = (() => {
           <stop offset="1" stop-color="#ffe08a" stop-opacity="0"/>
         </radialGradient>
       </defs>`;
-    const after = svg.querySelector("#layer-sea-grid");
-    if (after) after.after(layer); else svg.prepend(layer);
+    svg.append(layer);
     list.forEach((t, i) => {
       if (t.found) return;
       t.sunkRot ??= Math.round(Math.random() * 360);
@@ -144,14 +146,14 @@ const Treasures = (() => {
     return bag.pop();
   }
 
-  // ---------- Open kist die blijft liggen (in de stukkenlaag) ----------
+  // ---------- Open kist die blijft liggen (ook in #seabed) ----------
   function renderMarkers() {
-    const svg = $("pieces");
+    const svg = $("seabed");
     let layer = svg.querySelector("#layer-treasures");
     if (!layer) {
       layer = document.createElementNS(NS, "g");
       layer.id = "layer-treasures";
-      svg.prepend(layer); // onder de boten
+      svg.append(layer);
     }
     layer.replaceChildren();
     for (const t of list) {
@@ -250,7 +252,7 @@ const Treasures = (() => {
   // De schat duikt op. onReward(reward) als de beloning naar de speler gaat, onDone() aan het eind.
   function reveal(model, t, player, { info = {}, onReward, onDone } = {}) {
     t.found = true;
-    $("board")?.querySelector(`.treasure-sunk[data-id="${t.id}"]`)?.remove(); // de verzonken kist duikt nu op
+    $("seabed")?.querySelector(`.treasure-sunk[data-id="${t.id}"]`)?.remove(); // de verzonken kist duikt nu op
     t.seat = player.seat;
     t.reward = draw();
     t.rot = isTop(player.seat) ? 180 : 0;
