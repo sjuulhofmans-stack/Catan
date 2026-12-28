@@ -148,7 +148,9 @@ button { font: inherit; cursor: pointer; border: none; }
 .h-token-num { font: 800 0.3px Georgia, serif; fill: #1a1a1a; text-anchor: middle; dominant-baseline: central; }
 .h-token-num.hot { fill: #c0262e; }
 
-.h-road-edge { stroke-width: 0.24; stroke-linecap: round; }
+/* Witte rand = van de speler aan de beurt (host.js: turnHalo); alle stukken zelf hebben een donkere rand */
+.h-halo { stroke: #fff; stroke-linejoin: round; stroke-linecap: round; }
+.h-road-edge { stroke-width: 0.23; stroke-linecap: round; }
 .h-road { stroke-width: 0.16; stroke-linecap: round; }
 .h-town { stroke-width: 0.13; stroke-linejoin: round; }
 /* Stad gekozen: eigen dorpen van de speler aan de beurt lichten op */

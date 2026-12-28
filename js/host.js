@@ -992,7 +992,13 @@ function applyRotation() {
 
 function colorOf(seat) { return board?.players.find((p) => p.seat === seat)?.color ?? "#888"; }
 
-// Witte stukken krijgen een donkere rand, de rest een lichte
+// Stukken op het bord: iedereen een donkere rand, alleen de speler aan de beurt daaromheen een brede witte
+// (de rand zegt dus wie er is, niet welke kleur). width = lijndikte in de maat van het stuk zelf.
+const PIECE_EDGE = "#14110f";
+const atTurn = (seat) => Boolean(current) && seat === current.seat;
+const turnHalo = (d, width) => el("path", { class: "h-halo", d, fill: "#fff", "stroke-width": width });
+
+// Leesbare tekstkleur op een spelerskleur: donker op licht, wit op donker
 function outlineOf(hex) {
   const n = parseInt(hex.slice(1), 16);
   const lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
@@ -1045,7 +1051,7 @@ function renderBuilds() {
     roads.append(g);
   }
   for (const b of builds) {
-    const c = colorOf(b.seat), o = outlineOf(c);
+    const c = colorOf(b.seat), o = PIECE_EDGE, on = atTurn(b.seat);
     if (b.kind === "boot") {
       const e = eById.get(b.id);
       if (!e) continue;
@@ -1055,8 +1061,11 @@ function renderBuilds() {
       if (tool === "verzet" && canMoveShip(b) && !shipMoved) {
         g.append(el("ellipse", { class: `h-movable${b.id === movePick ? " picked" : ""}`, rx: 0.38, ry: 0.18 }));
       }
-      g.append(el("path", { class: "h-boat", d: "M0.32 0 C0.22 -0.11 -0.12 -0.12 -0.3 -0.09 L-0.32 0.09 C-0.12 0.12 0.22 0.11 0.32 0 Z", fill: c, stroke: o }));
-      g.append(el("path", { class: "h-boat-sail", d: "M0.03 -0.19 Q0.14 0 0.03 0.19 L-0.03 0.19 Q0.07 0 -0.03 -0.19 Z" }));
+      const hull = "M0.32 0 C0.22 -0.11 -0.12 -0.12 -0.3 -0.09 L-0.32 0.09 C-0.12 0.12 0.22 0.11 0.32 0 Z";
+      const sail = "M0.03 -0.19 Q0.14 0 0.03 0.19 L-0.03 0.19 Q0.07 0 -0.03 -0.19 Z";
+      if (on) g.append(turnHalo(hull, 0.15), turnHalo(sail, 0.13));
+      g.append(el("path", { class: "h-boat", d: hull, fill: c, stroke: o }));
+      g.append(el("path", { class: "h-boat-sail", d: sail }));
       roads.append(g);
     } else if (b.kind === "straat") {
       const e = eById.get(b.id);
@@ -1065,6 +1074,7 @@ function renderBuilds() {
       // Iets korter dan de rand, zodat dorpen op de hoekpunten vrij blijven
       const x1 = a.x + (z.x - a.x) * 0.18, y1 = a.y + (z.y - a.y) * 0.18;
       const x2 = a.x + (z.x - a.x) * 0.82, y2 = a.y + (z.y - a.y) * 0.82;
+      if (on) roads.append(el("line", { class: "h-halo", x1, y1, x2, y2, "stroke-width": 0.34 }));
       roads.append(el("line", { class: "h-road-edge", x1, y1, x2, y2, stroke: o }));
       roads.append(el("line", { class: "h-road", x1, y1, x2, y2, stroke: c }));
     } else {
@@ -1084,9 +1094,12 @@ function renderBuilds() {
       }
       const metroT = b.kind === "stad" ? metros.indexOf(b.id) : -1;
       const extra = el("g", { transform: `translate(${v.x} ${v.y}) scale(${board.size})` });
-      if (b.kind === "stad" && b.wall != null) extra.innerHTML += hostWall();
+      const walled = b.kind === "stad" && b.wall != null;
+      if (on && (walled || metroT >= 0)) extra.append(el("circle", { class: "h-halo", r: 0.52, fill: "none", "stroke-width": 0.09 }));
+      if (walled) extra.innerHTML += hostWall();
       if (metroT >= 0) extra.innerHTML += hostCrown(metroT);
       if (extra.childNodes.length) towns.append(extra);
+      if (on) g.append(turnHalo(d, b.kind === "stad" ? 0.42 : 0.55));
       g.append(el("path", { class: "h-town", d, fill: c, stroke: o }));
       towns.append(g);
       if (metroT >= 0) { const j = el("g", { transform: `translate(${v.x} ${v.y}) scale(${board.size})` }); j.innerHTML = hostJewels(metroT); towns.append(j); }
@@ -1098,7 +1111,7 @@ function renderBuilds() {
 // Stadsmuur plat (variant A "Kantelen"): grijze ring met kantelen. Metropool plat (variant C "Kroon"):
 // gouden kroon om de stad met edelstenen in de kleur van de verbetering (stenen bovenop, hostJewels).
 function hostWall() {
-  return `<circle r="0.42" fill="none" stroke="#fff" stroke-width="0.11"/><circle r="0.42" fill="none" stroke="#9a948a" stroke-width="0.08"/>` +
+  return `<circle r="0.42" fill="none" stroke="#14110f" stroke-width="0.12"/><circle r="0.42" fill="none" stroke="#9a948a" stroke-width="0.08"/>` +
     `<circle r="0.48" fill="none" stroke="#9a948a" stroke-width="0.04" stroke-dasharray="0.045 0.066"/>`;
 }
 const crownPol = (r, a) => [+(r * Math.cos((a * Math.PI) / 180)).toFixed(3), +(r * Math.sin((a * Math.PI) / 180)).toFixed(3)];
@@ -1106,9 +1119,9 @@ function hostCrown() {
   let p = "";
   for (let i = 0; i < 6; i++) {
     const a = i * 60 + 30;
-    p += `<polygon points="${crownPol(0.35, a - 15)} ${crownPol(0.5, a)} ${crownPol(0.35, a + 15)}" fill="#f2c14e" stroke="#fff" stroke-width="0.018" stroke-linejoin="round"/>`;
+    p += `<polygon points="${crownPol(0.35, a - 15)} ${crownPol(0.5, a)} ${crownPol(0.35, a + 15)}" fill="#f2c14e" stroke="#14110f" stroke-width="0.018" stroke-linejoin="round"/>`;
   }
-  return p + `<circle r="0.35" fill="none" stroke="#fff" stroke-width="0.07"/><circle r="0.35" fill="none" stroke="#f2c14e" stroke-width="0.048"/>`;
+  return p + `<circle r="0.35" fill="none" stroke="#14110f" stroke-width="0.08"/><circle r="0.35" fill="none" stroke="#f2c14e" stroke-width="0.048"/>`;
 }
 function hostJewels(t) {
   let j = "";
@@ -1205,7 +1218,9 @@ function renderKnights() {
     if (!v) continue;
     const c = colorOf(k.seat);
     const g = el("g", { class: `h-knight${k.a ? " on" : ""}`, transform: `translate(${v.x} ${v.y}) rotate(${rotated ? 180 : 0}) scale(1.15)` });
-    g.append(el("path", { d: KNIGHT_SHIELD, fill: k.a ? c : "#2a2522", stroke: k.a ? outlineOf(c) : c, "stroke-width": 0.03, "stroke-linejoin": "round" }));
+    if (atTurn(k.seat)) g.append(turnHalo(KNIGHT_SHIELD, 0.17));
+    g.append(el("path", { d: KNIGHT_SHIELD, fill: PIECE_EDGE, stroke: PIECE_EDGE, "stroke-width": 0.07, "stroke-linejoin": "round" }));
+    g.append(el("path", { d: KNIGHT_SHIELD, fill: k.a ? c : "#2a2522", stroke: k.a ? PIECE_EDGE : c, "stroke-width": 0.03, "stroke-linejoin": "round" }));
     for (const [x, y] of KNIGHT_STARS[k.l - 1]) {
       g.append(el("path", { d: starPath(x, y, 0.068), fill: k.a ? "#f2c14e" : "#9b958a", stroke: "#111", "stroke-width": 0.014, "stroke-linejoin": "round" }));
     }
