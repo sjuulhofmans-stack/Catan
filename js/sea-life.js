@@ -1,7 +1,7 @@
 // Leven in de open zee, links en rechts van het eiland (2D-canvas #sealife boven de bootjes, onder het bord; eigen code).
 //  - walvis die bovenkomt, twee keer spuit en weer onderduikt
 //  - walvis die bovenkomt, zijn staart optilt, een flinke plons maakt en wegzakt
-//  - school vissen onder water, groepje springende dolfijnen, zwerm zeemeeuwen
+//  - school vissen onder water, groepje springende dolfijnen, overtrekkende vogels (vijf soorten)
 // Bewust rustig: hoogstens twee dingen tegelijk, nooit twee aan dezelfde kant, nooit walvis en dolfijnen samen.
 // Alles blijft ver van de tegels, uit de buurt van spelershoeken, zeerover en schatten, en wijkt voor bootjes.
 // Bordcoördinaten (1 = tegelstraal). Is er niets te zien, dan staat het canvas op 0×0 en loopt er geen frame.
@@ -11,7 +11,7 @@ const SeaLife = (() => {
   // seconden: eerste keer, en daarna steeds na afloop
   const PLAN = {
     vissen:    { first: [7, 14],  every: [25, 50] },
-    meeuwen:   { first: [16, 30], every: [45, 85] },
+    vogels:    { first: [16, 30], every: [45, 85] },
     walvis:    { first: [25, 45], every: [45, 85] },
     dolfijnen: { first: [55, 90], every: [60, 110] },
   };
@@ -610,33 +610,83 @@ const SeaLife = (() => {
     }
   }
 
-  // ---------- Zeemeeuwen ----------
+  // ---------- Vogels ----------
+  // Per vlucht één soort, om de beurt uit een geschudde zak; samen even vaak als eerst de meeuwen, nooit meer dan 8 vogels.
   // Vliegen in een kaarsrechte lijn langs het eiland, van de ene lange kant van het beeld naar de andere
-  // (gebruikerswens: niet draaien); onder de spelershoeken door
-  function makeGulls(side) {
-    const z = zone(side, 0.7, 0.5);
-    if (!z) return null;
-    const down = Math.random() < 0.5;
-    const x = () => side * rand(z.inner, z.outer);
-    const top = { x: x(), y: z.b.y0 - 1.3 }, bottom = { x: x(), y: z.b.y1 + 1.3 };
-    const A = down ? top : bottom, B = down ? bottom : top;
-    const n = 5 + Math.floor(Math.random() * 4);
-    const gulls = [];
-    for (let i = 0; i < n; i++) { // losse V-vorm
-      const row = Math.ceil(i / 2), s = i % 2 ? 1 : -1;
-      gulls.push({ along: -row * 0.27 + rand(-0.07, 0.07), off: s * row * 0.21 + rand(-0.06, 0.06), p: rand(0, TAU), rate: rand(7.5, 9), size: rand(0.9, 1.1), w: rand(0.4, 0.8) });
+  // (gebruikerswens: niet draaien); onder de spelershoeken door.
+  // n = aantal, form = v | lint (achter elkaar) | schuin (naast en achter elkaar), gap = [achter, opzij], loose = rommeligheid,
+  // rate = vleugelslag, glide = hoe vaak hij zweeft (-1 nooit, 1 altijd), wing = [voorkant, achterkant, spanwijdte, punt-x, puntbreedte]
+  const BIRDS = {
+    meeuw:       { n: [5, 8], form: "v", gap: [0.27, 0.21], loose: 0.065, speed: 0.55, rate: 8.2, glide: 0, size: 0.62, shape: gullShape },
+    gans:        { n: [6, 8], form: "v", gap: [0.3, 0.24], loose: 0.02, speed: 0.62, rate: 6.5, glide: -1, size: 0.72,
+      wing: [0.07, -0.07, 0.36, -0.05, 0.03], flight: "#5d564e", cover: "#a9a59c", body: [0.15, 0.052, "#8d8376"], tail: ["#f1efe9", 0.07],
+      neck: [0.14, 0.026, "#8a7f72"], head: 0.027, bill: [0.045, "#e88a3c"] },
+    zwaan:       { n: [2, 3], form: "schuin", gap: [0.52, 0.5], loose: 0.03, speed: 0.5, rate: 4.8, glide: -1, size: 0.95,
+      wing: [0.08, -0.08, 0.4, -0.05, 0.035], flight: "#dbe3e8", cover: "#ffffff", body: [0.16, 0.058, "#ffffff"], tail: ["#eef3f5", 0.06],
+      neck: [0.24, 0.024, "#ffffff"], head: 0.028, bill: [0.05, "#e9862f"] },
+    aalscholver: { n: [3, 5], form: "lint", gap: [0.52, 0], loose: 0.04, speed: 0.68, rate: 7.4, glide: -0.6, size: 0.7,
+      wing: [0.06, -0.07, 0.33, -0.05, 0.035], flight: "#5b6d78", cover: "#8f7f6c", body: [0.15, 0.042, "#70838e"], tail: ["#5b6d78", 0.13],
+      neck: [0.15, 0.024, "#70838e"], head: 0.025, bill: [0.055, "#e3c15a"] },
+    ooievaar:    { n: [1, 2], form: "schuin", gap: [0.5, 0.45], loose: 0.08, speed: 0.44, rate: 3.6, glide: 0.75, size: 0.95,
+      wing: [0.08, -0.09, 0.42, -0.02, 0.07], flight: "#454e55", cover: "#ffffff", body: [0.14, 0.045, "#ffffff"], tail: ["#ffffff", 0.05],
+      neck: [0.14, 0.02, "#ffffff"], head: 0.024, bill: [0.1, "#e2492f"], legs: "#e2492f" },
+  };
+  let birdBag = [], lastBird = "";
+
+  function nextBird() {
+    if (!birdBag.length) {
+      birdBag = Object.keys(BIRDS).map((k) => [Math.random(), k]).sort((a, b) => a[0] - b[0]).map((e) => e[1]);
+      if (birdBag[birdBag.length - 1] === lastBird) birdBag.reverse(); // nooit twee keer dezelfde na elkaar
     }
-    const len = Math.hypot(B.x - A.x, B.y - A.y);
-    return { x: A.x, y: A.y, h: Math.atan2(B.y - A.y, B.x - A.x), A, B, gulls, dur: len / 0.55, update: updateGulls, draw: drawGulls };
+    return (lastBird = birdBag.pop());
   }
 
-  function updateGulls(g) {
+  function makeBirds(side, variant) {
+    const z = zone(side, 0.7, 0.5);
+    if (!z) return null;
+    const type = BIRDS[variant] ? variant : nextBird(), sp = BIRDS[type];
+    const n = sp.n[0] + Math.floor(Math.random() * (sp.n[1] - sp.n[0] + 1));
+    const flip = Math.random() < 0.5 ? 1 : -1, j = () => rand(-sp.loose, sp.loose);
+    const birds = [];
+    for (let i = 0; i < n; i++) {
+      const row = sp.form === "v" ? Math.ceil(i / 2) : i;
+      const off = sp.form === "v" ? (i % 2 ? 1 : -1) * row : sp.form === "schuin" ? flip * (i - (n - 1) / 2) : 0;
+      birds.push({ along: -row * sp.gap[0] + j(), off: off * sp.gap[1] + j(), p: rand(0, TAU), rate: sp.rate * rand(0.92, 1.08), size: sp.size * rand(0.92, 1.08), w: rand(0.4, 0.8) });
+    }
+    // ver genoeg buiten beeld beginnen en eindigen, ook voor de achterste
+    const down = Math.random() < 0.5, out = 0.9, tail = out - Math.min(...birds.map((b) => b.along));
+    const x = () => side * rand(z.inner, z.outer);
+    const A = { x: x(), y: down ? z.b.y0 - out : z.b.y1 + out }, B = { x: x(), y: down ? z.b.y1 + tail : z.b.y0 - tail };
+    const len = Math.hypot(B.x - A.x, B.y - A.y);
+    return { x: A.x, y: A.y, h: Math.atan2(B.y - A.y, B.x - A.x), A, B, type, sp, birds, dur: len / sp.speed, update: updateBirds, draw: drawBirds };
+  }
+
+  function updateBirds(g) {
     const u = clamp(g.t / g.dur);
     g.x = g.A.x + (g.B.x - g.A.x) * u;
     g.y = g.A.y + (g.B.y - g.A.y) * u;
     return g.t < g.dur;
   }
 
+  function drawBirds(g) {
+    const c = Math.cos(g.h), s = Math.sin(g.h), sp = g.sp;
+    for (const shadow of [true, false]) { // eerst alle schaduwen, dan de vogels
+      for (const b of g.birds) {
+        const al = b.along + Math.sin(g.t * b.w + b.p) * 0.04, of = b.off;
+        const x = g.x + c * al - s * of, y = g.y + s * al + c * of;
+        const beat = smooth(sp.glide - 0.25, sp.glide + 0.25, sp.glide <= -1 ? 1 : Math.sin(g.t * 0.8 + b.p)); // 0 = zweven, 1 = klapwieken
+        const k = 1 - beat * (0.22 + 0.22 * Math.sin(g.t * b.rate + b.p));
+        ctx.save();
+        ctx.translate(x + (shadow ? 0.2 : 0), y + (shadow ? 0.28 : 0));
+        ctx.rotate(g.h);
+        ctx.scale(b.size, b.size);
+        (sp.shape || birdShape)(k, shadow, sp);
+        ctx.restore();
+      }
+    }
+  }
+
+  // Meeuw: smalle geknikte vleugels met donkere punten
   function gullWings(k) {
     ctx.beginPath();
     for (const s of [1, -1]) {
@@ -646,43 +696,63 @@ const SeaLife = (() => {
       ctx.quadraticCurveTo(-0.04, s * 0.2 * k, -0.045, 0);
     }
   }
-
-  function drawGulls(g) {
-    const c = Math.cos(g.h), s = Math.sin(g.h);
-    for (const pass of [0, 1]) { // eerst alle schaduwen, dan de vogels
-      for (const b of g.gulls) {
-        const al = b.along + Math.sin(g.t * b.w + b.p) * 0.04, of = b.off;
-        const x = g.x + c * al - s * of, y = g.y + s * al + c * of;
-        const beat = smooth(-0.25, 0.25, Math.sin(g.t * 0.8 + b.p)); // 0 = zweven, 1 = klapwieken
-        const k = 1 - beat * (0.22 + 0.22 * Math.sin(g.t * b.rate + b.p));
-        ctx.save();
-        ctx.translate(x + (pass ? 0 : 0.2), y + (pass ? 0 : 0.28));
-        ctx.rotate(g.h);
-        ctx.scale(0.62 * b.size, 0.62 * b.size);
-        if (!pass) {
-          ctx.fillStyle = "rgba(3,22,36,0.2)";
-          gullWings(k); ctx.fill();
-          ctx.beginPath(); ctx.ellipse(0, 0, 0.13, 0.035, 0, 0, TAU); ctx.fill();
-        } else {
-          ctx.fillStyle = "#dfe7ec";
-          gullWings(k); ctx.fill();
-          ctx.fillStyle = "#2b333a"; // donkere vleugelpunten
-          for (const e of [1, -1]) {
-            ctx.beginPath(); ctx.moveTo(-0.08, e * 0.36 * k); ctx.lineTo(0.0, e * 0.275 * k); ctx.lineTo(-0.055, e * 0.265 * k); ctx.fill();
-          }
-          ctx.fillStyle = "#ffffff";
-          ctx.beginPath(); ctx.moveTo(-0.08, 0); ctx.lineTo(-0.18, 0.045); ctx.lineTo(-0.18, -0.045); ctx.fill();
-          ctx.beginPath(); ctx.ellipse(0, 0, 0.125, 0.036, 0, 0, TAU); ctx.fill();
-          ctx.beginPath(); ctx.arc(0.125, 0, 0.03, 0, TAU); ctx.fill();
-          ctx.fillStyle = "#eda727";
-          ctx.beginPath(); ctx.moveTo(0.15, 0.012); ctx.lineTo(0.195, 0); ctx.lineTo(0.15, -0.012); ctx.fill();
-        }
-        ctx.restore();
-      }
+  function gullShape(k, shadow) {
+    if (shadow) {
+      ctx.fillStyle = "rgba(3,22,36,0.2)";
+      gullWings(k); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(0, 0, 0.13, 0.035, 0, 0, TAU); ctx.fill();
+      return;
     }
+    ctx.fillStyle = "#dfe7ec";
+    gullWings(k); ctx.fill();
+    ctx.fillStyle = "#2b333a"; // donkere vleugelpunten
+    for (const e of [1, -1]) {
+      ctx.beginPath(); ctx.moveTo(-0.08, e * 0.36 * k); ctx.lineTo(0.0, e * 0.275 * k); ctx.lineTo(-0.055, e * 0.265 * k); ctx.fill();
+    }
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath(); ctx.moveTo(-0.08, 0); ctx.lineTo(-0.18, 0.045); ctx.lineTo(-0.18, -0.045); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0, 0, 0.125, 0.036, 0, 0, TAU); ctx.fill();
+    dot(0.125, 0, 0.03);
+    ctx.fillStyle = "#eda727";
+    ctx.beginPath(); ctx.moveTo(0.15, 0.012); ctx.lineTo(0.195, 0); ctx.lineTo(0.15, -0.012); ctx.fill();
   }
 
-  const MAKE = { walvis: makeWhale, dolfijnen: makeDolphins, vissen: makeFish, meeuwen: makeGulls };
+  // De andere soorten: brede vleugels (slagpennen + lichtere voorkant), gestrekte hals, neus naar +x
+  function birdWings(front, back, span, tipX, tipW) {
+    ctx.beginPath();
+    for (const s of [1, -1]) {
+      ctx.moveTo(front, 0);
+      ctx.quadraticCurveTo(front + 0.04, s * span * 0.35, front - 0.01, s * span * 0.55);
+      ctx.quadraticCurveTo(tipX + 0.05, s * span * 0.85, tipX, s * span);
+      ctx.quadraticCurveTo(tipX - tipW, s * span * 1.02, tipX - tipW, s * span * 0.9);
+      ctx.quadraticCurveTo(back - 0.01, s * span * 0.5, back, 0);
+    }
+  }
+  function birdShape(k, shadow, sp) {
+    const [front, back, span, tipX, tipW] = sp.wing, [bl, bw, bodyCol] = sp.body, [nl, nw, neckCol] = sp.neck;
+    const headX = bl * 0.7 + nl;
+    const paint = (col) => { ctx.fillStyle = ctx.strokeStyle = shadow ? "rgba(3,22,36,0.2)" : col; };
+    ctx.lineCap = "round";
+    if (sp.legs && !shadow) {
+      paint(sp.legs); ctx.lineWidth = 0.012;
+      for (const e of [1, -1]) { ctx.beginPath(); ctx.moveTo(-bl * 0.8, e * 0.012); ctx.lineTo(-bl - 0.14, e * 0.01); ctx.stroke(); }
+    }
+    paint(sp.tail[0]);
+    ctx.beginPath(); ctx.moveTo(-bl * 0.6, bw * 0.6); ctx.lineTo(-bl - sp.tail[1], bw * 0.8); ctx.lineTo(-bl - sp.tail[1], -bw * 0.8); ctx.lineTo(-bl * 0.6, -bw * 0.6); ctx.fill();
+    paint(sp.flight);
+    birdWings(front, back, span * k, tipX, tipW); ctx.fill();
+    if (!shadow) { paint(sp.cover); birdWings(front, front - (front - back) * 0.45, span * 0.72 * k, front - 0.05, 0.02); ctx.fill(); }
+    paint(bodyCol);
+    ctx.beginPath(); ctx.ellipse(0, 0, bl, bw, 0, 0, TAU); ctx.fill();
+    paint(neckCol); ctx.lineWidth = nw * 1.5;
+    ctx.beginPath(); ctx.moveTo(bl * 0.7, 0); ctx.lineTo(headX, 0); ctx.stroke();
+    if (shadow) return;
+    dot(headX, 0, sp.head);
+    paint(sp.bill[1]);
+    ctx.beginPath(); ctx.moveTo(headX + sp.head * 0.7, 0.014); ctx.lineTo(headX + sp.head + sp.bill[0], 0); ctx.lineTo(headX + sp.head * 0.7, -0.014); ctx.fill();
+  }
+
+  const MAKE = { walvis: makeWhale, dolfijnen: makeDolphins, vissen: makeFish, vogels: makeBirds };
 
   // ---------- Per frame ----------
   function step(dt) {
@@ -709,7 +779,7 @@ const SeaLife = (() => {
     layer("dolfijnen");
     drawPuffs();
     drawDrops();
-    layer("meeuwen");
+    layer("vogels");
   }
 
   function frame(now) {
@@ -722,7 +792,8 @@ const SeaLife = (() => {
     raf = CalmClock.next(frame, 1);
   }
 
-  // Testen in de console: SeaLife.show("walvis", "spuit" | "staart"), SeaLife.show("dolfijnen" | "vissen" | "meeuwen")
+  // Testen in de console: SeaLife.show("walvis", "spuit" | "staart"), SeaLife.show("dolfijnen" | "vissen"),
+  // SeaLife.show("vogels", "meeuw" | "gans" | "zwaan" | "aalscholver" | "ooievaar")
   return {
     init, start, stop, near, show: spawn,
     debug: { groups: () => groups, step, draw, info: () => ({ awake, groups: groups.map((g) => g.kind), rings: rings.length, puffs: puffs.length, drops: drops.length }) },

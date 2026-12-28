@@ -1851,7 +1851,7 @@ function startGame() {
     Sea.resize();
     Sea.setShore(true); // ondiep water + branding rond het eiland
     Boats.start();      // bootjes varen af en aan naar de havens
-    SeaLife.start();    // walvissen, dolfijnen, vissen en meeuwen in de open zee links en rechts
+    SeaLife.start();    // walvissen, dolfijnen, vissen en vogels in de open zee links en rechts
     Weather.start();    // wolkenschaduwen, buien, mist
     TileLife.start();   // rook, kringen, glinsteringen, schapen, vogels
     Mist.start();       // mistbank boven de verborgen tegels (fadet in met de tegels mee)

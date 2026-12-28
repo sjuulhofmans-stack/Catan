@@ -3,6 +3,9 @@
 // Het versienummer rekent updates.js zelf uit (onderste blok = versie 1), dus nooit een blok ertussenuit halen.
 // Geschreven voor de vrienden die meespelen: gewone taal, geen techniek.
 window.UPDATES = [
+  { d: "2026-12-28", t: "Meer vogels boven zee", w: "Naast de zeemeeuwen trekken er nu vier andere soorten over.", p: [
+    "Ganzen in een strakke V, zwanen met z'n tweeën of drieën, een sliert aalscholvers en een enkele ooievaar",
+    "Elke keer een andere soort, en net zo rustig als eerst"] },
   { d: "2026-12-27", t: "Hoogstens drie van elk", w: "In de kaarteditor leg je per kaart maximaal 3 Dwaalbossen en 3 Slapende Reuzen.", p: [
     "Bij de tegel zie je hoeveel je er al hebt gelegd, bijvoorbeeld 2/3",
     "Zijn ze op, dan wordt de teller rood"] },
