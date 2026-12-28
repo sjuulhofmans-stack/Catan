@@ -3,6 +3,9 @@
 // Het versienummer rekent updates.js zelf uit (onderste blok = versie 1), dus nooit een blok ertussenuit halen.
 // Geschreven voor de vrienden die meespelen: gewone taal, geen techniek.
 window.UPDATES = [
+  { d: "2026-12-28", t: "Leven achter het menu", w: "De zee achter het hoofdmenu is niet leeg meer.", p: [
+    "Bootjes, walvissen, dolfijnen, vissen en vogels trekken voorbij terwijl je het spel klaarzet",
+    "Begint het potje, dan vervaagt alles en verschijnt het eiland"] },
   { d: "2026-12-28", t: "Bootjes boven de schatten", w: "Bootjes varen nu over de schatkisten heen in plaats van eronderdoor.", p: [
     "Geldt voor verzonken kisten en voor de open kistjes van gevonden schatten",
     "Het paneel \"Schat!\" wordt niet meer half doorzichtig als het gloeit"] },

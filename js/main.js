@@ -1727,6 +1727,7 @@ newBoard();
 window.board = model; // handig om in de console te bekijken
 Boats.init($("boats"), $("board"), model);
 SeaLife.init($("sealife"), $("board"), model);
+MenuSea.start(); // bootjes en zeedieren achter de menuschermen (js/menu-sea.js)
 Dwaalbos.init($("dwaalfx"), $("board"));
 Reus.init({ svg: $("board"), tokenSvg: $("tokens"), napBox: $("reusnap"), armBox: $("reusarm"), fx: $("reusfx"), low: $("reuslaag") });
 Glow.init($("glow"), $("board"), $("tokens"), model);
@@ -1826,6 +1827,7 @@ function startGame() {
   gameSerial++;
   clearTimeout(autoStartTimer);
   Music.stop(); // menumuziek fadet weg
+  MenuSea.fade(); // bootjes en dieren achter het menu vervagen
   $("test-controls").hidden = playDiceMode() !== "none"; // testbord of zonder dobbeltelefoons: knop onderin
   resetTurns();
   Barbarians.reset(); // Noormannenschip terug naar het begin van het spoor
@@ -3173,6 +3175,7 @@ function goToMainMenu() {
   setTimeout(() => {
     document.body.classList.remove("game-started", "board-settled", "show-debug"); // zodat de fade-in volgende keer opnieuw speelt
     showScreen("menu", true);
+    MenuSea.start();
     Music.start(); // menumuziek weer aan
   }, 1000);
 }

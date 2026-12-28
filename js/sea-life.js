@@ -17,6 +17,7 @@ const SeaLife = (() => {
   };
   const BIG = ["walvis", "dolfijnen"];
 
+  let game, menu = false; // game = canvas, svg en model van het bord; menu = achter het menu (js/menu-sea.js)
   let canvas, ctx, svg, model, tmp, tctx, puffImg;
   let running = false, awake = false, raf = 0, timer = 0, last = 0;
   let groups = [], rings = [], drops = [], puffs = [];
@@ -27,12 +28,16 @@ const SeaLife = (() => {
   const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 
   function init(el, boardSvg, boardModel) {
-    canvas = el;
-    ctx = canvas.getContext("2d");
-    svg = boardSvg;
-    model = boardModel;
+    game = { canvas: el, svg: boardSvg, model: boardModel };
+    use(game);
     canvas.width = canvas.height = 0;
     window.addEventListener("resize", resize);
+  }
+
+  function use(scene) {
+    ({ canvas, svg, model } = scene);
+    ctx = canvas.getContext("2d");
+    menu = scene !== game;
   }
 
   function resize() {
@@ -42,13 +47,14 @@ const SeaLife = (() => {
     canvas.height = Math.round(innerHeight * dpr);
   }
 
-  function start() {
+  function start(scene = game) {
     if (!canvas) return;
     if (running) stop();
+    use(scene);
     if (!tmp) makeBuffers();
     running = true;
     due = {};
-    for (const k of Object.keys(PLAN)) due[k] = performance.now() + rand(...PLAN[k].first) * 1000;
+    for (const k of Object.keys(PLAN)) due[k] = performance.now() + rand(...PLAN[k].first) * (menu ? 400 : 1000); // in het menu is er sneller iets te zien
     timer = setInterval(schedule, 1000);
   }
 
@@ -128,9 +134,21 @@ const SeaLife = (() => {
     return { x0: bx(0), x1: bx(innerWidth), y0: by(0), y1: by(innerHeight), bx, by };
   }
 
+  // Achter het menu: de hele helft van het scherm, om de panelen en knoppen heen
+  function menuZone(b, side, gap, pad) {
+    const solid = [];
+    for (const el of document.querySelectorAll(".screen:not(.hidden) :is(.logo, .mm-panel, .mm-btn, .mm-icon)")) {
+      const r = el.getBoundingClientRect();
+      if (r.width && r.height) solid.push({ x0: b.bx(r.left), x1: b.bx(r.right), y0: b.by(r.top), y1: b.by(r.bottom) });
+    }
+    const edge = side > 0 ? b.x1 : -b.x0;
+    return edge - pad > gap ? { b, inner: gap, outer: edge - pad, edge, solid, side } : null;
+  }
+
   // Strook open zee aan één kant: inner = kant van het eiland, outer = schermrand
   function zone(side, gap, pad, avoid = "") {
     const b = box();
+    if (b && menu) return menuZone(b, side, gap, pad);
     if (!b || !model.tiles?.length) return null;
     const S = model.size || 1;
     const far = Math.max(...model.tiles.map((t) => t.center.x * side + S));
@@ -165,7 +183,7 @@ const SeaLife = (() => {
   function findTrack(side, { gap, pad, len, m, secs, tilt = 0.35, avoid }) {
     const z = zone(side, gap, pad, avoid);
     if (!z) return null;
-    const obs = obstacles();
+    const obs = menu ? [] : obstacles();
     for (let i = 0; i < 60; i++) {
       const h = (Math.random() < 0.5 ? 1 : -1) * Math.PI / 2 + rand(-tilt, tilt);
       const c = { x: side * rand(z.inner, z.outer), y: rand(z.b.y0, z.b.y1) };

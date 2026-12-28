@@ -25,6 +25,7 @@ const Boats = (() => {
   const PIER_T = 0.34;       // twee steigers per haven, op ±PIER_T van het randmidden (zie board.js)
   const BACK_SPEED = 0.08;
 
+  let game, menu = false; // game = canvas, svg en model van het bord; menu = achter het menu (js/menu-sea.js)
   let canvas, ctx, svg, model;
   let boats = [];
   let running = false, raf = 0, last = 0, nextSpawn = 0, clock = 0;
@@ -34,12 +35,16 @@ const Boats = (() => {
   const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
   function init(el, boardSvg, boardModel) {
-    canvas = el;
-    ctx = canvas.getContext("2d");
-    svg = boardSvg;
-    model = boardModel;
+    game = { canvas: el, svg: boardSvg, model: boardModel };
+    use(game);
     window.addEventListener("resize", resize);
     canvas.width = canvas.height = 0; // pas groot bij start(): 0×0 geeft het (GPU-)geheugen vrij
+  }
+
+  function use(scene) {
+    ({ canvas, svg, model } = scene);
+    ctx = canvas.getContext("2d");
+    menu = scene !== game;
   }
 
   function resize() {
@@ -49,9 +54,10 @@ const Boats = (() => {
     canvas.height = Math.round(innerHeight * dpr);
   }
 
-  function start() {
+  function start(scene = game) {
     if (!canvas) return;
     if (running) stop(); // ander bord? dan alles opnieuw berekenen
+    use(scene);
     running = true;
     resize();
     const s = model.size || 1;
@@ -66,6 +72,10 @@ const Boats = (() => {
     boats = [];
     reserved.clear();
     nextSpawn = clock + 3.5; // eerst de tegels laten verschijnen
+    if (menu) { // meteen een paar bootjes onderweg
+      nextSpawn = clock + rand(3, 8);
+      for (let i = 0; i < 3; i++) spawnCrossing(true);
+    }
     last = performance.now();
     raf = CalmClock.next(frame, 0);
   }
@@ -409,7 +419,46 @@ const Boats = (() => {
     return pool[Math.floor(Math.random() * pool.length)];
   }
 
+  // Achter het menu: geen eiland en geen havens, dus van de ene kant van het scherm in een flauwe bocht naar de andere
+  function spawnCrossing(underway = false) {
+    const b = screenBox();
+    if (!b) return;
+    const type = BoatTypes.byId[pickType()], pad = 0.9;
+    for (let tries = 0; tries < 8; tries++) {
+      const dir = Math.random() < 0.5 ? 1 : -1;
+      const y = () => rand(b.y0 + 0.6, b.y1 - 0.6);
+      const x = (f) => (dir > 0 ? b.x0 - pad + f * (b.x1 - b.x0 + 2 * pad) : b.x1 + pad - f * (b.x1 - b.x0 + 2 * pad));
+      const ya = y(), yb = y(), bend = rand(-0.8, 0.8);
+      const at = (f) => ({ x: x(f), y: ya + (yb - ya) * f + bend * Math.sin(Math.PI * f) });
+      const path = spline([0, 0.25, 0.5, 0.75, 1].map(at));
+      const s = underway ? path.len * rand(0.1, 0.75) : 0;
+      const p = sample(path, s + 0.001);
+      if (typeof SeaLife !== "undefined" && SeaLife.near(p, 3)) continue;
+      if (boats.some((o) => Math.hypot(o.x - p.x, o.y - p.y) < (o.len + type.len) / 2 + 1.2)) continue;
+      const speed = type.speed * rand(0.9, 1.1);
+      boats.push(newBoat(type, p, p.dir, speed, [{ path, s, speed }, { then: "gone" }]));
+      return;
+    }
+  }
+
+  function newBoat(type, p, heading, cruise, legs = []) {
+    return Object.assign(BoatTypes.make(type.id), {
+      len: type.len,
+      beam: type.beam,
+      cruise,
+      lane: COAST_R + type.beam / 2 + rand(0, 0.08), // vaarbaan; linksom ligt ONCOMING verder (route())
+      id: nextId++,
+      x: p.x, y: p.y, px: p.x, py: p.y, ox: 0, oy: 0, speedFactor: 1,
+      heading,
+      visits: 0, speedNow: 0,
+      wake: [], wakeTimer: 0,
+      bob: rand(0, 10),
+      legs,
+    });
+  }
+
   function spawn() {
+    if (menu) { spawnCrossing(); return; }
     const type = BoatTypes.byId[pickType()];
     // Vanaf links of rechts, op een plek waar nog geen boot ligt (anders deze keer overslaan)
     let sideAngle, start;
@@ -422,19 +471,7 @@ const Boats = (() => {
     if (!start) return;
     const harbor = chooseHarbor(start, null, type);
     if (!harbor) return;
-    const boat = Object.assign(BoatTypes.make(type.id), {
-      len: type.len,
-      beam: type.beam,
-      cruise: type.speed * rand(0.9, 1.1),
-      lane: COAST_R + type.beam / 2 + rand(0, 0.08), // vaarbaan; linksom ligt ONCOMING verder (route())
-      id: nextId++,
-      x: start.x, y: start.y, px: start.x, py: start.y, ox: 0, oy: 0, speedFactor: 1,
-      heading: sideAngle + Math.PI,
-      visits: 0, speedNow: 0,
-      wake: [], wakeTimer: 0,
-      bob: rand(0, 10),
-      legs: [],
-    });
+    const boat = newBoat(type, start, sideAngle + Math.PI, type.speed * rand(0.9, 1.1));
     sailToHarbor(boat, [start], harbor, false);
     if (boat.legs[0].path.tight) { reserved.delete(harbor.id); return; } // geen vrije route: straks opnieuw
     boats.push(boat);
