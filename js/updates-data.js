@@ -3,6 +3,9 @@
 // Het versienummer rekent updates.js zelf uit (onderste blok = versie 1), dus nooit een blok ertussenuit halen.
 // Geschreven voor de vrienden die meespelen: gewone taal, geen techniek.
 window.UPDATES = [
+  { d: "2026-12-28", t: "Kleinere vogels en walvissen", w: "De dieren in en boven de zee passen nu beter bij het eiland.", p: [
+    "Alle vogels zijn ongeveer half zo groot",
+    "De walvis is een derde kleiner, en zijn fontein en plons ook"] },
   { d: "2026-12-28", t: "Iets onder het menu", w: "Ook de Kraken laat zich nu zien in de zee achter het hoofdmenu.", p: [
     "Hij borrelt omhoog, kijkt even rond en zakt weer weg"] },
   { d: "2026-12-28", t: "De Piratenburcht", w: "Een vesting aan de kust met een kanon dat je tegels kapotschiet.", p: [
