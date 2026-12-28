@@ -1,8 +1,8 @@
 // Voortgangskaarten (uitbreiding Burchten en Barbaren). De spelers hebben de echte kaarten aan tafel
 // (gebruikerskeuze 2026-12-21); het bord laat alleen zien wie er mag trekken en speelt de kaarten die het bord
 // veranderen (main.js, sectie "Voortgangskaarten"). Hier de beelden:
-// - draw(): na een poort op de gebeurtenissteen verschijnt een stapel kaartruggen (geel/blauw/groen, gouden
-//   poort) in het midden van het eiland en vliegt er een kaart naar de hand van elke speler die mag trekken.
+// - draw(): na een poort op de gebeurtenissteen verschijnen kaartruggen (geel/blauw/groen, gouden poort) in
+//   het midden van het eiland, precies één per speler die mag trekken, en vliegen ze elk naar een hand.
 //   Die kaartrug blijft in de hand liggen tot het einde van de beurt (js/cards.js, keep).
 // - renderMerchant(): het koopmanfiche (kraampje in de spelerskleur) op een tegel, in #tokens.
 // - swapTokens(): de Uitvinder wisselt twee getalfiches; ze vliegen in een boog naar elkaars plek.
@@ -45,7 +45,7 @@ const Progress = (() => {
     return players.filter((p) => { const lv = improvements.get(p.seat)?.[t] ?? 0; return lv >= 1 && red <= lv + 1; });
   }
 
-  // Stapel in het midden, een kaart naar elke speler. onDone als de laatste kaart vertrokken is.
+  // Kaarten in het midden (één per speler), elk naar een speler. onDone als de laatste kaart vertrokken is.
   function draw({ model, color, players, onDone }) {
     stop();
     if (!players.length) { onDone?.(); return; }
@@ -63,16 +63,19 @@ const Progress = (() => {
     fx.innerHTML = `<i></i><i></i><i></i><b></b>`;
     stage.append(fx);
 
-    // De stapel: drie kaartruggen een beetje verschoven
+    // Precies één kaartrug per speler, zo ver uit elkaar dat je ziet hoeveel het er zijn; de bovenste gaat eerst
+    const shift = (i) => ((players.length - 1) / 2 - i) * 0.3 * W;
+    const backs = [];
     const stack = document.createElement("div");
     stack.className = "pg-stack";
     Object.assign(stack.style, { left: `${mid.x - W / 2}px`, top: `${mid.y - H / 2}px`, width: `${W}px`, height: `${H}px` });
-    for (let j = 2; j >= 0; j--) {
+    for (let i = players.length - 1; i >= 0; i--) {
       const img = document.createElement("img");
       img.src = src;
       img.alt = "";
-      img.style.transform = `translate(${j * 0.025 * W}px, ${-j * 0.025 * W}px)`;
+      img.style.transform = `translateX(${shift(i)}px)`;
       stack.append(img);
+      backs[i] = img;
     }
     stage.append(stack);
     stack.animate([
@@ -81,17 +84,17 @@ const Progress = (() => {
       { transform: "scale(1) rotate(0deg)", opacity: 1 },
     ], { duration: 650, easing: "cubic-bezier(0.3, 1.4, 0.5, 1)", fill: "forwards" });
 
-    players.forEach((p, i) => timers.push(setTimeout(() => flyOne(model, p, color, mid, W, H, src), START_MS + i * GAP_MS)));
+    players.forEach((p, i) => timers.push(setTimeout(() => {
+      flyOne(model, p, color, { x: mid.x + shift(i), y: mid.y }, W, H, src);
+      backs[i].remove(); // deze kaart is nu onderweg
+    }, START_MS + i * GAP_MS)));
     const end = START_MS + (players.length - 1) * GAP_MS + FLY_MS;
-    timers.push(setTimeout(() => {
-      stack.animate([{ opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "scale(0.6)" }], { duration: 450, fill: "forwards" });
-      fx.classList.add("off");
-    }, end - FLY_MS + 200));
+    timers.push(setTimeout(() => fx.classList.add("off"), end - FLY_MS + 200));
     timers.push(setTimeout(() => { stack.remove(); fx.remove(); }, end + 700));
     timers.push(setTimeout(() => onDone?.(), end - 300));
   }
 
-  // Eén kaartrug van de stapel naar de hand van speler p (plek in de hand via Cards.add, zonder eigen vlucht)
+  // Eén kaartrug vanaf zijn plek in het midden (mid) naar de hand van speler p (plek in de hand via Cards.add, zonder eigen vlucht)
   function flyOne(model, p, color, mid, W, H, src) {
     const [g] = Cards.add(model, [{ seat: p.seat, type: `vg-${color}`, keep: true }], null, { fly: false });
     const r = g?.slot?.getBoundingClientRect();
