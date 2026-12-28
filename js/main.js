@@ -3051,7 +3051,14 @@ function shipPorts(vid, seat, except) {
 }
 // Mag de Kraken de boot op rand e pakken?
 function krakenMay(e, seat) {
-  if (shipIsOpenEnd(e, seat)) return true;
+  // Laatste van een open reeks. Andermans dorp, stad of ridder onderbreekt: de boot die daartegenaan ligt is ook de laatste
+  // (anders was een reeks met een vreemde ridder ertussen nergens te pakken)
+  const isEnd = (vid) => {
+    const b = builds.get(vid);
+    if (b && b.seat === seat) return false;
+    return Boolean(b) || foreignKnight(vid, seat) || ownShipsAt(vid, seat, e.id).length === 0;
+  };
+  if (isEnd(e.a) || isEnd(e.b)) return true;
   const A = shipPorts(e.a, seat, e.id), B = shipPorts(e.b, seat, e.id);
   return [...A].some((a) => [...B].some((b) => a !== b)); // gesloten reeks tussen twee eigen dorpen/steden
 }
