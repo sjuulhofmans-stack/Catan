@@ -3,6 +3,9 @@
 // Het versienummer rekent updates.js zelf uit (onderste blok = versie 1), dus nooit een blok ertussenuit halen.
 // Geschreven voor de vrienden die meespelen: gewone taal, geen techniek.
 window.UPDATES = [
+  { d: "2026-12-28", t: "Bootjes varen vloeiend", w: "De bootjes op zee sturen niet meer ineens hard naar links of rechts.", p: [
+    "Ze varen in ruime bogen, ook om de Kraken en de zeerover heen",
+    "In een bocht minderen ze vaart, en uitwijken gaat geleidelijk"] },
   { d: "2026-12-28", t: "Slapende rovers", w: "De host vertelt nu waarom er na een 7 soms niets te verzetten valt.", p: [
     "Bij Burchten en Barbaren slapen de struikrover en de zeerover tot de eerste aanval van de Noormannen",
     "Gooi je daarvoor een 7, dan staat dat nu op het hostscherm, met hoe ver het schip al is"] },

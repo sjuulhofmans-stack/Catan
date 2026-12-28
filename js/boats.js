@@ -407,29 +407,93 @@ const Boats = (() => {
     return straightIn(h, g, boat, g.clearN + 0.35) && fromSea(g.at(g.clearN + 0.35, g.ts));
   }
 
-  // Vloeiende route die nergens de kust schampt: de bochten snijden soms een kustpunt af, dan opnieuw met meer ruimte
-  function roomyPath(boat, c0, harbor, points) {
-    let first = null;
-    for (const c of [c0, [0.32, 0.45, 0.6][Math.floor(Math.random() * 3)]]) { // hooguit 2 berekeningen per beeld
-      const path = spline(points(c));
-      first ??= path;
-      if (hullClear(path, boat, harbor)) return path;
+  // ---------- Vloeiende lijn ----------
+  // Een gezochte route heeft knikken (rechte stukken rond een kaap). fair() verdeelt hem in even grote stukjes en laat
+  // die ontspannen als een buigzame lat: bochten worden zo ruim als het water toelaat. Begin (richting van het bootje)
+  // en eind (recht de steiger in) liggen vast: pin0 en pin1 = aantal vaste punten.
+  const KNOT = 0.35;
+  // Vrije ruimte uit het rooster, vloeiend tussen de cellen; buiten het rooster is alles vrij
+  function softGap(x, y) {
+    const u = (x - grid.x0) / CELL, v = (y - grid.y0) / CELL, i = Math.floor(u), j = Math.floor(v);
+    if (i < 0 || j < 0 || i >= grid.w - 1 || j >= grid.h - 1) return 3;
+    const a = u - i, b = v - j, g = grid.gap, k = j * grid.w + i;
+    return (g[k] * (1 - a) + g[k + 1] * a) * (1 - b) + (g[k + grid.w] * (1 - a) + g[k + grid.w + 1] * a) * b;
+  }
+  function fair(points, pin0, pin1, want) {
+    const P = points.filter((p, i) => !i || Math.hypot(p.x - points[i - 1].x, p.y - points[i - 1].y) > 1e-3);
+    if (P.length < pin0 + pin1) return spline(points);
+    const mid = P.slice(pin0 - 1, P.length - pin1 + 1), at = [0];
+    for (let i = 1; i < mid.length; i++) at.push(at[i - 1] + Math.hypot(mid[i].x - mid[i - 1].x, mid[i].y - mid[i - 1].y));
+    const len = at[at.length - 1], n = Math.max(1, Math.round(len / KNOT)), K = P.slice(0, pin0).map((p) => ({ x: p.x, y: p.y }));
+    for (let k = 1, i = 1; k < n; k++) {
+      const s = (len * k) / n;
+      while (at[i] < s) i++;
+      const t = (s - at[i - 1]) / (at[i] - at[i - 1]);
+      K.push({ x: mid[i - 1].x + (mid[i].x - mid[i - 1].x) * t, y: mid[i - 1].y + (mid[i].y - mid[i - 1].y) * t });
     }
+    K.push(...P.slice(P.length - pin1).map((p) => ({ x: p.x, y: p.y })));
+    const last = K.length - 1;
+    for (let round = 0; round < 80; round++) {
+      for (let i = pin0; i <= last - pin1; i++) {
+        const p = K[i], q = K[i - 1], w = K[i + 1], q2 = K[i - 2], w2 = K[i + 2];
+        for (const c of ["x", "y"]) p[c] += 0.7 * ((q2 && w2 ? (4 * (q[c] + w[c]) - q2[c] - w2[c]) / 6 : (q[c] + w[c]) / 2) - p[c]);
+        const g = softGap(p.x, p.y);
+        if (g >= want) continue;
+        const gx = softGap(p.x + CELL, p.y) - softGap(p.x - CELL, p.y), gy = softGap(p.x, p.y + CELL) - softGap(p.x, p.y - CELL), m = Math.hypot(gx, gy);
+        if (m > 1e-4) { p.x += (gx / m) * (want - g) * 0.6; p.y += (gy / m) * (want - g) * 0.6; }
+      }
+    }
+    return spline(K);
+  }
+
+  // Kromming (radialen per eenheid) langs de route, gemeten over 0,4; de scherpste staat in path.bend
+  function measureBend(path) {
+    const pts = path.pts, W = 0.2;
+    path.bend = 0;
+    let a = 0, b = 0;
+    for (const p of pts) {
+      while (a < pts.length - 2 && pts[a + 1].s < p.s - W) a++;
+      while (b < pts.length - 2 && pts[b].s < p.s + W) b++;
+      const q = pts[a], q1 = pts[a + 1], w = pts[b], w1 = pts[b + 1], d = w.s - q.s;
+      p.k = d > 0.1 ? Math.abs(wrap(Math.atan2(w1.y - w.y, w1.x - w.x) - Math.atan2(q1.y - q.y, q1.x - q.x))) / d : 0;
+      path.bend = Math.max(path.bend, p.k);
+    }
+    return path;
+  }
+
+  // Vloeiende route die nergens de kust schampt: de ruimste bochten waarbij de hele romp vrij blijft
+  const BEND_OK = 2.2; // draaicirkel van ongeveer 0,45
+  function roomyPath(boat, c0, harbor, points, { pin0 = 1, pin1 = 1, want = boat.beam / 2 + 0.24 } = {}) {
+    let first = null, best = null;
+    for (const c of [c0, [0.32, 0.45, 0.6][Math.floor(Math.random() * 3)]]) { // hooguit 2 routes zoeken per beeld
+      const raw = points(c), p0 = Math.min(pin0, raw.pin0 ?? pin0);
+      for (const make of [() => fair(raw, p0, pin1, want), () => fair(raw, p0, pin1, Math.min(want, boat.beam / 2 + 0.14)), () => spline(raw)]) {
+        const path = measureBend(make());
+        first ??= path;
+        if ((!best || path.bend < best.bend) && hullClear(path, boat, harbor)) best = path;
+        if (best?.bend < BEND_OK) return best;
+      }
+    }
+    if (best) return best;
     first.tight = true; // schampt hoe dan ook de kust
     return first;
   }
 
   // Route naar de steiger: via de vaarcirkel naar een punt recht voor de ligplaats, dan recht naar binnen
-  function approachPath(boat, startPts, h) {
+  function approachPath(boat, startPts, h, opts = {}) {
     const g = dockGeo(h, boat.side, boat);
     let nFar = g.clearN + 0.35;
     // zo ver mogelijk recht naar buiten (tot de vaarbaan), zolang er geen land in de weg ligt
     while (nFar < COAST_R + 1 && Math.hypot(g.at(nFar, g.ts).x, g.at(nFar, g.ts).y) < boat.lane &&
       straightIn(h, g, boat, nFar + 0.05)) nFar += 0.05;
     const A = g.at(nFar, g.ts);
-    return roomyPath(boat, boat.beam / 2 + 0.14, h, (c) => [
-      ...startPts.slice(0, -1), ...route(startPts[startPts.length - 1], A, boat.lane, c),
-      g.at((nFar + g.clearN) / 2, g.ts), g.at(g.clearN, g.ts), g.at(g.dockN, g.ts)]);
+    return roomyPath(boat, boat.beam / 2 + 0.14, h, (c) => {
+      const from = startPts || ahead(boat, (p) => route(p, A, boat.lane, c)[1]); // geen startpunten = vanaf waar hij nu vaart
+      const list = [...from.slice(0, -1), ...route(from[from.length - 1], A, boat.lane, c),
+        g.at(g.clearN + Math.min(0.35, (nFar - g.clearN) / 2), g.ts), g.at(g.clearN, g.ts), g.at(g.dockN, g.ts)];
+      list.pin0 = Math.min(2, from.length);
+      return list;
+    }, { pin0: 2, pin1: 3, ...opts });
   }
 
   // Vrije haven waar deze boot kan aanleggen, bij voorkeur aan de kant waar de boot vandaan komt
@@ -524,19 +588,34 @@ const Boats = (() => {
     }
   }
 
-  // Begin van een nieuwe route: waar hij nu is, plus een stukje rechtdoor als dat kan
-  function ahead(boat) {
-    const p = { x: boat.px, y: boat.py }, f = { x: p.x + Math.cos(boat.heading) * 0.35, y: p.y + Math.sin(boat.heading) * 0.35 };
-    return landGap(f.x, f.y) > boat.beam / 2 + 0.14 ? [p, f] : [p];
+  // Begin van een nieuwe route: waar hij nu is en een stukje rechtdoor. Moet hij een heel andere kant op, dan eerst een
+  // ruime draai. next(p) = eerste punt van de route vanaf p
+  function ahead(boat, next) {
+    const need = boat.beam / 2 + 0.1, h = boat.heading, p = { x: boat.px, y: boat.py };
+    const f = [0.3, 0.15].map((d) => ({ x: p.x + Math.cos(h) * d, y: p.y + Math.sin(h) * d })).find((q) => landGap(q.x, q.y) > need);
+    if (!f) return [p];
+    const to = next(f), off = wrap(Math.atan2(to.y - f.y, to.x - f.x) - h);
+    if (Math.abs(off) < 0.9) return [p, f];
+    const side = Math.sign(off) || 1;
+    for (const R of [0.7, 0.5]) for (const e of [side, -side]) {
+      const pts = [p, f], M = { x: f.x - Math.sin(h) * R * e, y: f.y + Math.cos(h) * R * e };
+      for (let i = 1; i <= 9; i++) {
+        const a = h + e * i * 0.5, q = { x: M.x + Math.sin(a) * R * e, y: M.y - Math.cos(a) * R * e };
+        if (landGap(q.x, q.y) < need) break;
+        pts.push(q);
+        if (Math.abs(wrap(Math.atan2(to.y - q.y, to.x - q.x) - a)) < 0.5) return pts;
+      }
+    }
+    return [p, f];
   }
 
   function reroute(boat) {
-    const leg = boat.legs[0], from = ahead(boat), h = boat.harbor;
+    const leg = boat.legs[0], h = boat.harbor;
     if (leg.arrive && h) {
       for (const side of [boat.side, -boat.side]) {
         if (!dockable(h, side, boat)) continue;
         boat.side = side;
-        const path = approachPath(boat, from, h);
+        const path = approachPath(boat, null, h);
         if (!path.tight) { boat.legs[0] = { path, easeOut: true, speed: boat.cruise, arrive: true }; return; }
       }
     }
@@ -545,7 +624,10 @@ const Boats = (() => {
     const near = boat.px >= 0 ? 0 : Math.PI;
     for (const a of [near, near + Math.PI / 2, near - Math.PI / 2]) {
       const to = offscreen(a + rand(-0.4, 0.4));
-      const path = roomyPath(boat, 0.16, null, (c) => [...from.slice(0, -1), ...route(from[from.length - 1], to, boat.lane, c)]);
+      const path = roomyPath(boat, 0.16, null, (c) => {
+        const from = ahead(boat, (p) => route(p, to, boat.lane, c)[1]);
+        return Object.assign([...from.slice(0, -1), ...route(from[from.length - 1], to, boat.lane, c)], { pin0: Math.min(2, from.length) });
+      }, { pin0: 2 });
       if (!path.tight) { boat.legs = [{ path, speed: boat.cruise }, { then: "gone" }]; return; }
     }
     vanish(boat);
@@ -562,7 +644,7 @@ const Boats = (() => {
       return l?.path && !l.reverse && !b.fading && !b.recheck && !b.ox && !b.oy && (b.stuck || 0) < 0.2 && (!l.arrive || l.path.len - (l.s || 0) > 2.5);
     });
     if (!boat) return null;
-    const leg = boat.legs[0], from = ahead(boat), d = AP * S + boat.beam / 2 + 0.1;
+    const leg = boat.legs[0], d = AP * S + boat.beam / 2 + 0.1;
     const spotsAt = [0, 1, 2, 3, 4, 5].map((i) => { const a = (i + 0.5) * Math.PI / 3; return { x: C.x + Math.cos(a) * d, y: C.y + Math.sin(a) * d, a }; })
       .sort((p, q) => Math.hypot(p.x - boat.px, p.y - boat.py) - Math.hypot(q.x - boat.px, q.y - boat.py));
     const P = spotsAt[Math.floor(Math.random() * 4)]; // één poging per keer (rekentijd); js/ambush.js vraagt zo weer
@@ -573,12 +655,13 @@ const Boats = (() => {
     const pass = [at(-0.95, 0.22), at(-0.4, 0), P, at(0.4, 0), at(0.95, 0.22)], c = boat.beam / 2 + 0.07;
     if (!open(P) || !grid.sea[cellOf(pass[0])] || pass.some((p, i) => i && !segClear(pass[i - 1], p, c))) return null;
     const end = leg.path.pts[leg.path.pts.length - 1];
+    const from = ahead(boat, (p) => route(p, pass[0], boat.lane, 0.24)[1]);
     const way = (k) => [...from.slice(0, -1), ...route(from[from.length - 1], pass[0], boat.lane, k), ...pass.slice(1)];
-    const path = leg.arrive ? approachPath(boat, way(0.24), boat.harbor)
-      : roomyPath(boat, 0.24, null, (k) => [...way(k).slice(0, -1), ...route(pass[4], end, boat.lane, k)]);
-    if (path.tight) return null;
+    const path = leg.arrive ? approachPath(boat, way(0.24), boat.harbor, { want: c })
+      : roomyPath(boat, 0.24, null, (k) => [...way(k).slice(0, -1), ...route(pass[4], end, boat.lane, k)], { pin0: Math.min(2, from.length), want: c });
+    if (path.tight || path.bend > 3) return null; // geen gekke bochten voor de sier
     const s = path.pts.reduce((m, p) => (Math.hypot(p.x - P.x, p.y - P.y) < Math.hypot(m.x - P.x, m.y - P.y) ? p : m)).s;
-    if (s < 1 || s / leg.speed > 45) return null;
+    if (s < 1 || s / leg.speed > 45 || Math.hypot(sample(path, s).x - P.x, sample(path, s).y - P.y) > 0.15) return null;
     boat.legs[0] = { path, speed: leg.speed, arrive: leg.arrive, easeOut: leg.easeOut };
     return { boat, leg: boat.legs[0], s };
   }
@@ -696,6 +779,7 @@ const Boats = (() => {
     const own = harbor ? ownTile(harbor) : undefined; // daar legt hij aan
     for (let i = 0; i < path.pts.length; i += 2) {
       const s = path.pts[i].s;
+      if (!spots.length && gridGap(path.pts[i].x, path.pts[i].y) > (boat.len + boat.beam) / 2 + 0.13) continue; // ruim water: scheelt rekenwerk
       const p = sample(path, s + 0.001);
       if (hullLand(p.x, p.y, p.dir + (reverse ? Math.PI : 0), boat.len, boat.beam, own) < (reverse || path.len - s < 1 ? 0.03 : 0.06)) return false;
     }
@@ -758,7 +842,7 @@ const Boats = (() => {
       target = offscreen((h.x >= 0 ? 0 : Math.PI) + rand(-0.4, 0.4));
     }
     // Weg naar open zee
-    const away = roomyPath(boat, 0.16, null, (c) => [E, ...route(E2, target, boat.lane, c)]);
+    const away = roomyPath(boat, 0.16, null, (c) => [E, ...route(E2, target, boat.lane, c)], { pin0: 2 });
     if ((away.tight || !backPath) && (boat.tries = (boat.tries || 0) + 1) < 12) {
       // nog geen vrije route: even blijven liggen en het dan met een ander doel opnieuw proberen
       boat.visits = 3; // geen andere haven meer
@@ -824,12 +908,16 @@ const Boats = (() => {
     return Boolean(leg);
   }
 
+  const TURN_CALM = 0.5; // rad/s
   // Gewenste snelheid langs het huidige stuk (met optrekken/afremmen)
   function baseSpeed(leg) {
     if (leg.wait !== undefined) return 0;
     const s = leg.s || 0, len = leg.path.len;
     let v = leg.speed;
     if (leg.rush) v *= 1 + leg.rush; // net aan de Kraken ontsnapt
+    // Rustig door de bocht: hooguit ±30 graden per seconde, maar nooit bijna stil
+    const k = leg.reverse || leg.path.bend === undefined ? 0 : pointAt(leg.path, s + 0.12).k;
+    if (k * v > TURN_CALM) v = Math.max(v * 0.4, TURN_CALM / k);
     if (leg.easeOut) v *= Math.max(0.1, Math.min(1, Math.sqrt((len - s) / (leg.reverse ? 0.3 : 1.1))));
     if (leg.easeIn) v *= Math.max(0.15, Math.min(1, Math.sqrt((s + 0.02) / (leg.reverse ? 0.15 : 0.6))));
     return v;
@@ -949,7 +1037,9 @@ const Boats = (() => {
         if (!best || score > best.score + 1e-4) best = { f, traj, score, blocker };
         if (score >= 0) { best = { f, traj, score, blocker: null }; break; }
       }
-      b.speedFactor = best.f;
+      // vlot afremmen, rustig weer op gang
+      const f0 = b.speedFactor ?? 1;
+      b.speedFactor = f0 + Math.max(-2.5 * dt, Math.min(0.8 * dt, best.f - f0));
       planned.push({ boat: b, traj: best.traj, sweep: sweepOf(b) });
       if (best.blocker) {
         // De boot met minder voorrang van het paar wijkt uit
@@ -974,6 +1064,7 @@ const Boats = (() => {
 
     for (const b of boats) {
       if (b.dodgeFrom) {
+        b.back = 0;
         // Opzij: weg van de andere boot, nooit richting het eiland
         const r = Math.hypot(b.x, b.y) || 1;
         const rx = b.x / r, ry = b.y / r;
@@ -983,8 +1074,12 @@ const Boats = (() => {
         ay = ay / al + ry * 0.6;
         if (ax * rx + ay * ry < 0.2) { ax = rx; ay = ry; }
         const l = Math.hypot(ax, ay);
-        let ox = b.ox + (ax / l) * DODGE_SPEED * dt;
-        let oy = b.oy + (ay / l) * DODGE_SPEED * dt;
+        // in en uit glijden, niet ineens opzij
+        const ease = Math.min(1, dt * 1.6);
+        b.vox = (b.vox || 0) + ((ax / l) * DODGE_SPEED - (b.vox || 0)) * ease;
+        b.voy = (b.voy || 0) + ((ay / l) * DODGE_SPEED - (b.voy || 0)) * ease;
+        let ox = b.ox + b.vox * dt;
+        let oy = b.oy + b.voy * dt;
         const m = Math.hypot(ox, oy);
         if (m > DODGE_MAX) { ox *= DODGE_MAX / m; oy *= DODGE_MAX / m; }
         // nooit opzij het land op (bij meerdere eilanden ligt "weg van het midden" soms ook land)
@@ -994,7 +1089,9 @@ const Boats = (() => {
         const m = Math.hypot(b.ox, b.oy);
         const leg = b.legs[0];
         const fast = leg.wait !== undefined || leg.reverse || (leg.arrive && leg.path.len - (leg.s || 0) < 1.0); // bij de steiger moet hij precies liggen
-        const k = Math.max(0, m - (fast ? 0.3 : 0.09) * dt) / m;
+        b.back = Math.min(fast ? 0.3 : 0.09, (b.back || 0) + 0.12 * dt);
+        const k = Math.max(0, m - b.back * dt) / m;
+        b.vox = b.voy = 0;
         const nx = b.x - b.ox * (1 - k), ny = b.y - b.oy * (1 - k);
         const room = fast || api.list.every((o) => o === b ||
           hullDist({ x: nx, y: ny, h: b.heading, len: b.len, beam: b.beam }, hullNow(o)) > GAP * 2);
@@ -1089,10 +1186,17 @@ const Boats = (() => {
       }
       boat.x = p.x + boat.ox;
       boat.y = p.y + boat.oy;
-      const target = leg.reverse ? p.dir + Math.PI : p.dir;
-      const turn = wrap(target - boat.heading);
-      const maxTurn = 1.6 * dt;
-      boat.heading += Math.max(-maxTurn, Math.min(maxTurn, turn * Math.min(1, dt * 6)));
+      let target = leg.reverse ? p.dir + Math.PI : p.dir;
+      // Schuift hij opzij, dan wijst de boeg ook een beetje die kant op
+      if (!leg.reverse && !maneuvering(boat) && v > 0.03) {
+        const side = -Math.sin(p.dir) * (boat.ox - from.ox) + Math.cos(p.dir) * (boat.oy - from.oy);
+        target += Math.max(-0.5, Math.min(0.5, Math.atan2(side, v * dt)));
+      }
+      // Het roer: de draaisnelheid zelf verandert ook geleidelijk
+      const turn = wrap(target - boat.heading), maxTurn = leg.reverse ? 1.6 : 1.1;
+      const rate = Math.max(-maxTurn, Math.min(maxTurn, turn * 6));
+      boat.turning = (boat.turning || 0) + (rate - (boat.turning || 0)) * Math.min(1, dt * 12);
+      boat.heading += boat.turning * dt;
       if (!settle(boat, from)) { leg.s = s0; v = 0; }
       // Zeil strijken op het laatste stuk naar de steiger en tijdens het achteruitvaren
       furl = leg.reverse || (leg.arrive && path.len - leg.s < 1.0) ? 1 : 0;
