@@ -495,6 +495,7 @@ function renderProg() {
 
 // Markeringen op het bord voor de gekozen kaart
 function renderProgMarks() {
+  window.HostGhost?.refresh();
   const layer = $("h-prog");
   if (!layer || !board) return;
   layer.replaceChildren();
@@ -592,18 +593,22 @@ $("btn-prog-play").addEventListener("click", () => {
 });
 
 // Koopman op de host: kraampje op een schijfje in de spelerskleur boven het getal
+function merchantFigure(t, c) {
+  const s = board.size;
+  const g = el("g", { class: "h-merchant", transform: `translate(${t.x} ${t.y}) rotate(${rotated ? 180 : 0}) translate(0 ${-0.56 * s}) scale(${s})` });
+  g.innerHTML = `<circle r="0.2" fill="#4a2810" stroke="#d9a93f" stroke-width="0.025"/><circle r="0.165" fill="none" stroke="${c}" stroke-width="0.035"/>
+    <path d="M-0.15 -0.1H0.15L0.13 -0.03H-0.13Z" fill="${c}" stroke="#2a1208" stroke-width="0.015"/>
+    <rect x="-0.13" y="0.02" width="0.26" height="0.08" rx="0.015" fill="#a8743a" stroke="#2a1208" stroke-width="0.015"/>`;
+  return g;
+}
+
 function renderMerchant() {
   const layer = $("h-merchant");
   if (!layer || !board) return;
   layer.replaceChildren();
   const t = merchant && tileOf(merchant.tile);
   if (!t) return;
-  const s = board.size, c = colorOf(merchant.seat);
-  const g = el("g", { class: "h-merchant", transform: `translate(${t.x} ${t.y}) rotate(${rotated ? 180 : 0}) translate(0 ${-0.56 * s}) scale(${s})` });
-  g.innerHTML = `<circle r="0.2" fill="#4a2810" stroke="#d9a93f" stroke-width="0.025"/><circle r="0.165" fill="none" stroke="${c}" stroke-width="0.035"/>
-    <path d="M-0.15 -0.1H0.15L0.13 -0.03H-0.13Z" fill="${c}" stroke="#2a1208" stroke-width="0.015"/>
-    <rect x="-0.13" y="0.02" width="0.26" height="0.08" rx="0.015" fill="#a8743a" stroke="#2a1208" stroke-width="0.015"/>`;
-  layer.append(g);
+  layer.append(merchantFigure(t, colorOf(merchant.seat)));
 }
 
 let phase = null;
@@ -896,6 +901,7 @@ function krakenTap(p) {
 }
 
 function renderRover() {
+  window.HostGhost?.refresh();
   const layer = $("h-rover");
   if (!layer || !board) return;
   layer.replaceChildren();
@@ -1018,6 +1024,39 @@ function shipIsOpenEnd(b) {
 }
 const canMoveShip = (b) => b.kind === "boot" && b.seat === buildSeat && b.turn !== turnNo && shipIsOpenEnd(b);
 
+// ---------- Stukken tekenen (ook voor het spookstuk, js/host-ghost.js) ----------
+// c = kleur, on = brede witte rand (speler aan de beurt)
+function roadFigure(a, z, c, on) {
+  const g = el("g");
+  // Iets korter dan de rand, zodat dorpen op de hoekpunten vrij blijven
+  const x1 = a.x + (z.x - a.x) * 0.18, y1 = a.y + (z.y - a.y) * 0.18;
+  const x2 = a.x + (z.x - a.x) * 0.82, y2 = a.y + (z.y - a.y) * 0.82;
+  if (on) g.append(el("line", { class: "h-halo", x1, y1, x2, y2, "stroke-width": 0.34 }));
+  g.append(el("line", { class: "h-road-edge", x1, y1, x2, y2, stroke: PIECE_EDGE }));
+  g.append(el("line", { class: "h-road", x1, y1, x2, y2, stroke: c }));
+  return g;
+}
+function boatFigure(a, z, c, on) {
+  const ang = (Math.atan2(z.y - a.y, z.x - a.x) * 180) / Math.PI;
+  const g = el("g", { transform: `translate(${(a.x + z.x) / 2} ${(a.y + z.y) / 2}) rotate(${ang})` });
+  const hull = "M0.32 0 C0.22 -0.11 -0.12 -0.12 -0.3 -0.09 L-0.32 0.09 C-0.12 0.12 0.22 0.11 0.32 0 Z";
+  const sail = "M0.03 -0.19 Q0.14 0 0.03 0.19 L-0.03 0.19 Q0.07 0 -0.03 -0.19 Z";
+  if (on) g.append(turnHalo(hull, 0.15), turnHalo(sail, 0.13));
+  g.append(el("path", { class: "h-boat", d: hull, fill: c, stroke: PIECE_EDGE }));
+  g.append(el("path", { class: "h-boat-sail", d: sail }));
+  return g;
+}
+function townFigure(v, kind, c, on) {
+  const stad = kind === "stad";
+  const g = el("g", { transform: `translate(${v.x} ${v.y}) rotate(${rotated ? 180 : 0}) scale(${stad ? 0.38 : 0.29})` });
+  const d = stad
+    ? "M-0.9,0.7 V-0.1 L-0.45,-0.55 L0,-0.1 V-0.25 H0.9 V0.7 Z"
+    : "M-0.7,0.65 V-0.05 L0,-0.7 L0.7,-0.05 V0.65 Z";
+  if (on) g.append(turnHalo(d, stad ? 0.42 : 0.55));
+  g.append(el("path", { class: "h-town", d, fill: c, stroke: PIECE_EDGE }));
+  return g;
+}
+
 function renderBuilds() {
   if (!board) return;
   const roads = $("h-roads"), towns = $("h-towns"), seaLayer = $("h-sea");
@@ -1051,39 +1090,24 @@ function renderBuilds() {
     roads.append(g);
   }
   for (const b of builds) {
-    const c = colorOf(b.seat), o = PIECE_EDGE, on = atTurn(b.seat);
+    const c = colorOf(b.seat), on = atTurn(b.seat);
     if (b.kind === "boot") {
       const e = eById.get(b.id);
       if (!e) continue;
       const a = vById.get(e.a), z = vById.get(e.b);
-      const ang = (Math.atan2(z.y - a.y, z.x - a.x) * 180) / Math.PI;
-      const g = el("g", { transform: `translate(${(a.x + z.x) / 2} ${(a.y + z.y) / 2}) rotate(${ang})` });
+      const g = boatFigure(a, z, c, on);
       if (tool === "verzet" && canMoveShip(b) && !shipMoved) {
-        g.append(el("ellipse", { class: `h-movable${b.id === movePick ? " picked" : ""}`, rx: 0.38, ry: 0.18 }));
+        g.prepend(el("ellipse", { class: `h-movable${b.id === movePick ? " picked" : ""}`, rx: 0.38, ry: 0.18 }));
       }
-      const hull = "M0.32 0 C0.22 -0.11 -0.12 -0.12 -0.3 -0.09 L-0.32 0.09 C-0.12 0.12 0.22 0.11 0.32 0 Z";
-      const sail = "M0.03 -0.19 Q0.14 0 0.03 0.19 L-0.03 0.19 Q0.07 0 -0.03 -0.19 Z";
-      if (on) g.append(turnHalo(hull, 0.15), turnHalo(sail, 0.13));
-      g.append(el("path", { class: "h-boat", d: hull, fill: c, stroke: o }));
-      g.append(el("path", { class: "h-boat-sail", d: sail }));
       roads.append(g);
     } else if (b.kind === "straat") {
       const e = eById.get(b.id);
       if (!e) continue;
       const a = vById.get(e.a), z = vById.get(e.b);
-      // Iets korter dan de rand, zodat dorpen op de hoekpunten vrij blijven
-      const x1 = a.x + (z.x - a.x) * 0.18, y1 = a.y + (z.y - a.y) * 0.18;
-      const x2 = a.x + (z.x - a.x) * 0.82, y2 = a.y + (z.y - a.y) * 0.82;
-      if (on) roads.append(el("line", { class: "h-halo", x1, y1, x2, y2, "stroke-width": 0.34 }));
-      roads.append(el("line", { class: "h-road-edge", x1, y1, x2, y2, stroke: o }));
-      roads.append(el("line", { class: "h-road", x1, y1, x2, y2, stroke: c }));
+      roads.append(roadFigure(a, z, c, on));
     } else {
       const v = vById.get(b.id);
       if (!v) continue;
-      const g = el("g", { transform: `translate(${v.x} ${v.y}) rotate(${rotated ? 180 : 0}) scale(${b.kind === "stad" ? 0.38 : 0.29})` });
-      const d = b.kind === "stad"
-        ? "M-0.9,0.7 V-0.1 L-0.45,-0.55 L0,-0.1 V-0.25 H0.9 V0.7 Z"
-        : "M-0.7,0.65 V-0.05 L0,-0.7 L0.7,-0.05 V0.65 Z";
       // Stad gekozen: de eigen dorpen van de speler aan de beurt lichten op (daar kan een stad komen)
       if (tool === "stad" && !setupCity() && b.kind === "dorp" && b.seat === buildSeat) {
         towns.append(el("circle", { class: "h-target", cx: v.x, cy: v.y, r: 0.3 * board.size }));
@@ -1099,9 +1123,7 @@ function renderBuilds() {
       if (walled) extra.innerHTML += hostWall();
       if (metroT >= 0) extra.innerHTML += hostCrown(metroT);
       if (extra.childNodes.length) towns.append(extra);
-      if (on) g.append(turnHalo(d, b.kind === "stad" ? 0.42 : 0.55));
-      g.append(el("path", { class: "h-town", d, fill: c, stroke: o }));
-      towns.append(g);
+      towns.append(townFigure(v, b.kind, c, on));
       if (metroT >= 0) { const j = el("g", { transform: `translate(${v.x} ${v.y}) scale(${board.size})` }); j.innerHTML = hostJewels(metroT); towns.append(j); }
     }
   }
@@ -1184,7 +1206,20 @@ function knightTargets(pick) {
   };
 }
 
+// Schild in de spelerskleur met 1-3 sterren (gouden sterren met zwarte rand = actief)
+function knightFigure(v, k, c, on) {
+  const g = el("g", { class: `h-knight${k.a ? " on" : ""}`, transform: `translate(${v.x} ${v.y}) rotate(${rotated ? 180 : 0}) scale(1.15)` });
+  if (on) g.append(turnHalo(KNIGHT_SHIELD, 0.17));
+  g.append(el("path", { d: KNIGHT_SHIELD, fill: PIECE_EDGE, stroke: PIECE_EDGE, "stroke-width": 0.07, "stroke-linejoin": "round" }));
+  g.append(el("path", { d: KNIGHT_SHIELD, fill: k.a ? c : "#2a2522", stroke: k.a ? PIECE_EDGE : c, "stroke-width": 0.03, "stroke-linejoin": "round" }));
+  for (const [x, y] of KNIGHT_STARS[k.l - 1]) {
+    g.append(el("path", { d: starPath(x, y, 0.068), fill: k.a ? "#f2c14e" : "#9b958a", stroke: "#111", "stroke-width": 0.014, "stroke-linejoin": "round" }));
+  }
+  return g;
+}
+
 function renderKnights() {
+  window.HostGhost?.refresh(); // ook na renderBuilds, dat hierop eindigt
   const layer = $("h-knights");
   if (!layer || !board) return;
   layer.replaceChildren();
@@ -1212,19 +1247,10 @@ function renderKnights() {
       if (ph) layer.append(el("polygon", { class: "h-kn-rover", points: hexPoints(ph.x, ph.y, board.size * 0.9) }));
     } else knights.filter(canInzet).forEach((k) => ring(k.id, "h-target"));
   }
-  // Schild in de spelerskleur met 1-3 sterren (gouden sterren met zwarte rand = actief)
   for (const k of knights) {
     const v = vById.get(k.id);
     if (!v) continue;
-    const c = colorOf(k.seat);
-    const g = el("g", { class: `h-knight${k.a ? " on" : ""}`, transform: `translate(${v.x} ${v.y}) rotate(${rotated ? 180 : 0}) scale(1.15)` });
-    if (atTurn(k.seat)) g.append(turnHalo(KNIGHT_SHIELD, 0.17));
-    g.append(el("path", { d: KNIGHT_SHIELD, fill: PIECE_EDGE, stroke: PIECE_EDGE, "stroke-width": 0.07, "stroke-linejoin": "round" }));
-    g.append(el("path", { d: KNIGHT_SHIELD, fill: k.a ? c : "#2a2522", stroke: k.a ? PIECE_EDGE : c, "stroke-width": 0.03, "stroke-linejoin": "round" }));
-    for (const [x, y] of KNIGHT_STARS[k.l - 1]) {
-      g.append(el("path", { d: starPath(x, y, 0.068), fill: k.a ? "#f2c14e" : "#9b958a", stroke: "#111", "stroke-width": 0.014, "stroke-linejoin": "round" }));
-    }
-    layer.append(g);
+    layer.append(knightFigure(v, k, colorOf(k.seat), atTurn(k.seat)));
   }
 }
 
