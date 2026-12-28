@@ -1883,6 +1883,7 @@ function startGame() {
     Sea.resize();
     Sea.setShore(true); // ondiep water + branding rond het eiland
     Boats.start();      // bootjes varen af en aan naar de havens
+    Ambush.start({ calm: boardCalm, open: (p) => !shipNear(p, 0.6) }); // heel soms grijpt de Kraken naar een bootje
     SeaLife.start();    // walvissen, dolfijnen, vissen en vogels in de open zee links en rechts
     Weather.start();    // wolkenschaduwen, buien, mist
     TileLife.start();   // rook, kringen, glinsteringen, schapen, vogels
@@ -2982,15 +2983,28 @@ async function fortTurn(sum) {
   broadcastState();
 }
 
+// Ligt er een boot van een speler binnen r van punt p?
+function shipNear(p, r) {
+  for (const [id, b] of builds) {
+    if (b.kind !== "boot") continue;
+    const e = edgeById(id), a = e && vertexById(e.a), c = e && vertexById(e.b);
+    if (a && c && Math.hypot((a.x + c.x) / 2 - p.x, (a.y + c.y) / 2 - p.y) < r) return true;
+  }
+  return false;
+}
+
+// Rustig moment in het spel: geen worp, alle animaties klaar en niemand hoeft iets te kiezen (js/ambush.js)
+function boardCalm() {
+  return gameStarted && (phase === "roll" || phase === "rolled") &&
+    !(rollBusy || attackBusy || volcanoBusy || fortBusy || wanderBusy || giantBusy || krakenBusy || krakenPick || treasureRoads) &&
+    !(DevCards.busy || Treasures.busy || Rover.busy || Rover.choosing || Pirate.choosing || Pirate.moving);
+}
+
 // Mag het piratenschip langs punt p varen? Niet langs de zeerover, de Kraken, een boot of een schat
 function fortLaneFree(p) {
   const near = (o, r) => Math.hypot(o.x - p.x, o.y - p.y) < r;
   if ((model.seaHexes ?? []).some((h) => [Pirate.hex, Kraken.hex].includes(`${h.q},${h.r}`) && near(h.center, 1.5))) return false;
-  for (const [id, b] of builds) {
-    if (b.kind !== "boot") continue;
-    const e = edgeById(id), a = e && vertexById(e.a), c = e && vertexById(e.b);
-    if (a && c && near({ x: (a.x + c.x) / 2, y: (a.y + c.y) / 2 }, 0.75)) return false;
-  }
+  if (shipNear(p, 0.75)) return false;
   return !(Treasures.list ?? []).some((t) => t.x != null && near(t, 0.6));
 }
 
@@ -3433,7 +3447,7 @@ function goToMainMenu() {
   fortBusy = "";
   Progress.stop();
   setTimeout(() => { if (!gameStarted) { Reus.stop(); Burcht.stop(); } }, 1000); // na het uitfaden van het bord
-  setTimeout(() => { if (!gameStarted) { Boats.stop(); SeaLife.stop(); } }, 1000); // na het uitfaden van het bord
+  setTimeout(() => { if (!gameStarted) { Boats.stop(); SeaLife.stop(); Ambush.stop(); } }, 1000); // na het uitfaden van het bord
   Lobby.close();
   $("side-host").hidden = true;
   $("table").classList.add("hidden");

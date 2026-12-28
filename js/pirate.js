@@ -19,6 +19,7 @@ const Pirate = (() => {
   let hex = null;          // "q,r" van het zeevak waar hij ligt (null = nog niet op het bord)
   let choosing = false, onPlaced = null, onCancel = null, onPicked = null;
   let anim = 0, moving = false, heading = 0;
+  let lane = null;         // [van, naar] terwijl hij de eerste keer aanvaart: bootjes maken plaats (js/boats.js)
 
   const f3 = (n) => +n.toFixed(3);
   const clamp01 = (x) => Math.max(0, Math.min(1, x));
@@ -212,12 +213,14 @@ const Pirate = (() => {
       const start = { x: to.center.x + ux * 5 * model.size, y: to.center.y + uy * 5 * model.size };
       heading = Math.atan2(-uy, -ux) * 180 / Math.PI;
       setChain(to.center, false);
+      lane = [start, to.center];
       const step = (now) => {
         const k = Math.min(1, (now - t0) / SAIL_MS);
         const e = 1 - Math.pow(1 - k, 3);
         setShip({ x: start.x + (to.center.x - start.x) * e, y: start.y + (to.center.y - start.y) * e }, { op: Math.min(1, k * 4) });
         if (k < 1) { anim = requestAnimationFrame(step); return; }
         moving = false;
+        lane = null;
         setChain(to.center, true);
         done?.(to);
       };
@@ -269,6 +272,7 @@ const Pirate = (() => {
     art: SHIP, // ook achter het menu (js/menu-sea.js)
     get choosing() { return choosing; },
     get hex() { return hex; },
+    get lane() { return moving ? lane : null; },
     get moving() { return moving; },
   };
 })();

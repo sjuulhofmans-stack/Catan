@@ -70,6 +70,9 @@ const Boats = (() => {
     );
     COAST_R = far + 0.25;
     CLEAR_R = far + 0.15;
+    blocks = blocksNow();
+    blockKey = keyOf(blocks);
+    spots = []; ghosts = [];
     buildLand();
     boats = [];
     reserved.clear();
@@ -125,18 +128,24 @@ const Boats = (() => {
   const CELL = 0.08;           // rooster om een vaarweg om het land heen te zoeken
   const SEA_C = 0.18;          // minimale ruimte voor "bereikbaar vanaf open zee"
   let S = 1;                   // tegelstraal in bordeenheden
-  let land = [];               // middelpunten van de landtegels
+  let land = [];               // wat hard is: landtegels + blocks + spots, { x, y, r }
+  let blocks = [], blockKey = ""; // zeevakken van zeerover en Kraken (achter het menu: de Kraken die boven is)
+  let spots = [];              // plek waar de Kraken net een bootje grijpt: even geen andere bootjes
+  let ghosts = [];             // gegrepen bootjes: alleen hun kielzog vervaagt nog
   let grid = null;             // { x0, y0, w, h, gap, sea }
 
   // Afstand (hexagonaal, bij benadering) van (x, y) tot het dichtstbijzijnde land; < 0 = op land.
   // Begrensd op 3: verder weg doet er niet toe.
   function landGap(x, y, skip) {
+    return gapTo(land, x, y, skip);
+  }
+  function gapTo(list, x, y, skip) {
     let best = 3;
-    for (const c of land) {
+    for (const c of list) {
       if (c === skip) continue;
       const dx = Math.abs(x - c.x), dy = Math.abs(y - c.y);
       if (dx > best + S || dy > best + S) continue;
-      const d = Math.max(dy, dx * AP + dy * 0.5) - AP * S;
+      const d = Math.max(dy, dx * AP + dy * 0.5) - AP * (c.r ?? S);
       if (d < best) best = d;
     }
     return best;
@@ -166,8 +175,8 @@ const Boats = (() => {
   // Rooster met de vrije ruimte per cel + welke cellen vanaf open zee bereikbaar zijn
   function buildLand() {
     S = model.size || 1;
-    land = model.tiles.map((t) => ({ x: t.center.x, y: t.center.y }));
-    const R = COAST_R + 1.6;
+    land = [...model.tiles.map((t) => ({ x: t.center.x, y: t.center.y })), ...blocks];
+    const R = Math.max(COAST_R + 1.6, ...blocks.map((b) => Math.hypot(b.x, b.y) + 2));
     const w = Math.ceil((2 * R) / CELL) + 1;
     const gap = new Float32Array(w * w);
     for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) gap[j * w + i] = landGap(-R + i * CELL, -R + j * CELL);
@@ -186,6 +195,7 @@ const Boats = (() => {
       if (j < w - 1) stack.push(id + w);
     }
     grid = { x0: -R, y0: -R, w, h: w, gap, sea };
+    land.push(...spots); // tijdelijk, dus niet in het rooster
   }
 
   const cellOf = (p) => {
@@ -307,6 +317,8 @@ const Boats = (() => {
       }
       pts.push(q);
     }
+    // punten van de vaarcirkel in het vak van zeerover of Kraken overslaan: seaPath gaat er dan omheen
+    if (blocks.length) pts = pts.filter((o, i) => i === 0 || i === pts.length - 1 || gapTo(blocks, o.x, o.y) > c + 0.1);
     const out = [pts[0]];
     for (let i = 1; i < pts.length; i++) out.push(...seaPath(pts[i - 1], pts[i], c).slice(1));
     return out;
@@ -452,6 +464,147 @@ const Boats = (() => {
     let lo = 0, hi = path.pts.length - 1;
     while (lo < hi) { const m = (lo + hi) >> 1; if (path.pts[m].s < s) lo = m + 1; else hi = m; }
     return path.pts[lo];
+  }
+
+  // ---------- Zeerover en Kraken: daar vaart niemand overheen ----------
+  // Hun zeevakken tellen als land (landGap), dus routes gaan eromheen, havens aan zo'n vak zijn dicht en de harde regel
+  // in allowed() houdt elke romp erbuiten. Verhuist er een, dan krijgen de bootjes die erlangs moesten een nieuwe route.
+  const keyOf = (list) => list.map((b) => `${b.x.toFixed(2)},${b.y.toFixed(2)}`).join("|");
+  function blocksNow() {
+    if (menu) return typeof SeaLife !== "undefined" ? SeaLife.blocks : [];
+    const keys = [typeof Pirate !== "undefined" && Pirate.hex, typeof Kraken !== "undefined" && Kraken.hex].filter(Boolean);
+    return keys.map((k) => model.seaHexes?.find((h) => `${h.q},${h.r}` === k)).filter(Boolean).map((h) => ({ x: h.center.x, y: h.center.y, r: model.size || 1 }));
+  }
+  const vanish = (boat) => { boat.fading ||= 0.001; boat.fadeRate = 1.7; }; // ligt er middenin: snel weg
+
+  function watchBlocks() {
+    if (spots.length && spots[0].until < clock) { const s = spots.shift(); land = land.filter((c) => c !== s); }
+    const lane = !menu && typeof Pirate !== "undefined" && Pirate.lane;
+    if (lane) for (const b of boats) if (segPointDist(b.x, b.y, lane[0].x, lane[0].y, lane[1].x, lane[1].y) < 0.35 + b.len / 2) vanish(b);
+    const list = blocksNow(), key = keyOf(list);
+    if (key !== blockKey) {
+      blockKey = key;
+      blocks = list;
+      buildLand();
+      for (const b of boats) {
+        const hull = HULL_PTS.map(([u, v]) => ({ x: b.x + Math.cos(b.heading) * u * b.len - Math.sin(b.heading) * v * b.beam, y: b.y + Math.sin(b.heading) * u * b.len + Math.cos(b.heading) * v * b.beam }));
+        if (Math.min(gapTo(blocks, b.x, b.y), ...hull.map((p) => gapTo(blocks, p.x, p.y))) < NO_TOUCH) vanish(b);
+        else b.recheck = true;
+      }
+      return;
+    }
+    // hooguit één nieuwe route per beeld
+    const b = boats.find((o) => o.recheck && !o.fading && o.legs[0]?.path);
+    if (!b) return;
+    b.recheck = false;
+    const leg = b.legs[0], rest = { pts: leg.path.pts.filter((p) => p.s >= (leg.s || 0)), len: leg.path.len };
+    if (rest.pts.length < 2 || hullClear(rest, b, b.harbor, leg.reverse)) { if (leg.reverse) b.recheck = true; return; } // daarna de volgende etappe nog
+    if (leg.reverse) vanish(b); else reroute(b);
+  }
+
+  // Begin van een nieuwe route: waar hij nu is, plus een stukje rechtdoor als dat kan
+  function ahead(boat) {
+    const p = { x: boat.px, y: boat.py }, f = { x: p.x + Math.cos(boat.heading) * 0.35, y: p.y + Math.sin(boat.heading) * 0.35 };
+    return landGap(f.x, f.y) > boat.beam / 2 + 0.14 ? [p, f] : [p];
+  }
+
+  function reroute(boat) {
+    const leg = boat.legs[0], from = ahead(boat), h = boat.harbor;
+    if (leg.arrive && h) {
+      for (const side of [boat.side, -boat.side]) {
+        if (!dockable(h, side, boat)) continue;
+        boat.side = side;
+        const path = approachPath(boat, from, h);
+        if (!path.tight) { boat.legs[0] = { path, easeOut: true, speed: boat.cruise, arrive: true }; return; }
+      }
+    }
+    if (h) reserved.delete(h.id);
+    boat.harbor = null;
+    const near = boat.px >= 0 ? 0 : Math.PI;
+    for (const a of [near, near + Math.PI / 2, near - Math.PI / 2]) {
+      const to = offscreen(a + rand(-0.4, 0.4));
+      const path = roomyPath(boat, 0.16, null, (c) => [...from.slice(0, -1), ...route(from[from.length - 1], to, boat.lane, c)]);
+      if (!path.tight) { boat.legs = [{ path, speed: boat.cruise }, { then: "gone" }]; return; }
+    }
+    vanish(boat);
+  }
+
+  // ---------- Prooi van de Kraken (js/ambush.js op het bord, js/sea-life.js achter het menu) ----------
+  // prey = { boat, leg, s }: op afstand s van zijn route is hij het dichtst bij de Kraken
+  const shuffled = (list) => list.map((v) => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map((e) => e[1]);
+
+  // Op het bord: een bootje vaart een stukje om, rakelings langs het vak met midden C. open(p) = mag het daar?
+  function lure(C, open = () => true) {
+    const boat = shuffled(boats).find((b) => {
+      const l = b.legs[0];
+      return l?.path && !l.reverse && !b.fading && !b.recheck && !b.ox && !b.oy && (b.stuck || 0) < 0.2 && (!l.arrive || l.path.len - (l.s || 0) > 2.5);
+    });
+    if (!boat) return null;
+    const leg = boat.legs[0], from = ahead(boat), d = AP * S + boat.beam / 2 + 0.1;
+    const spotsAt = [0, 1, 2, 3, 4, 5].map((i) => { const a = (i + 0.5) * Math.PI / 3; return { x: C.x + Math.cos(a) * d, y: C.y + Math.sin(a) * d, a }; })
+      .sort((p, q) => Math.hypot(p.x - boat.px, p.y - boat.py) - Math.hypot(q.x - boat.px, q.y - boat.py));
+    const P = spotsAt[Math.floor(Math.random() * 4)]; // één poging per keer (rekentijd); js/ambush.js vraagt zo weer
+    let tx = -Math.sin(P.a), ty = Math.cos(P.a);
+    if ((P.x - boat.px) * tx + (P.y - boat.py) * ty < 0) { tx = -tx; ty = -ty; }
+    // rakelings langs de rand, met een ruime bocht ernaartoe en er weer vandaan
+    const at = (t, out) => ({ x: P.x + tx * t + Math.cos(P.a) * out, y: P.y + ty * t + Math.sin(P.a) * out });
+    const pass = [at(-0.95, 0.22), at(-0.4, 0), P, at(0.4, 0), at(0.95, 0.22)], c = boat.beam / 2 + 0.07;
+    if (!open(P) || !grid.sea[cellOf(pass[0])] || pass.some((p, i) => i && !segClear(pass[i - 1], p, c))) return null;
+    const end = leg.path.pts[leg.path.pts.length - 1];
+    const way = (k) => [...from.slice(0, -1), ...route(from[from.length - 1], pass[0], boat.lane, k), ...pass.slice(1)];
+    const path = leg.arrive ? approachPath(boat, way(0.24), boat.harbor)
+      : roomyPath(boat, 0.24, null, (k) => [...way(k).slice(0, -1), ...route(pass[4], end, boat.lane, k)]);
+    if (path.tight) return null;
+    const s = path.pts.reduce((m, p) => (Math.hypot(p.x - P.x, p.y - P.y) < Math.hypot(m.x - P.x, m.y - P.y) ? p : m)).s;
+    if (s < 1 || s / leg.speed > 45) return null;
+    boat.legs[0] = { path, speed: leg.speed, arrive: leg.arrive, easeOut: leg.easeOut };
+    return { boat, leg: boat.legs[0], s };
+  }
+
+  // Achter het menu: waar kan de Kraken bovenkomen zodat er over 5,5 tot 11 s een bootje rakelings langs vaart?
+  function passing(ok) {
+    for (const boat of shuffled(boats)) {
+      const leg = boat.legs[0], d = 0.96 + boat.beam / 2;
+      if (!leg?.path || boat.fading || boat.ox || boat.oy) continue;
+      for (const t of shuffled([5.5, 6.5, 7.5, 8.5, 9.5, 10.5])) {
+        const s = (leg.s || 0) + leg.speed * t;
+        if (s > leg.path.len - 1.5) continue;
+        const p = sample(leg.path, s);
+        for (const side of shuffled([1, -1])) {
+          const C = { x: p.x - Math.sin(p.dir) * d * side, y: p.y + Math.cos(p.dir) * d * side };
+          if (leg.path.pts.every((q) => Math.hypot(q.x - C.x, q.y - C.y) > d - 0.03) && ok(C, boat)) return { boat, leg, s, C };
+        }
+      }
+    }
+    return null;
+  }
+
+  // Is het zover? "wacht", "nu" of "weg" (bootje is er niet meer, heeft moeten wijken of er vaart er nog een vlakbij)
+  function ready({ boat, leg, s }, hit) {
+    if (!boats.includes(boat) || boat.fading || boat.legs[0] !== leg) return "weg";
+    const s0 = s - leg.speed * (hit ? 0.5 : 1.25), at = leg.s || 0;
+    if (at < s0) return "wacht";
+    if (at > s0 + 0.3 || (boat.speedFactor ?? 1) !== 1 || Math.abs(boat.ox) + Math.abs(boat.oy) > 0.02) return "weg";
+    return api.list.some((o) => o !== boat && Math.hypot(o.x - boat.x, o.y - boat.y) < 0.9 + (o.len + boat.len) / 2) ? "weg" : "nu";
+  }
+
+  // De Kraken slaat toe op C. hit: het bootje gaat hier van het water en wordt verder door de aanval getekend;
+  // anders vaart het zelf door en maakt het na de klap dat het wegkomt. Geeft B voor Kraken.plan / Kraken.strike
+  function grab({ boat, leg, s }, hit, C) {
+    const p = sample(leg.path, s);
+    if (!hit) {
+      leg.rushAt = clock + 1.25;
+      const cross = (p.x - C.x) * Math.sin(p.dir) - (p.y - C.y) * Math.cos(p.dir);
+      return { x: p.x, y: p.y, rot: p.dir, free: true, off: -Math.sign(cross) * (boat.len / 2 + 0.24) / Math.hypot(p.x - C.x, p.y - C.y) };
+    }
+    boats = boats.filter((b) => b !== boat);
+    release(boat);
+    ghosts.push(boat);
+    const glide = leg.speed * 0.5, h = boat.heading;
+    const B = { x: boat.x + Math.cos(h) * glide, y: boat.y + Math.sin(h) * glide, rot: h, glide, color: "#efe3c4", paint: (x) => { boat.t = clock; BoatTypes.draw(x, boat); } };
+    const spot = { x: B.x, y: B.y, r: 0.5, until: clock + 5 };
+    spots.push(spot); land.push(spot);
+    return B;
   }
 
   // Komen deze boot en een nieuwe route elkaar onderweg te na? Zo hoeven ze achter het menu nooit op elkaar te wachten
@@ -654,6 +807,7 @@ const Boats = (() => {
     if (leg.wait !== undefined) return 0;
     const s = leg.s || 0, len = leg.path.len;
     let v = leg.speed;
+    if (leg.rush) v *= 1 + leg.rush; // net aan de Kraken ontsnapt
     if (leg.easeOut) v *= Math.max(0.1, Math.min(1, Math.sqrt((len - s) / (leg.reverse ? 0.3 : 1.1))));
     if (leg.easeIn) v *= Math.max(0.15, Math.min(1, Math.sqrt((s + 0.02) / (leg.reverse ? 0.15 : 0.6))));
     return v;
@@ -859,12 +1013,16 @@ const Boats = (() => {
   // Komt een boot er echt niet meer uit, dan vervaagt hij en komt zijn haven vrij; true = weg
   function giveUp(boat, dt) {
     if (!boat.fading && (boat.stuck || 0) < GIVE_UP) return false;
-    boat.fading = (boat.fading || 0) + dt / 2;
+    boat.fading = (boat.fading || 0) + dt * (boat.fadeRate || 0.5);
     if (boat.fading < 1) return false;
+    release(boat);
+    if (!boat.fadeRate) debug.gaveUp++;
+    return true;
+  }
+  // Havens die deze boot bezet hield weer vrij
+  function release(boat) {
     for (const leg of boat.legs) if (leg.then === "release") reserved.delete(leg.id);
     if (boat.harbor) reserved.delete(boat.harbor.id);
-    debug.gaveUp++;
-    return true;
   }
 
   function update(boat, dt) {
@@ -894,6 +1052,8 @@ const Boats = (() => {
     } else {
       const { path } = leg;
       leg.s = leg.s || 0;
+      if (leg.rushAt && clock >= leg.rushAt) { leg.rush = 1; leg.rushAt = 0; }
+      if (leg.rush) leg.rush = Math.max(0, leg.rush - dt * 0.35);
       const s0 = leg.s;
       v = baseSpeed(leg) * (boat.speedFactor ?? 1);
       leg.s = Math.max(0, Math.min(path.len, leg.s + v * dt)); // v < 0 = even achteruit om ruimte te geven
@@ -994,6 +1154,7 @@ const Boats = (() => {
       if (boats.length < MAX_BOATS) spawn();
       nextSpawn = clock + rand(4, 12);
     }
+    watchBlocks();
     boats = boats.filter(advanceLegs);
     avoid(dt);
     boats.forEach((b) => update(b, dt));
@@ -1006,6 +1167,8 @@ const Boats = (() => {
     const m = svg.getScreenCTM();
     if (m) {
       ctx.setTransform(m.a * dpr, 0, 0, m.d * dpr, m.e * dpr, m.f * dpr);
+      for (const g of ghosts) { g.wake.forEach((w) => (w.age += dt)); g.wake = g.wake.filter((w) => w.age < WAKE_LIFE); drawWake(g); }
+      ghosts = ghosts.filter((g) => g.wake.length);
       for (const b of boats) drawWake(b); // lijndiktes in bordeenheden
       for (const b of boats) drawBoat(b);
     }
@@ -1023,6 +1186,6 @@ const Boats = (() => {
   // debug: in de console bijv. Boats.debug.spawn() of Boats.debug.boats()
   const debug = { boats: () => boats, spawn, hullDist, hullLand, watch: false, hits: [], gaveUp: 0, landGap: (x, y) => landGap(x, y) };
   // guest = piratenschip van de Piratenburcht (js/burcht.js): geen bootje van hier, maar alle bootjes blijven eraf
-  const api = { init, start, stop, debug, guest: null, get list() { return api.guest ? [...boats, api.guest] : boats; } };
+  const api = { init, start, stop, debug, lure, passing, ready, grab, guest: null, get list() { return api.guest ? [...boats, api.guest] : boats; } };
   return api;
 })();

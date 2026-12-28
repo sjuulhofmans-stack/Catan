@@ -100,14 +100,15 @@ const Kraken = (() => {
   function boat(x, B, { dx = 0, dy = 0, rot = 0, scale = 1, sink = 0, split = 0 } = {}) {
     if (sink >= 1 || scale <= 0.01) return; P2 ??= [HULL, DECK, SAIL].map((d) => new Path2D(d));
     const half = (s) => {
-      x.save(); if (split) { x.translate(s * split * 0.1, 0); x.rotate(s * split * 0.55); x.beginPath(); x.moveTo(0, -0.3); x.lineTo(s * 0.03, -0.05); x.lineTo(-s * 0.02, 0.04); x.lineTo(0, 0.3); x.lineTo(s * 0.5, 0.3); x.lineTo(s * 0.5, -0.3); x.closePath(); x.clip(); }
+      x.save(); if (split) { x.translate(s * split * 0.1, 0); x.rotate(s * split * 0.55); const e = B.paint ? 1.2 : 0.5; x.beginPath(); x.moveTo(0, -e); x.lineTo(s * 0.03, -0.05); x.lineTo(-s * 0.02, 0.04); x.lineTo(0, e); x.lineTo(s * e, e); x.lineTo(s * e, -e); x.closePath(); x.clip(); }
+      if (B.paint) { B.paint(x); x.restore(); return; } // rondvarend bootje (js/boats.js): zijn eigen tekening
       x.fillStyle = B.color; x.fill(P2[0]); x.strokeStyle = "#fff8e6"; x.lineWidth = 0.018; x.stroke(P2[0]); x.fillStyle = "#9a6a3c"; x.fill(P2[1]);
       if (!split || s > 0) { x.fillStyle = "#fff6e0"; x.fill(P2[2]); } x.strokeStyle = "#2b1d12"; x.lineWidth = 0.007; x.stroke(P2[0]); x.stroke(P2[2]);
       if (sink) { x.globalAlpha *= sink * 0.85; x.fillStyle = "#06263d"; x.fill(P2[0]); x.fill(P2[2]); }
       x.restore();
     };
-    x.save(); x.globalAlpha *= 1 - sink ** 2; x.translate(B.x + dx, B.y + dy); x.rotate(B.rot + rot); const k = 0.6 * scale * (1 - sink * 0.45); x.scale(k, k);
-    if (!sink) { x.save(); x.translate(0.03, 0.05); x.fillStyle = "rgba(0,10,20,.4)"; x.fill(P2[0]); x.restore(); }
+    x.save(); x.globalAlpha *= 1 - sink ** 2; x.translate(B.x + dx, B.y + dy); x.rotate(B.rot + rot); const k = (B.paint ? 1 : 0.6) * scale * (1 - sink * 0.45); x.scale(k, k);
+    if (!sink && !B.paint) { x.save(); x.translate(0.03, 0.05); x.fillStyle = "rgba(0,10,20,.4)"; x.fill(P2[0]); x.restore(); }
     if (split) { half(-1); half(1); } else half(1); x.restore();
   }
 
@@ -210,11 +211,27 @@ const Kraken = (() => {
       } }) },
   ];
   const MISS = ({ C, B, L, a }) => ({ dur: 3.4, poster: 1, hits: [[1.25, 0.3]], body: () => 1, draw(x, t, c) {
-    const rise = ease(seg(t, 0.1, 0.9)), sl = seg(t, 1.05, 1.25) ** 2, out = ease(seg(t, 1.7, 2.6)), rock = max(0, t - 1.25), P = { x: C.x + cos(a + 0.75) * 0.72, y: C.y + sin(a + 0.75) * 0.72 };
-    boat(x, B, { rot: sin(rock * 9) * 0.35 * Math.exp(-rock * 1.8) * (rock > 0), dx: cos(a) * 0.05 * sin(cl(rock / 1.6) * PI), dy: sin(a) * 0.05 * sin(cl(rock / 1.6) * PI) });
+    const rise = ease(seg(t, 0.1, 0.9)), sl = seg(t, 1.05, 1.25) ** 2, out = ease(seg(t, 1.7, 2.6)), rock = max(0, t - 1.25), q = B.free ? 0.86 : 0.72, h = a + (B.off ?? 0.75), P = { x: C.x + cos(h) * q, y: C.y + sin(h) * q };
+    if (!B.free) boat(x, B, { rot: sin(rock * 9) * 0.35 * Math.exp(-rock * 1.8) * (rock > 0), dx: cos(a) * 0.05 * sin(cl(rock / 1.6) * PI), dy: sin(a) * 0.05 * sin(cl(rock / 1.6) * PI) });
     if (rise > 0 && out < 1) { x.save(); x.globalAlpha = min(1, rise * 2) * (1 - out); const up = rise * (1 - sl), tip = mix({ x: C.x - cos(a) * 0.3, y: C.y - sin(a) * 0.3 }, P, sl); arm(x, quad(C, { x: (C.x + tip.x) / 2 + cos(a + PI / 2) * 0.35 * up, y: (C.y + tip.y) / 2 + sin(a + PI / 2) * 0.35 * up }, tip, rise), 0.17 + 0.1 * up, L, { lift: 0.02 + 0.09 * up }); x.restore(); }
     splash(x, P.x, P.y, t - 1.25, 0.8, 6);
   } });
+
+  // Aanval op B = { x, y, rot, color } ten opzichte van zijn midden. Rondvarend bootje (Boats.grab): paint = eigen tekening,
+  // glide = zoveel vaart heeft hij nog als hij gegrepen wordt; free = vaart zelf door (mis), off = klap zoveel radialen ernaast
+  function plan(B, hit) {
+    const a = atan2(B.y, B.x), A = (hit ? MOVES[nextMove()].make : MISS)({ C: { x: 0, y: 0 }, B, L, a });
+    A.gaze = a;
+    if (!B.glide) return A;
+    const { x: X, y: Y } = B, draw = A.draw;
+    A.draw = (x, t, c) => { const r = B.glide * Math.exp(-t / 0.5); B.x = X - cos(B.rot) * r; B.y = Y - sin(B.rot) * r; draw(x, t, c); };
+    return A;
+  }
+  // Kijkrichting tijdens een aanval: draait rustig naar zijn prooi en daarna weer terug
+  function aim(clock, A, t) {
+    const idle = sin(clock * 0.17) * 0.5 - 0.5, d = ((A.gaze - idle + PI * 5) % TAU) - PI;
+    return idle + d * ease(seg(t, 0, 0.7)) * (1 - ease(seg(t, A.dur - 0.7, A.dur)));
+  }
 
   // ---------- Op het bord ----------
   // Twee kleine canvassen (alleen zo groot als het stuk bord dat ze nodig hebben): #krakenlaag met het beest (onder
@@ -262,9 +279,9 @@ const Kraken = (() => {
       if (t >= (first ? 1.25 : SWIM_S)) finish(true);
     } else if (act?.kind === "val") {
       const t = (now - act.t0) / 1000, A = act.A, c = hexOf(hex).center;
-      while (A.hits[act.n] && t >= A.hits[act.n][0]) { const p = A.hits[act.n++][1]; shake(p); boom(p); }
-      el.dim.style.opacity = ease(seg(t, 0, 0.6)) * (1 - ease(seg(t, A.dur - 0.8, A.dur)));
-      at(ctxOf(el.low, around(c, 1.1 * S)), c, (x) => rest(x, clock, { gaze: act.gaze, up: A.body(t) }));
+      while (A.hits[act.n] && t >= A.hits[act.n][0]) { const p = A.hits[act.n++][1] * (act.ambient ? 0.5 : 1); shake(p); boom(p); }
+      el.dim.style.opacity = (act.ambient ? 0.6 : 1) * ease(seg(t, 0, 0.6)) * (1 - ease(seg(t, A.dur - 0.8, A.dur)));
+      at(ctxOf(el.low, around(c, 1.1 * S)), c, (x) => rest(x, clock, { gaze: aim(clock, A, t), up: A.body(t) }));
       if (t >= A.dur) finish(true);
       else at(ctxOf(el.fx, around(c, 2.4 * S, 2.3 * S)), c, (x) => A.draw(x, t, clock));
     } else {
@@ -288,6 +305,7 @@ const Kraken = (() => {
 
   // Naar een ander zeevak: duikt onder en komt daar boven (de eerste keer alleen bovenkomen). Promise: true = klaar
   function moveTo(key) {
+    if (act?.ambient) finish(false); // het spel gaat voor
     const to = hexOf(key); if (!to || act) return Promise.resolve(false);
     unpick();
     const from = hexOf(hex); hex = key;
@@ -304,13 +322,13 @@ const Kraken = (() => {
     }
     return (lastBag = bag.pop());
   }
-  function strike(B, hit) {
+  function strike(B, hit, ambient = false) { // ambient = rondvarend bootje (js/ambush.js)
+    if (act?.ambient && !ambient) finish(false);
     const h = hexOf(hex); if (!h || act) return Promise.resolve(false);
-    const S = model.size, b = { ...B, x: (B.x - h.center.x) / S, y: (B.y - h.center.y) / S }, a = atan2(b.y, b.x);
-    const A = (hit ? MOVES[nextMove()].make : MISS)({ C: { x: 0, y: 0 }, B: b, L, a });
+    const S = model.size, A = plan({ ...B, x: (B.x - h.center.x) / S, y: (B.y - h.center.y) / S }, hit);
     const m = el.board.getScreenCTM(), T = el.table.getBoundingClientRect();
     if (m) el.dim.style.background = `radial-gradient(circle at ${h.center.x * m.a + m.e - T.left}px ${h.center.y * m.d + m.f - T.top}px, rgba(0,6,16,0) ${m.a * S}px, rgba(0,6,16,.55) ${m.a * S * 4.2}px)`;
-    return new Promise((resolve) => { act = { kind: "val", A, n: 0, gaze: a, t0: performance.now(), resolve }; groan(); wake(); });
+    return new Promise((resolve) => { act = { kind: "val", A, n: 0, ambient, t0: performance.now(), resolve }; groan(); wake(); });
   }
 
   // ---------- Kiezen op het bord (muis); de host doet hetzelfde op de telefoon ----------
@@ -370,8 +388,9 @@ const Kraken = (() => {
   }
 
   const api = { init, reset, moveTo, strike, pickHex, pickBoat, unpick, MOVES, sound: true,
+    plan, aim, center: () => hexOf(hex)?.center ?? null, // voor js/ambush.js en js/sea-life.js
     art: rest, // ook achter het menu (js/sea-life.js)
     debug: { move: null, hit: null, always: false }, // move 0-5 = vaste aanval; hit true/false = vaste uitslag; always = bij elke worp
-    get hex() { return hex; }, get busy() { return Boolean(act); } };
+    get hex() { return hex; }, get busy() { return Boolean(act); }, get ambient() { return Boolean(act?.ambient); } };
   return api;
 })();

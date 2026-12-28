@@ -17,7 +17,7 @@ const SeaLife = (() => {
     vogels:    { first: [16, 30], every: [45, 85] },
     walvis:    { first: [25, 45], every: [45, 85] },
     dolfijnen: { first: [55, 90], every: [60, 110] },
-    kraken:    { first: [20, 45], every: [60, 120], menu: true }, // alleen achter het menu; op het bord heeft hij zijn eigen rol
+    kraken:    { first: [18, 35], every: [35, 65], menu: true }, // alleen achter het menu; op het bord heeft hij zijn eigen rol
   };
   const BIG = ["walvis", "dolfijnen", "kraken"];
 
@@ -202,12 +202,13 @@ const SeaLife = (() => {
   }
 
   const boatList = () => (typeof Boats !== "undefined" ? Boats.list : []);
-  const boatNear = (x, y, r) => boatList().some((b) => Math.hypot(b.x - x, b.y - y) < r + b.len / 2);
+  const boatNear = (x, y, r, skip) => boatList().some((b) => b !== skip && Math.hypot(b.x - x, b.y - y) < r + b.len / 2);
 
   // Komt er binnen secs seconden een boot langs p?
-  function boatComing(p, r, secs) {
-    if (boatNear(p.x, p.y, r)) return true;
+  function boatComing(p, r, secs, skip) {
+    if (boatNear(p.x, p.y, r, skip)) return true;
     return boatList().some((b) => {
+      if (b === skip) return false;
       const leg = b.legs[0];
       if (!leg?.path) return false;
       const s0 = leg.s || 0, s1 = s0 + leg.speed * secs;
@@ -488,25 +489,46 @@ const SeaLife = (() => {
 
   // ---------- Kraken (alleen achter het menu) ----------
   // Dezelfde tekening als op het bord (Kraken.art, straal 0,84): borrelt omhoog, blijft even kronkelen en zakt weer weg
-  const KRAKEN_S = 17;
-  function makeKraken(side) {
+  // Meestal komt hij boven naast de route van een bootje: dat vaart er rakelings langs en hij grijpt, 50/50 raak of net mis
+  const KRAKEN_S = 17, LURE_CHANCE = 0.85;
+  function makeKraken(side, variant) { // variant "raak" / "mis" = testen
+    const g = { seed: rand(0, 100), life: KRAKEN_S, up: 0, update: updateKraken, draw: drawKraken };
+    if (variant || Math.random() < LURE_CHANCE) {
+      const z = zone(side, 1, 0.95);
+      const prey = z && Boats.passing((C, boat) => C.x * side > z.inner && C.x * side < z.outer && clear(z, C, 0.9, []) && !boatComing(C, 1.2, KRAKEN_S + 3, boat));
+      if (prey) return { ...g, x: prey.C.x, y: prey.C.y, prey, hit: variant ? variant === "raak" : Math.random() < 0.5 };
+      if (variant) return null;
+    }
     const tr = findTrack(side, { gap: 1, pad: 0.95, len: 0.2, m: 0.9, secs: KRAKEN_S });
-    return tr && { ...tr, seed: rand(0, 100), update: updateKraken, draw: drawKraken };
+    return tr && { ...tr, ...g };
   }
   function updateKraken(g) {
-    if (g.t > 2.5 && g.t < KRAKEN_S - 3 && boatNear(g.x, g.y, 1)) g.t = KRAKEN_S - 3; // bootje in aantocht: eerder onderduiken
-    g.up = smooth(0.8, 3.4, g.t) * (1 - smooth(KRAKEN_S - 3, KRAKEN_S - 0.7, g.t));
+    if (g.prey && !g.A) {
+      const r = Boats.ready(g.prey, g.hit);
+      if (r === "weg") g.prey = null;
+      if (r === "nu") {
+        const B = Boats.grab(g.prey, g.hit, g);
+        g.A = Kraken.plan({ ...B, x: B.x - g.x, y: B.y - g.y }, g.hit);
+        g.at = g.t;
+        g.life = Math.max(g.life, g.t + g.A.dur + 4);
+      }
+    }
+    if (!g.A && g.t > 2.5 && g.t < g.life - 3 && boatNear(g.x, g.y, 0.9, g.prey?.boat)) g.t = g.life - 3; // bootje in aantocht: eerder onderduiken
+    const ta = g.A ? g.t - g.at : 0;
+    g.up = smooth(0.8, 3.4, g.t) * (1 - smooth(g.life - 3, g.life - 0.7, g.t)) * (g.A && ta < g.A.dur ? g.A.body(ta) : 1);
     if (once(g, "up", 2.4)) { ring(g.x, g.y, 1.2, 3.2, 0.5); ring(g.x, g.y, 0.9, 3, 0.4, 0.5); }
-    if (once(g, "gone", KRAKEN_S - 1.4)) ring(g.x, g.y, 0.9, 3, 0.4);
-    return g.t < KRAKEN_S;
+    if (once(g, "gone", g.life - 1.4)) ring(g.x, g.y, 0.9, 3, 0.4);
+    return g.t < g.life;
   }
   function drawKraken(g) {
-    const sc = smooth(0, 1.2, g.t) * (1 - smooth(KRAKEN_S - 1, KRAKEN_S, g.t));
+    const sc = smooth(0, 1.2, g.t) * (1 - smooth(g.life - 1, g.life, g.t));
     if (sc < 0.01) return;
     ctx.save();
     ctx.translate(g.x, g.y);
     ctx.scale(sc, sc);
-    Kraken.art(ctx, g.seed + g.t, { up: g.up });
+    const clock = g.seed + g.t, ta = g.A ? g.t - g.at : 0, busy = g.A && ta < g.A.dur;
+    Kraken.art(ctx, clock, { up: g.up, gaze: busy ? Kraken.aim(clock, g.A, ta) : null });
+    if (busy) g.A.draw(ctx, ta, clock);
     ctx.restore();
   }
 
@@ -848,9 +870,10 @@ const SeaLife = (() => {
   }
 
   // Testen in de console: SeaLife.show("walvis", "spuit" | "staart" | "wit"), SeaLife.show("dolfijnen" | "vissen"),
-  // SeaLife.show("kraken") (alleen in het menu), SeaLife.show("vogels", "meeuw" | "gans" | "zwaan" | "aalscholver" | "ooievaar")
+  // SeaLife.show("kraken", "raak" | "mis") (alleen in het menu), SeaLife.show("vogels", "meeuw" | "gans" | "zwaan" | "aalscholver" | "ooievaar")
   return {
     init, start, stop, near, show: spawn,
+    get blocks() { return groups.filter((g) => g.kind === "kraken").map((g) => ({ x: g.x, y: g.y, r: 0.9 })); }, // daar varen de bootjes omheen
     debug: { groups: () => groups, step, draw, info: () => ({ awake, groups: groups.map((g) => g.kind), rings: rings.length, puffs: puffs.length, drops: drops.length }) },
   };
 })();
