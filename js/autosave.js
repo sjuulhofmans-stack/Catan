@@ -47,7 +47,7 @@ const Autosave = (() => {
   function calm() {
     return gameStarted && withPhones && performance.now() > quietUntil && builds.size > 0
       && (phase === "setup" || phase === "roll" || phase === "rolled")
-      && !(rollBusy || attackBusy || volcanoBusy || wanderBusy || giantBusy || krakenBusy || krakenPick
+      && !(rollBusy || attackBusy || volcanoBusy || wanderBusy || giantBusy || krakenBusy || krakenPick || fortBusy || Burcht.busy
         || Rover.busy || Pirate.choosing || Pirate.moving || Barbarians.busy || DevCards.busy || Treasures.busy);
   }
 
@@ -61,6 +61,7 @@ const Autosave = (() => {
       phase, turnOrder, turnIndex, turnSerial, turnNo, setupQueue, setupPos, startRolls,
       lastRoll, devTurn, shipMoveTurn, pirateTurn,
       rover: Rover.tile, pirate: Pirate.hex, kraken: Kraken.hex, giants: Reus.levels(),
+      fort: Burcht.state, fortSkip,
       barbarians: { pos: Barbarians.pos, attacks: Barbarians.attacks },
       dev: DevCards.save(), cards: Cards.save(),
       points: Object.fromEntries(gameConfig.players.map((p) => [p.seat, pointsOf(p.seat)])), // alleen voor de lijst
@@ -134,6 +135,8 @@ const Autosave = (() => {
     DevCards.restore(s.dev);
     Barbarians.restore(s.barbarians);
     Reus.restore(s.giants);
+    Burcht.restore(s.fort, model);
+    fortSkip = s.fortSkip ?? null;
     if (merchant) Progress.renderMerchant(model, merchant, playerBySeat(merchant.seat)?.color);
     renderStartRolls();
     updatePoints();
@@ -149,7 +152,7 @@ const Autosave = (() => {
       if (phase === "rolled") {
         const sum = lastRoll.sum;
         if (sum !== 7) {
-          Board.setRolled($("tokens"), model, model.tiles.filter((t) => Board.hits(t, sum)).map((t) => t.id), sum);
+          Board.setRolled($("tokens"), model, model.tiles.filter((t) => Board.hits(t, sum) && t.id !== fortSkip).map((t) => t.id), sum);
           FishGrounds.setRolled($("tokens"), model, sum);
         }
         if (gameConfig.timer.enabled) startTimer();

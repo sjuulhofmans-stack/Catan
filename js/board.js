@@ -5,7 +5,7 @@ const Board = (() => {
   const SVG_NS = "http://www.w3.org/2000/svg";
 
   // Landtypen (alles wat geen zee/kust is). Alleen landtegels krijgen hoekpunten en randen.
-  const LAND = new Set(["hout", "wol", "graan", "steen", "erts", "goud", "woestijn", "meer", "vulkaan", "dwaalbos", "reus"]);
+  const LAND = new Set(["hout", "wol", "graan", "steen", "erts", "goud", "woestijn", "meer", "vulkaan", "dwaalbos", "reus", "burcht"]);
   // Misttegel: verborgen; bij het onthullen wordt het een van deze typen
   const MIST = "mist";
   const MIST_REVEALS = ["hout", "wol", "graan", "steen", "erts", "goud"];
@@ -26,6 +26,9 @@ const Board = (() => {
     // Misttegels horen bij het spelbord (hoekpunten/randen), maar zijn nog geen land: in het spel trekt de mist op
     const mapTiles = map ? map.tiles.filter((t) => LAND.has(t.terrain) || t.terrain === MIST) : null;
     const hexes = mapTiles ? mapTiles.map((t) => ({ q: t.q, r: t.r, s: -t.q - t.r, terrain: t.terrain, variant: t.variant })) : Hex.generateHexagon(radius);
+    // Piratenburcht: de poort moet echt naar zee wijzen
+    const solid = new Set(hexes.map((h) => `${h.q},${h.r}`));
+    for (const h of hexes) if (h.terrain === "burcht") h.variant = Math.max(0, burchtDir(h.q, h.r, (q, r) => solid.has(`${q},${r}`), h.variant - 1)) + 1;
 
     // Een kaart uit de editor ligt niet per se rond (0,0): verschuif zodat het eiland in het midden ligt
     // (bootjes, lichtdans en dobbelstenen rekenen vanaf het midden).
@@ -133,8 +136,9 @@ const Board = (() => {
   // Havens uit de editor: op rand `dir` van landtegel (q, r), richting zee
   function mapHarbors(map, pixel, size) {
     const land = new Set((map.tiles ?? []).filter((t) => LAND.has(t.terrain)).map((t) => `${t.q},${t.r}`));
+    const fort = new Set((map.tiles ?? []).filter((t) => t.terrain === "burcht").map((t) => `${t.q},${t.r}`));
     return (map.harbors ?? [])
-      .filter((h) => land.has(`${h.q},${h.r}`) && DIRS[h.dir])
+      .filter((h) => land.has(`${h.q},${h.r}`) && DIRS[h.dir] && !touchesBurcht(h, (q, r) => fort.has(`${q},${r}`)))
       .map((h, i) => {
         const c = pixel(h);
         const n = pixel({ q: h.q + DIRS[h.dir][0], r: h.r + DIRS[h.dir][1] });
@@ -143,6 +147,23 @@ const Board = (() => {
         return { id: `h${i}`, tileId: `${h.q},${h.r}`, type: h.type, x, y, nx: (n.x - c.x) / len, ny: (n.y - c.y) / len, angle: Math.atan2(y, x), size };
       });
   }
+
+  // ---------- Piratenburcht (js/burcht.js) ----------
+  // Variant 1-6 = de havenpoort naar DIRS[variant - 1]. Ligt daar geen zee, dan de kant met de meeste vrije zee ervoor.
+  // solid(q, r) = land of mist; geeft de richting, of -1 als de tegel nergens aan zee ligt.
+  function burchtDir(q, r, solid, want = -1) {
+    const open = (d, n) => !solid(q + DIRS[d][0] * n, r + DIRS[d][1] * n);
+    if (want >= 0 && open(want, 1)) return want;
+    let best = -1, top = 0;
+    for (let d = 0; d < 6; d++) {
+      if (!open(d, 1)) continue;
+      const s = 1 + (open(d, 2) ? 1 + (open(d, 3) ? 0.5 : 0) : 0) + (open((d + 1) % 6, 1) ? 0.3 : 0) + (open((d + 5) % 6, 1) ? 0.3 : 0);
+      if (s > top) { top = s; best = d; }
+    }
+    return best;
+  }
+  // Raakt de kustrand (q, r, dir) een burcht? Dan mag er geen haven of visgrond liggen. isFort(q, r) = daar ligt er een.
+  const touchesBurcht = (e, isFort) => isFort(e.q, e.r) || [5, 1].some((k) => { const [dq, dr] = DIRS[(e.dir + k) % 6]; return isFort(e.q + dq, e.r + dr); });
 
   // ---------- Havens ----------
   // Kustranden (rand met maar één tegel), op hoek gesorteerd; daarvan worden er HARBOR_COUNT
@@ -261,7 +282,7 @@ const Board = (() => {
   // Tegels zonder opbrengst (woestijn, meer) krijgen geen fiche. De vulkaan wel: hij geeft een grondstof naar
   // keuze en barst uit als zijn getal valt (js/volcano.js).
   const NUMBERS = [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12];
-  const NO_NUMBER = new Set(["woestijn", "meer", MIST]); // mist krijgt pas een fiche bij het onthullen
+  const NO_NUMBER = new Set(["woestijn", "meer", "burcht", MIST]); // mist krijgt pas een fiche bij het onthullen
 
   function assignNumbers(model) {
     const hot = (t) => t.number === 6 || t.number === 8;
@@ -520,7 +541,7 @@ const Board = (() => {
   }
 
   return {
-    createModel, render, seaGridPath, assignRandomTerrain, assignNumbers, drawHarbor, ensureHarborDefs, refreshTile, revealMist, setRolled,
+    createModel, burchtDir, touchesBurcht, render, seaGridPath, assignRandomTerrain, assignNumbers, drawHarbor, ensureHarborDefs, refreshTile, revealMist, setRolled,
     HARBOR_TYPES, PIER_T, LAND, DIRS, MIST, MIST_LIFT_MS, LAKE_NUMBERS, hits,
   };
 })();

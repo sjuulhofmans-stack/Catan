@@ -24,7 +24,7 @@ const Rover = (() => {
     return n;
   }
 
-  const isLand = (t) => (typeof Board !== "undefined" && Board.LAND ? Board.LAND.has(t.terrain) : Boolean(t.terrain));
+  const isLand = (t) => (typeof Board !== "undefined" && Board.LAND ? Board.LAND.has(t.terrain) && t.terrain !== "burcht" : Boolean(t.terrain)); // niet op de Piratenburcht
   const tileById = (id) => model.tiles?.find((t) => t.id === id);
   const pts = (corners) => corners.map((c) => `${c.x},${c.y}`).join(" ");
   const spot = (t) => ({ x: t.center.x + FIGURE_OFFSET.x * model.size, y: t.center.y + FIGURE_OFFSET.y * model.size });

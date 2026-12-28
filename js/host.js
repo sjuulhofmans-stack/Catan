@@ -200,8 +200,10 @@ function onMessage(msg) {
       volcano = msg.volcano || null; // vulkaan barst uit: { busy, tile, n }
       renderVolcano();
       wander = Boolean(msg.wander);
+      fort = msg.fort || null;     // Piratenburcht: { id, n, hit, broken, busy }
       giants = msg.giants || null; // Slapende Reus: { busy, n: { tegel-id: zevens } }
       renderGiants();
+      renderFort();
       // Schat "2 straten": meteen het gereedschap Straat kiezen
       if ((msg.treasureRoads || 0) > treasureRoads && tool !== "straat") selectTool("straat");
       treasureRoads = msg.treasureRoads || 0;
@@ -251,6 +253,7 @@ let devCards = [];         // [{ id, name, vp, left, total }]
 let devBusy = false;       // bord speelt nog een kaart af
 let barbarians = null;     // Burchten en Barbaren: Noormannenspoor { pos, attacks } (null = basisspel)
 let giants = null;         // Slapende Reus: hoe onrustig hij slaapt, en of hij wakker is
+let fort = null;           // Piratenburcht: getallen op de torens, wat al viel, de kapotte tegel
 let wander = false;        // het Dwaalbos loopt naar een andere plek
 let volcano = null;        // vulkaan barst uit: { busy, tile, n } (null = niets aan de hand)
 let devUsed = false;       // deze beurt al een kaart gespeeld (max. 1 per beurt; testbord: altijd false)
@@ -703,7 +706,7 @@ function renderBoard() {
     }
     if (t.number != null) {
       // Fiche blijft rechtop leesbaar, ook als het bord gedraaid is
-      const g = el("g", { transform: `translate(${t.x} ${t.y}) rotate(${rotated ? 180 : 0})` });
+      const g = el("g", { "data-tok": t.id, transform: `translate(${t.x} ${t.y}) rotate(${rotated ? 180 : 0})` });
       const hot = t.number === 6 || t.number === 8;
       g.append(el("circle", { class: "h-token", r: 0.27 }));
       const n = el("text", { class: `h-token-num${hot ? " hot" : ""}`, y: 0.01 });
@@ -737,6 +740,7 @@ function renderBoard() {
   }
   renderVolcano();
   renderGiants();
+  renderFort();
   // Visgronden: haak in zee langs twee kustranden met een klein fiche in de knik
   for (const f of board.fishgrounds ?? []) {
     tiles.prepend(el("polygon", { class: "h-fish", points: f.band.map((p) => `${p.x},${p.y}`).join(" ") }));
@@ -771,8 +775,35 @@ function renderGiants() {
   }
 }
 
+// Piratenburcht: getallen op de twee kleine torens (gevallen = zwart); kapotte tegel = donker met een barst
+function renderFort() {
+  document.querySelectorAll("#h-tokens .h-fort").forEach((g) => g.remove());
+  document.querySelectorAll("#h-tokens .broken").forEach((g) => g.classList.remove("broken"));
+  if (!fort || !board) return;
+  const t = board.tiles.find((o) => o.id === fort.id), k = board.tiles.find((o) => o.id === fort.broken), s = board.size || 1;
+  if (t) {
+    const [q, r] = [[0, -1], [1, -1], [1, 0], [0, 1], [-1, 1], [-1, 0]][t.variant - 1], a = Math.atan2(Math.sqrt(3) * (r + q / 2), 1.5 * q) - Math.PI / 2; // poort wijst naar zee
+    fort.n.forEach((num, i) => {
+      const x = (i ? 0.555 : -0.555) * s, y = 0.1 * s;
+      const g = el("g", { class: `h-fort${fort.hit[i] ? " hit" : ""}`, transform: `translate(${t.x + x * Math.cos(a) - y * Math.sin(a)} ${t.y + x * Math.sin(a) + y * Math.cos(a)}) rotate(${rotated ? 180 : 0})` });
+      g.append(el("circle", { class: "h-token", r: 0.21 }));
+      const n = el("text", { class: `h-token-num${num === 6 || num === 8 ? " hot" : ""}`, y: 0.01, style: "font-size: 0.22px" });
+      n.textContent = num;
+      g.append(n);
+      $("h-tokens").append(g);
+    });
+  }
+  if (k) {
+    const g = el("g", { class: "h-fort h-broken", transform: `translate(${k.x} ${k.y}) scale(${s})` });
+    g.append(el("polygon", { points: [0, 1, 2, 3, 4, 5].map((i) => `${Math.cos(i * Math.PI / 3) * 0.97},${Math.sin(i * Math.PI / 3) * 0.97}`).join(" ") }));
+    g.append(el("path", { d: "M-0.2 -0.8 L0.02 -0.42 L-0.1 -0.12 L0.12 0.16 L-0.06 0.44 L0.18 0.82 M0.02 -0.42 L0.5 -0.5 M0.12 0.16 L0.62 0.3 M-0.1 -0.12 L-0.64 -0.2 M-0.06 0.44 L-0.44 0.56" }));
+    const tok = document.querySelector(`#h-tokens [data-tok="${k.id}"]`);
+    if (tok) { tok.classList.add("broken"); tok.before(g); } else $("h-tokens").prepend(g);
+  }
+}
+
 // ---------- Struikrover ----------
-const TERRAIN_NAMES = { hout: "Hout", wol: "Wol", graan: "Graan", steen: "Steen", erts: "Erts", goud: "Goud", woestijn: "Woestijn", meer: "Meer", vulkaan: "Vulkaan", dwaalbos: "Dwaalbos", reus: "Slapende Reus" };
+const TERRAIN_NAMES = { hout: "Hout", wol: "Wol", graan: "Graan", steen: "Steen", erts: "Erts", goud: "Goud", woestijn: "Woestijn", meer: "Meer", vulkaan: "Vulkaan", dwaalbos: "Dwaalbos", reus: "Slapende Reus", burcht: "Piratenburcht" };
 const tileOf = (id) => board?.tiles.find((t) => t.id === id);
 const canRoverGo = (t) => t && t.land && t.id !== rover.tile;
 
@@ -1271,6 +1302,8 @@ function renderTurn() {
       sub = volcano.n ? `De vulkaan barst uit: de rots valt op hoek ${volcano.n}` : "De vulkaan barst uit! De lavasteen rolt…";
     } else if (giants?.busy) {
       sub = "De reus is wakker! Hij husselt de cijfers…";
+    } else if (fort?.busy) {
+      sub = fort.busy === "herstel" ? "De kapotte tegel geeft niets en wordt weer heel" : fort.busy === "vuur" ? "Het kanon van de Piratenburcht vuurt!" : "Het kanon van de Piratenburcht staat zo paraat";
     } else if (krakenActive()) {
       sub = roverSent ? "De Kraken komt…" : kraken.step === "boot" ? "Kraken: tik de boot aan die hij aanvalt" : "Dubbel! Tik een zeevak voor de Kraken aan";
     } else if (kraken?.busy) {

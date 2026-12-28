@@ -481,6 +481,13 @@ button:disabled { opacity: 1; background: var(--btn-disabled-bg) !important; col
 .h-reus { pointer-events: none; }
 .h-reus-dot { fill: #3a1a10; stroke: #f8ecd2; stroke-width: 0.02px; }
 .h-reus-dot.on { fill: #ff5a1a; }
+.h-fort { pointer-events: none; }
+.h-fort.hit .h-token { fill: #0c0b0c; stroke: #5a4a2c; }
+.h-fort.hit .h-token-num { fill: #8d867a; }
+.h-broken polygon { fill: rgba(16, 10, 8, 0.6); }
+.h-broken path { fill: none; stroke: #0c0705; stroke-width: 0.06; stroke-linejoin: round; stroke-linecap: round; }
+.broken .h-token { fill: #aca394; }
+.broken .h-token-num { fill: #2b2116; text-decoration: line-through; }
 .h-vc.hit .h-vc-stone { fill: #ff5a1a; stroke: #fff3c4; stroke-width: 0.02px; animation: h-vc-hit 0.8s ease-in-out infinite; }
 .h-vc.hit .h-vc-num { fill: #fff; }
 @keyframes h-vc-hit { 50% { fill: #ffb04a; } }

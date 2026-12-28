@@ -90,6 +90,7 @@ const FishGrounds = (() => {
     if (!e1 || !e2 || e1.tileIds.length !== 1 || e2.tileIds.length !== 1) return null;
     if (ctx.harbor.has(e1.id) || ctx.harbor.has(e2.id)) return null;
     const vertexIds = [t.vertexIds[i], t.vertexIds[(i + 1) % 6], t.vertexIds[(i + 2) % 6]];
+    if (vertexIds.some((id) => ctx.fort.has(id))) return null;
     return { tileId: t.id, dir, vertexIds, edgeIds: [e1.id, e2.id] };
   }
 
@@ -111,11 +112,14 @@ const FishGrounds = (() => {
     if (!coastL || coastL.tileIds.length !== 1) return null;
     if (ctx.harbor.has(coastA.id) || ctx.harbor.has(coastL.id)) return null;
     const other = (e) => (e.a === vid ? e.b : e.a);
-    return { tileId: t.id, dir, inner: true, landId: L.id, vertexIds: [other(coastA), vid, other(coastL)], edgeIds: [coastA.id, coastL.id] };
+    const vertexIds = [other(coastA), vid, other(coastL)];
+    if (vertexIds.some((id) => ctx.fort.has(id))) return null;
+    return { tileId: t.id, dir, inner: true, landId: L.id, vertexIds, edgeIds: [coastA.id, coastL.id] };
   }
 
   function context(model) {
-    return { eById: new Map(model.edges.map((e) => [e.id, e])), tById: new Map(model.tiles.map((t) => [t.id, t])), harbor: harborEdges(model) };
+    return { eById: new Map(model.edges.map((e) => [e.id, e])), tById: new Map(model.tiles.map((t) => [t.id, t])), harbor: harborEdges(model),
+      fort: new Set(model.tiles.filter((t) => t.terrain === "burcht").flatMap((t) => t.vertexIds)) }; // niet tegen de Piratenburcht
   }
 
   function finish(model, list) {
