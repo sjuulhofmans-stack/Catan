@@ -89,6 +89,7 @@ let lastRoll = null;   // laatste worp: { red, yellow, sum, event ("schip"|"blau
 let gameConfig = null; // spelconfig uit de instellingen (applyConfig)
 // Uitbreiding Burchten en Barbaren (instelling in stap 1): opbouw met een stad, geen ontwikkelingskaarten
 const isBB = () => gameConfig?.expansion === "bb";
+let sleepTurn = -1;    // turnSerial van de beurt met een 7 terwijl de rovers nog slapen (Burchten en Barbaren): de host zegt waarom er niets gebeurt
 let pirateTurn = -1;   // turnSerial van de beurt waarin de zeerover verzet is: host toont van wie gestolen mag worden
 // Ridders (Burchten en Barbaren, sectie "Ridders"): hoekpunt-id -> { seat, l (1-3), a (actief), turn, act, prom }
 const knights = new Map();
@@ -1993,7 +1994,7 @@ async function copyField(btn) {
   clearTimeout(btn._t);
   btn._t = setTimeout(() => { label.textContent = "Kopiëren"; btn.classList.remove("done"); }, 1600);
 }
-document.querySelectorAll(".mm-copy-btn").forEach((b) => b.addEventListener("click", () => copyField(b)));
+document.querySelectorAll(".mm-copy-btn[data-copy]").forEach((b) => b.addEventListener("click", () => copyField(b)));
 
 // resumed = bewaard potje waarmee verder gespeeld wordt (js/autosave.js): liefst dezelfde roomcode als toen
 function openLobby(resumed = null) {
@@ -2006,6 +2007,7 @@ function openLobby(resumed = null) {
   $("room-code").textContent = "····";
   $("qr").replaceChildren();
   $("qr-host").replaceChildren();
+  $("open-host").removeAttribute("href"); // grijs tot de room er is
   hostWasJoined = false;
   for (const s in diceWasJoined) delete diceWasJoined[s];
   const host =gameConfig?.players.find((p) => p.seat === gameConfig.host);
@@ -2023,6 +2025,7 @@ function openLobby(resumed = null) {
       // Hele link mét roomcode: wat je ziet is wat de kopieerknop kopieert
       $("join-url").textContent = url;
       $("join-url-host").textContent = hostUrl;
+      $("open-host").href = hostUrl;
       $("qr").replaceChildren();
       $("qr-host").replaceChildren();
       if (typeof QRCode !== "undefined") {
@@ -2261,7 +2264,7 @@ function broadcastState() {
     setup: setupStatus(),
     diceMode: playDiceMode(), // "one": de telefoon bedient iedereen
     rover: { tile: Rover.tile, choosing: Rover.choosing, // host: waar hij staat, en of hij verzet moet worden
-      pirate: Pirate.hex, pirateChoosing: Pirate.choosing, // zeerover: zeevak "q,r" en of hij (ook) gekozen kan worden
+      pirate: Pirate.hex, pirateChoosing: Pirate.choosing, asleep: sleepTurn === turnSerial, // zeerover: zeevak "q,r" en of hij (ook) gekozen kan worden
       victims: pirateVictims() }, // dorpen/steden aan zijn vak (deze beurt verzet): daar mag gestolen worden
     devBusy: DevCards.busy, // er wordt een ontwikkelingskaart gespeeld
     treasureRoads, // schat: zoveel straten moet de speler aan de beurt nog bouwen
@@ -2803,7 +2806,12 @@ function afterRoll(sum, wait = null) {
   // van de Noormannen (daarvoor slapen ze: alleen de donkere dans; kaarten afleggen doen de spelers zelf)
   const opts = sum === 7
     ? { onDone: () => {
-      const rover = () => { rollBusy = false; if (gameStarted && phase === "rolled" && (!isBB() || Barbarians.awake)) moveRover({ pirate: isBB() }); };
+      const rover = () => {
+        rollBusy = false;
+        if (!gameStarted || phase !== "rolled") return;
+        if (!isBB() || Barbarians.awake) moveRover({ pirate: isBB() });
+        else { sleepTurn = turnSerial; broadcastState(); }
+      };
       if (giantBusy) wakeGiants().then((ok) => { if (ok) rover(); }); else rover(); // eerst de reus, dan kiest de speler met de nieuwe cijfers
     } }
     : { onDone: markRolled };

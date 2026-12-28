@@ -3,6 +3,11 @@
 // Het versienummer rekent updates.js zelf uit (onderste blok = versie 1), dus nooit een blok ertussenuit halen.
 // Geschreven voor de vrienden die meespelen: gewone taal, geen techniek.
 window.UPDATES = [
+  { d: "2026-12-28", t: "Slapende rovers", w: "De host vertelt nu waarom er na een 7 soms niets te verzetten valt.", p: [
+    "Bij Burchten en Barbaren slapen de struikrover en de zeerover tot de eerste aanval van de Noormannen",
+    "Gooi je daarvoor een 7, dan staat dat nu op het hostscherm, met hoe ver het schip al is"] },
+  { d: "2026-12-28", t: "Host openen met één klik", w: "In de lobby open je het hostscherm nu direct in een nieuw tabblad.", p: [
+    "Nieuwe knop Openen onder Kopiëren, bij de link van de hosttelefoon"] },
   { d: "2026-12-28", t: "Noormannen beter in beeld", w: "Het Noormannenspoor links op het bord is een stuk groter en duidelijker.", p: [
     "Het spoor is nu even breed als de balk van de spelers, met een groter schip en grotere plekken",
     "Ook de steden, de ridders en of het eiland veilig is, lees je nu makkelijker af"] },
