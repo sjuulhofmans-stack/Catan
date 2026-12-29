@@ -5,11 +5,11 @@
 // Het versienummer rekent updates.js zelf uit (onderste blok = versie 1).
 // Geschreven voor de vrienden die meespelen: gewone taal, geen techniek.
 window.UPDATES = [
-  { d: "2026-12-29", t: "Een winnaar en statistieken", w: "Het bord kroont de winnaar en telt tijdens het spel alles mee.", p: [
+  { d: "2026-12-29", t: "Een winnaar, statistieken en monsterkaarten", w: "Het bord kroont de winnaar, telt alles mee en er zijn twaalf nieuwe kaarten.", p: [
     "Genoeg punten? Dan win je zodra je in je eigen beurt gedobbeld hebt: het bord telt je punten en zet je de kroon op",
     "Statistieken in het zijmenu en na de winst, ook te openen op de hosttelefoon",
-    "Welke getallen er vallen, en hoe vaak je dat zou verwachten",
-    "Kaarten per speler en per soort, en wat de struikrover tegenhield",
+    "Twaalf nieuwe scenario's vol Dwaalbossen, reuzen, vulkanen en piraten: in de kaarteditor onder Monsters",
+    "Welke getallen er vallen, wie welke kaarten krijgt en wat de struikrover tegenhield",
     "Wie er van wie steelt: de host tikt na het verzetten aan van wie",
     "Punten, bouwwerken en hoe lang iedereen over zijn beurt doet"] },
   { d: "2026-12-28", t: "De Kraken en de Piratenburcht", w: "Twee nieuwe gevaren op zee, en een potje kun je nu bewaren.", p: [

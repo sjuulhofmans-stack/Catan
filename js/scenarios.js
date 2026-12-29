@@ -244,11 +244,36 @@ const Scenarios = (() => {
     },
   ];
 
-  // ---------- 40 extra scenario's: makkelijk, gevorderd, extreem, gek ----------
+  // ---------- 52 extra scenario's: monsters, makkelijk, gevorderd, extreem, gek ----------
   // Bij deze scenario's is `mix` een verhouding: hij wordt vanzelf geschaald naar het aantal # (fitMix),
   // en zonder `harbors` komen er automatisch havens bij het aantal landtegels (autoHarbors).
   const STD = { hout: 4, wol: 4, graan: 4, steen: 3, erts: 3, woestijn: 1 };
   const EXTRA = [
+    // Monsters: de tegels met een eigen wil (hoogstens 3 Dwaalbossen, 3 reuzen en 1 Piratenburcht, zoals in de editor)
+    { level: "monsters", id: "b-heksenkring", name: "Heksenkring", description: "Drie Dwaalbossen rond een meer. Na een paar beurten ligt niets meer waar het lag.", seed: 601,
+      rows: ["..###..", ".##B##.", "###M###", "##B#B##", ".#####.", "...#..."], mix: STD },
+    { level: "monsters", id: "b-vuren", name: "Tussen twee vuren", description: "Een reus slaapt tussen twee vulkanen. Wordt hij wakker, dan krijgen die een ander cijfer.", seed: 602,
+      rows: ["..###..", ".#####.", "##VR###", "####V##", ".#####.", "..#.#.."], mix: STD },
+    { level: "monsters", id: "b-baai", name: "De belegerde baai", description: "De mooiste baai van het eiland, maar de Piratenburcht kijkt er recht op uit.", seed: 603,
+      rows: ["..#####..", ".#######.", "####P####", "###...###", "###...###", ".##...##."], mix: STD },
+    { level: "monsters", id: "b-tolbrug", name: "De tolbrug", description: "Twee kusten met één verbinding over land: dwars langs de Piratenburcht.", seed: 604,
+      rows: ["###.....###", "####...####", "####...####", "#####P#####", "#####.#####", "####...####", "###.....###"], mix: STD },
+    { level: "monsters", id: "b-drie-reuzen", name: "Drie reuzen", description: "Drie reuzen op een rij. Elke 7 maakt ze alle drie onrustiger.", seed: 605,
+      rows: [".#########.", "###########", "##R##R##R##", "###########", "..#.###.#.."], mix: STD },
+    { level: "monsters", id: "b-woud", name: "Wandelend woud", description: "Een bosrijk eiland waar drie Dwaalbossen rondtrekken.", seed: 606,
+      rows: ["..#####..", ".#######.", "##B###B##", "#########", ".###B###.", "...###..."], mix: { hout: 6, wol: 3, graan: 4, steen: 3, erts: 3, woestijn: 1 } },
+    { level: "monsters", id: "b-verdwaald", name: "Verdwaald in de mist", description: "Dwaalbossen in het midden en aan twee kanten een dikke mist.", seed: 607,
+      rows: ["XX..###..XX", "XXX#####XXX", "XX#B###B#XX", "XXX#####XXX", "XX..#B#..XX", "X....#....X"], mix: STD },
+    { level: "monsters", id: "b-piratennest", name: "Piratennest", description: "Vier eilanden, en in het midden goud: precies onder het kanon.", seed: 608,
+      rows: ["###.....###", "####...####", ".###...###.", "....#P.....", "....#O#....", ".###...###.", "####...####", "###.....###"], mix: STD },
+    { level: "monsters", id: "b-verboden", name: "Het verboden eiland", description: "Thuis is het veilig. Aan de overkant ligt goud, bewaakt door een reus en een Dwaalbos.", seed: 609,
+      rows: ["####........", "#####...OO..", "######.#RO#.", "######..##B#", "#####...#O#.", "####........"], mix: STD },
+    { level: "monsters", id: "b-reuzenkop", name: "Reuzenkop", description: "Een reuzenhoofd met hoorns. Zijn ogen zijn slapende reuzen.", seed: 610,
+      rows: ["##.....##", "#########", "##R###R##", "####V####", "###...###", ".#######.", "...###..."], mix: STD },
+    { level: "monsters", id: "b-betoverd", name: "Het betoverde eiland", description: "Alles op één eiland: Dwaalbossen, een reus, vulkanen en de Piratenburcht.", seed: 611,
+      rows: ["..#####..", ".#B###V#.", "#########", "####R####", "########P", ".#V###B#.", "...###..."], mix: STD },
+    { level: "monsters", id: "b-monsterwereld", name: "Monsterwereld", description: "Een enorm eiland vol gevaar: drie Dwaalbossen, drie reuzen, twee vulkanen en de Piratenburcht.", seed: 612,
+      rows: ["XX.####..XXX", "X.######..XX", "..##B####..X", ".####V####..", ".##R######P.", "#######B###.", ".####OO####.", ".###R###R##.", "..##V##B#..X", "X..######.XX", "XXX..##..XXX"], mix: STD },
     // ----- Makkelijk: één compact eiland, alles ruim aanwezig -----
     { level: "makkelijk", id: "m-baai", name: "De baai", description: "Eén eiland met een beschutte baai aan de zuidkant.", seed: 201,
       rows: [".#####.", "#######", "###.###", "##...##", ".#...#."], mix: STD },
@@ -477,6 +502,7 @@ const Scenarios = (() => {
 
   const LEVELS = [
     { id: "klassiek", name: "Klassiek" },
+    { id: "monsters", name: "Monsters" },
     { id: "makkelijk", name: "Makkelijk" },
     { id: "gevorderd", name: "Gevorderd" },
     { id: "extreem", name: "Extreem" },
