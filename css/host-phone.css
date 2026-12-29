@@ -13,13 +13,6 @@
 }
 .host, .host * { user-select: none; -webkit-user-select: none; }
 
-/* Joinen */
-.join { justify-content: center; background: radial-gradient(circle at 50% 40%, #1b3a4c, #111b26 75%); }
-.join h1 { font-family: Cinzel, Georgia, serif; color: #d6bf94; }
-.join label { color: #d6bf94; }
-.join input { background: #1e0c07; border: 2px solid #c9a24a; color: #f3d27a; }
-.join button { border: 2px solid #f0d48a; background: #d9b25a; color: #2a140a; font: 800 19px Cinzel, Georgia, serif; }
-
 /* Beurtbalk: vaste hoogte, zodat het bord niet verspringt als er een aanwijzing (max. 2 regels) bij komt */
 .turn-bar {
   box-sizing: content-box; height: 50px; gap: 8px; padding: max(4px, env(safe-area-inset-top)) 10px 4px;
