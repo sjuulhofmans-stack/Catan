@@ -8,11 +8,9 @@
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Alegreya+Sans:wght@500;700;800&display=swap">
-  <link rel="stylesheet" href="css/host.css?v=216">
+  <link rel="stylesheet" href="css/host.css?v=212">
   <!-- Computer: breed mahonie menu rechts. Zelfde media-query gebruikt js/host.js (WIDE) -->
-  <link id="css-desk" rel="stylesheet" href="css/host-desk.css?v=216" media="(orientation: landscape) and (min-width: 1200px) and (min-height: 560px)">
-  <!-- Telefoon en tablet: precies de andere schermen -->
-  <link rel="stylesheet" href="css/host-phone.css?v=216" media="not all and (orientation: landscape) and (min-width: 1200px) and (min-height: 560px)">
+  <link id="css-desk" rel="stylesheet" href="css/host-desk.css?v=183" media="(orientation: landscape) and (min-width: 1200px) and (min-height: 560px)">
 </head>
 <body>
   <main id="step-join" class="join">
@@ -65,12 +63,6 @@
 
     <footer class="controls">
       <div id="players" class="players" aria-label="Wie bouwt"></div>
-      <!-- Tabbladen op de telefoon (css/host-phone.css; op de computer staat alles open) -->
-      <div id="tabs" class="tabs">
-        <button type="button" data-tab="bouwen" class="on">Bouwen</button>
-        <button type="button" data-tab="ridders" class="tab-bb">Ridders</button>
-        <button type="button" data-tab="kaarten" disabled>Kaarten</button>
-      </div>
       <div id="tools" class="tools">
         <button type="button" data-tool="dorp" class="tool selected">
           <svg viewBox="-1 -1 2 2" aria-hidden="true"><path d="M-0.6,0.55 V-0.05 L0,-0.6 L0.6,-0.05 V0.55 Z"/></svg>Dorp</button>
@@ -110,7 +102,7 @@
         <div id="dev-grid" class="dev-grid"></div>
         <span id="dev-help" class="dev-help"></span>
         <div class="dev-actions">
-          <button id="btn-dev-cancel" type="button" class="dev-cancel">Sluiten</button>
+          <button id="btn-dev-cancel" type="button" class="dev-cancel">Annuleren</button>
           <button id="btn-dev-play" type="button" class="dev-play" disabled>Spelen</button>
         </div>
       </div>
@@ -152,7 +144,7 @@
   </section>
 
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-  <script src="js/host.js?v=216"></script>
+  <script src="js/host.js?v=217"></script>
   <script src="js/host-ghost.js?v=212"></script>
 </body>
 </html>
