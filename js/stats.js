@@ -1,0 +1,166 @@
+// Statistieken: het bord telt mee tijdens het spel, de knop in het zijmenu opent een kolom met vijf bladen
+// (Dobbel, Kaarten, Stelen, Bouwen, Tijd). Gekozen: optie 2 "Bladen", zie css/stats.css.
+//
+// Tellen: main.js roept roll/gains/missed/moved/stolen/boat aan; sync() (vanuit broadcastState) ziet zelf wanneer
+// een beurt begint en eindigt. Wat al op het bord staat (punten, stukken, kaarten) wordt pas bij het tekenen gelezen.
+// Bewaren: save() gaat mee in de autosave, start(saved) haalt het terug.
+// Kan het bord niet weten: handkaarten, ruilen, inleveren bij een 7. Van wie gestolen is, zegt de host (askSteal in main.js).
+const Stats = (() => {
+  const RES = ["hout", "wol", "graan", "steen", "erts"];
+  const EXTRA = ["goud", "papier", "doeken", "munten", "vis"]; // kolom pas als er zo'n kaart gevallen is
+  const LABEL = { goud: "naar keuze", vis: "vis" };
+  const TABS = ["Dobbel", "Kaarten", "Stelen", "Bouwen", "Tijd"];
+  // rolls: [stoel, rood, geel, gebeurtenis]; stolen: dief -> { slachtoffer: n }; time: stoel -> [ms samen, beurten, langste ms]
+  const fresh = () => ({ rolls: [], cards: {}, missed: {}, stolen: {}, rover: 0, pirate: 0, boats: 0, time: {} });
+  let D = fresh();
+  let run = null;         // lopende beurt: { key, seat, from }
+  let tab = 0, isOpen = false, timer = null, shown = "", old = {}, oldTab = -1;
+
+  // ---------- Tellen ----------
+  const add = (o, k, n = 1) => { o[k] = (o[k] ?? 0) + n; };
+  function start(saved) {
+    D = { ...fresh(), ...(saved ? JSON.parse(JSON.stringify(saved)) : {}) };
+    run = null;
+  }
+  const save = () => D;
+  const roll = (seat, red, yellow, event) => { D.rolls.push([seat, red, yellow, event ?? null]); };
+  const gains = (list) => { for (const c of list) add((D.cards[c.seat] ??= {}), c.type); };
+  const missed = (list) => { for (const c of list) add(D.missed, c.seat); };
+  const moved = (who) => { D[who]++; };
+  const stolen = (thief, victim) => add((D.stolen[thief] ??= {}), victim);
+  const boat = () => { D.boats++; };
+
+  function sync() {
+    const seat = gameStarted && (phase === "roll" || phase === "rolled") ? curSeat() : null;
+    const key = seat ? turnSerial : null;
+    if (key === (run?.key ?? null)) return;
+    if (run && gameStarted) {
+      const ms = Math.round(performance.now() - run.from), t = (D.time[run.seat] ??= [0, 0, 0]);
+      t[0] += ms; t[1]++; t[2] = Math.max(t[2], ms);
+    }
+    run = seat ? { key, seat, from: performance.now() } : null;
+  }
+
+  // ---------- Tekenen ----------
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const players = () => gameConfig?.players ?? [];
+  const each = (f) => players().map(f).join("");
+  const total = (o) => Object.values(o ?? {}).reduce((a, b) => a + b, 0);
+  const num = (k, v) => `<span><span data-k="${k}">${v}</span></span>`; // data-k: springt op als het getal verandert
+  const name = (p) => `<span class="st-name" style="--c:${p.color}"><span>${esc(p.name)}</span></span>`;
+  const fact = (k, v, label) => `<div><b${k ? ` data-k="${k}"` : ""}>${v}</b><span>${label}</span></div>`;
+  const facts = (list) => `<section><div class="st-facts${list.length > 3 ? " six" : ""}">${list.map((f) => fact(...f)).join("")}</div></section>`;
+  const section = (title, note, body, cls = "") => `<section class="${cls}"><h3>${title}<small>${note}</small></h3>${body}</section>`;
+  const clock = (ms) => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+  const cols = (n, first = "1.7fr", last = "") => `style="grid-template-columns:${first} repeat(${n}, 1fr) ${last}"`;
+
+  function bars(k, f, show = (v) => v) {
+    const top = Math.max(1, ...players().map((p) => f(p.seat)));
+    return `<div class="st-tb" style="grid-template-columns:6.2em 1fr 3.2em;column-gap:.5em">${each((p) => {
+      const v = f(p.seat);
+      return `${name(p)}<div class="st-bar"><i style="width:${(v / top) * 100}%"></i></div>${k ? num(k + p.seat, show(v)) : `<span>${show(v)}</span>`}`;
+    })}</div>`;
+  }
+
+  const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 3, 6, 2, 5, 8] };
+  const die = (n, bg, fg) => `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="1" width="22" height="22" rx="5" fill="${bg}"/>${PIPS[n].map((i) => `<circle cx="${6 + (i % 3) * 6}" cy="${6 + Math.floor(i / 3) * 6}" r="2.2" fill="${fg}"/>`).join("")}</svg>`;
+
+  const PAGES = [
+    function dobbel() {
+      const n = D.rolls.length, count = Array(13).fill(0);
+      for (const r of D.rolls) count[r[1] + r[2]]++;
+      const now = n ? D.rolls[n - 1][1] + D.rolls[n - 1][2] : 0, top = Math.max(4, n / 6, ...count) * 1.04;
+      const hist = count.slice(2).map((c, i) => {
+        const s = i + 2, want = (n * (6 - Math.abs(7 - s))) / 36;
+        return `<div${s === now ? ' class="now"' : ""} title="${s}: ${c} keer gegooid, verwacht ${want.toFixed(1).replace(".", ",")}"><span><span data-k="h${s}">${c}</span></span><span class="plot"><i style="height:${(c / top) * 100}%"></i>${n ? `<u style="bottom:${(want / top) * 100}%"></u>` : ""}</span><b>${s}</b></div>`;
+      }).join("");
+      const last = D.rolls.slice(-5).reverse().map((r) => `<span class="st-pair" title="${esc(playerBySeat(r[0])?.name ?? "")}: ${r[1] + r[2]}">${die(r[1], "#c22b2b", "#fff")}${die(r[2], "#f0c23c", "#2a140a")}</span>`).join("");
+      const since = n - 1 - D.rolls.map((r) => r[1] + r[2]).lastIndexOf(7);
+      const list = [["f7", count[7], "keer een 7"], ["fd", D.rolls.filter((r) => r[1] === r[2]).length, "keer dubbel"], ["fs", count[7] ? since : n, count[7] ? "worpen sinds de laatste 7" : "worpen, nog geen 7"]];
+      if (isBB()) {
+        const ev = (f) => D.rolls.filter((r) => r[3] && f(r[3])).length;
+        list.push(["fe", ev((e) => e === "schip"), "keer het schip"], ["fp", ev((e) => e !== "schip"), "keer een poort"],
+          ["fa", Barbarians.attacks, "aanvallen van de Noormannen"]);
+      }
+      return section("Elk getal", "", `<div class="st-hist">${hist}</div><div class="st-key"><u></u>wat je zou verwachten</div>`, "grow")
+        + section("Laatste worpen", "nieuwste links", `<div class="st-last">${last || "Nog niet gegooid"}</div>`) + facts(list);
+    },
+    function kaarten() {
+      const types = [...RES, ...EXTRA.filter((t) => players().some((p) => D.cards[p.seat]?.[t]))], many = types.length > 6;
+      return section("Kaarten van de tegels", "", `<div class="st-tb${many ? " many" : ""}" ${many ? cols(types.length, "5.2em", "3.5em") : cols(types.length, "1.8fr", "1.7fr")}><span></span>${types.map((t) => `<img src="${Cards.src(t)}" alt="${LABEL[t] ?? t}" title="${LABEL[t] ?? t}">`).join("")}<span class="st-tot">Totaal</span>${each((p) => name(p) + types.map((t) => num(`c${p.seat}${t}`, D.cards[p.seat]?.[t] ?? 0)).join("") + `<span class="st-tot"><span data-k="c${p.seat}">${total(D.cards[p.seat])}</span></span>`)}</div>`, "grow")
+        + section("Gemist door de struikrover", "hij stond op de tegel", bars("m", (s) => D.missed[s] ?? 0));
+    },
+    function stelen() {
+      const lost = (s) => players().reduce((n, p) => n + (D.stolen[p.seat]?.[s] ?? 0), 0);
+      const list = [["f7", D.rolls.filter((r) => r[1] + r[2] === 7).length, "keer een 7"], ["fr", D.rover, "keer struikrover verzet"]];
+      if (isBB()) list.push(["fz", D.pirate, "keer zeerover verzet"]);
+      else list.push(["fk", players().reduce((n, p) => n + DevCards.knightsOf(p.seat), 0), "ridders gespeeld"]);
+      return section("Wie stal van wie", "rij stal van kolom", `<div class="st-tb" ${cols(players().length, "2fr", "1.5fr")}><span></span>${each((p) => `<b class="st-head" style="--c:${p.color}" title="${esc(p.name)}">${esc([...p.name][0] ?? "?")}</b>`)}<span class="st-tot">Totaal</span>${each((p) => name(p) + each((v) => (v === p ? '<span class="st-none">–</span>' : num(`s${p.seat}${v.seat}`, D.stolen[p.seat]?.[v.seat] ?? 0))) + `<span class="st-tot"><span data-k="s${p.seat}">${total(D.stolen[p.seat])}</span></span>`)}</div>`, "grow")
+        + section("Bestolen", "kaarten kwijt aan anderen", bars("l", lost)) + facts(list);
+    },
+    function bouwen() {
+      const n = (seat, kind) => [...builds.values()].filter((b) => b.seat === seat && b.kind === kind).length;
+      const all = (f) => players().reduce((a, p) => a + f(p.seat), 0);
+      const kinds = [["dorpen", (s) => n(s, "dorp")], ["steden", (s) => n(s, "stad")], ["straten", (s) => n(s, "straat")]];
+      if (all((s) => n(s, "boot"))) kinds.push(["boten", (s) => n(s, "boot")]);
+      if (isBB()) kinds.push(["ridders", (s) => [...knights.values()].filter((k) => k.seat === s).length]);
+      const dev = DevCards.info(), played = (id) => dev.filter((c) => !id || c.id === id).reduce((a, c) => a + c.total - c.left, 0);
+      const list = isBB()
+        ? [["bi", all((s) => (improvements.get(s) ?? []).reduce((a, b) => a + b, 0)), "stads­verbeteringen"], ["bw", all(wallCount), "stadsmuren"], ["bm", metros.filter(Boolean).length, "metropolen"]]
+        : [["bd", played(), "ontwikkelings­kaarten"], ["bk", played("ridder"), "waarvan ridders"], ["bs", all((s) => n(s, "straat")), "straten samen"]];
+      const found = Treasures.list.filter((t) => t.found).length;
+      if (found || D.boats) list.push(["bt", found, "schatten gevonden"], ["bo", D.boats, "boten gepakt door de Kraken"]);
+      return section("Punten", "", bars("p", pointsOf))
+        + section("Op het bord", "", `<div class="st-tb" ${cols(kinds.length, "1.8fr")}><span></span>${kinds.map(([k]) => `<small>${k}</small>`).join("")}${each((p) => name(p) + kinds.map(([k, f]) => num(`b${k}${p.seat}`, f(p.seat))).join(""))}</div>`, "grow") + facts(list);
+    },
+    function tijd() {
+      const live = (s) => (run?.seat === s ? performance.now() - run.from : 0); // de lopende beurt telt door
+      const t = (s) => D.time[s] ?? [0, 0, 0];
+      return section("Gemiddeld per beurt", "minuten", bars("", (s) => (t(s)[1] ? t(s)[0] / t(s)[1] : live(s)), clock))
+        + section("Langste beurt", "minuten", bars("", (s) => Math.max(t(s)[2], live(s)), clock), "grow")
+        + section("Totaal aan de beurt", "minuten", bars("", (s) => t(s)[0] + live(s), clock));
+    },
+  ];
+
+  const el = document.getElementById("stats"), body = el.querySelector(".st-body"), info = el.querySelector(".st-top small");
+  const tabs = el.querySelector(".st-tabs");
+  tabs.innerHTML = TABS.map((t, i) => `<button type="button" data-tab="${i}">${t}</button>`).join("");
+
+  function render() {
+    if (!isOpen || !gameConfig) return;
+    const ms = Object.values(D.time).reduce((a, t) => a + t[0], 0) + (run ? performance.now() - run.from : 0), min = Math.floor(ms / 60000);
+    info.textContent = `Worp ${D.rolls.length} · ${Math.floor(min / 60)}:${String(min % 60).padStart(2, "0")} uur`;
+    const html = PAGES[tab]();
+    if (html === shown) return;
+    shown = html;
+    body.innerHTML = html;
+    const now = {};
+    for (const n of body.querySelectorAll("[data-k]")) {
+      const k = n.dataset.k;
+      now[k] = n.textContent;
+      if (oldTab === tab && k in old && old[k] !== now[k]) n.classList.add("st-pop");
+    }
+    old = now; oldTab = tab;
+  }
+
+  function setTab(i) {
+    tab = i;
+    for (const b of tabs.children) b.setAttribute("aria-pressed", String(Number(b.dataset.tab) === i));
+    render();
+  }
+
+  // Open blijft open tot ×, Esc of het menu; elke halve seconde bijwerken, dicht kost het niets
+  function setOpen(on) {
+    if (on === isOpen) return;
+    isOpen = on;
+    el.classList.toggle("open", on);
+    clearInterval(timer);
+    if (on) { shown = ""; oldTab = -1; render(); timer = setInterval(render, 500); }
+  }
+  tabs.addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (b) { setTab(Number(b.dataset.tab)); b.blur(); } }); // blur: spatie blijft de dobbelknop
+  document.getElementById("stats-close").addEventListener("click", (e) => { e.currentTarget.blur(); setOpen(false); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") setOpen(false); });
+  setTab(0);
+
+  return { start, save, roll, gains, missed, moved, stolen, boat, sync, setOpen, setTab, get isOpen() { return isOpen; } };
+})();

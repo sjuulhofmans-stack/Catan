@@ -171,6 +171,8 @@ body.exp-bb #btn-undo { order: 14; }
 /* Na een 7: struikrover of zeerover verzetten */
 .rover-panel { gap: calc(18 * var(--u)); padding: calc(24 * var(--u)); border: calc(3 * var(--u)) solid #d8463b; border-radius: calc(10 * var(--u)); background: var(--dark); }
 .rover-art { display: block; height: calc(150 * var(--u)); }
+.steal-opts { gap: calc(12 * var(--u)); }
+.steal-btn { height: calc(64 * var(--u)); min-height: 0; font-size: calc(22 * var(--u)); }
 .rover-title { font-size: calc(30 * var(--u)); color: #ffc0b5; }
 .rover-pick { font-size: calc(22 * var(--u)); }
 

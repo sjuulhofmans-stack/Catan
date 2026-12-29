@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="css/cities.css?v=165">
   <link rel="stylesheet" href="css/updates.css?v=186">
   <link rel="stylesheet" href="css/autosave.css?v=200">
+  <link rel="stylesheet" href="css/stats.css?v=219">
   <link rel="stylesheet" href="css/phone.css?v=209">
 </head>
 <body>
@@ -311,6 +312,7 @@
       <p class="side-menu-title">Menu</p>
       <button id="btn-home" type="button">Hoofdmenu</button>
       <button type="button" class="btn-fullscreen">Fullscreen</button>
+      <button id="btn-stats" type="button">Statistieken</button>
       <button id="btn-debug" type="button">Coördinaten</button>
       <!-- Telefoon weggevallen? Opnieuw scannen; een nieuwe telefoon neemt de plek van de oude over.
            Dobbel-QR alleen als er met dobbeltelefoons gespeeld wordt (side-dice). -->
@@ -330,6 +332,16 @@
         <p class="side-host-code">Room <b id="side-room-code">····</b></p>
       </div>
     </nav>
+
+    <!-- Statistieken (js/stats.js): kolom links, open via het zijmenu -->
+    <aside id="stats" class="st-panel" aria-label="Statistieken">
+      <div class="st-top">
+        <h2>Statistieken</h2><small></small>
+        <button id="stats-close" type="button" aria-label="Statistieken sluiten"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M4 4 16 16M16 4 4 16"/></svg></button>
+      </div>
+      <div class="st-tabs"></div>
+      <div class="st-body"></div>
+    </aside>
 
     <!-- Bevestiging: terug naar hoofdmenu -->
     <div id="confirm-home" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
@@ -372,7 +384,7 @@
   <script src="js/weather.js?v=179"></script>
   <script src="js/tile-life.js?v=179"></script>
   <script src="js/mist.js?v=179"></script>
-  <script src="js/cards.js?v=200"></script>
+  <script src="js/cards.js?v=219"></script>
   <script src="js/devcards.js?v=200"></script>
   <script src="js/treasures.js?v=200"></script>
   <script src="js/lobby.js?v=200"></script>
@@ -387,9 +399,10 @@
   <script src="js/dwaalbos.js?v=175"></script>
   <script src="js/reus.js?v=200"></script>
   <script src="js/burcht.js?v=200"></script>
-  <script src="js/main.js?v=216"></script>
-  <script src="js/autosave.js?v=200"></script>
-  <script src="js/updates-data.js?v=214"></script>
+  <script src="js/stats.js?v=219"></script>
+  <script src="js/main.js?v=219"></script>
+  <script src="js/autosave.js?v=219"></script>
+  <script src="js/updates-data.js?v=219"></script>
   <script src="js/updates.js?v=186"></script>
   <script src="js/stress-test.js?v=195"></script>
   <script src="js/fit.js?v=209"></script>

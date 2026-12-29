@@ -8,9 +8,9 @@
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Alegreya+Sans:wght@500;700;800&display=swap">
-  <link rel="stylesheet" href="css/host.css?v=218">
+  <link rel="stylesheet" href="css/host.css?v=219">
   <!-- Computer: breed mahonie menu rechts. Zelfde media-query gebruikt js/host.js (WIDE) -->
-  <link id="css-desk" rel="stylesheet" href="css/host-desk.css?v=218" media="(orientation: landscape) and (min-width: 1200px) and (min-height: 560px)">
+  <link id="css-desk" rel="stylesheet" href="css/host-desk.css?v=219" media="(orientation: landscape) and (min-width: 1200px) and (min-height: 560px)">
   <!-- Telefoon en tablet: precies de andere schermen -->
   <link rel="stylesheet" href="css/host-phone.css?v=218" media="not all and (orientation: landscape) and (min-width: 1200px) and (min-height: 560px)">
 </head>
@@ -131,6 +131,8 @@
         <svg id="rover-art" class="rover-art" viewBox="-0.7 -0.7 1.4 1.4" aria-hidden="true"></svg>
         <span id="rover-title" class="rover-title">Struikrover verzetten</span>
         <span id="rover-pick" class="rover-pick">Tik een tegel aan</span>
+        <!-- Na het verzetten: van wie is er gestolen? (voor de statistieken op het bord) -->
+        <div id="steal-opts" class="steal-opts" hidden></div>
         <button id="btn-rover-ok" type="button" class="rover-ok" disabled>Bevestigen</button>
       </div>
     </footer>
@@ -152,7 +154,7 @@
   </section>
 
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-  <script src="js/host.js?v=218"></script>
+  <script src="js/host.js?v=219"></script>
   <script src="js/host-ghost.js?v=212"></script>
 </body>
 </html>

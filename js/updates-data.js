@@ -5,6 +5,11 @@
 // Het versienummer rekent updates.js zelf uit (onderste blok = versie 1).
 // Geschreven voor de vrienden die meespelen: gewone taal, geen techniek.
 window.UPDATES = [
+  { d: "2026-12-29", t: "Statistieken", w: "Het bord telt tijdens het spel alles mee, live te zien in het zijmenu.", p: [
+    "Welke getallen er vallen, en hoe vaak je dat zou verwachten",
+    "Kaarten per speler en per soort, en wat de struikrover tegenhield",
+    "Wie er van wie steelt: de host tikt na het verzetten aan van wie",
+    "Punten, bouwwerken en hoe lang iedereen over zijn beurt doet"] },
   { d: "2026-12-28", t: "De Kraken en de Piratenburcht", w: "Twee nieuwe gevaren op zee, en een potje kun je nu bewaren.", p: [
     "De Kraken: wie dubbel gooit, stuurt hem op de boten van een ander af",
     "De Piratenburcht: een vesting aan de kust met een kanon dat tegels kapotschiet, te vinden in de kaarteditor en als scenario",

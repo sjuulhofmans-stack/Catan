@@ -1,0 +1,102 @@
+/* Statistieken (js/stats.js): kolom links over het bord, open via het zijmenu.
+   Gekozen: optie 2 "Bladen" uit https://claude.ai/artifact/VXByy6KRAzDEby5M5pi3Bo
+   Maten in --m: 1 ontwerp-px van een scherm van 720 hoog. Mahonie en goud, zoals de menuschermen. */
+.st-panel {
+  --m: calc(min(100vh, 100vw * 0.5625) / 720);
+  --text: #f3e3c0; --dim: #d6bf94; --gold: #e2c06c; --line: #c9a24a; --card: #2c110a; --card-line: #7a5a26;
+  position: absolute; left: 0; top: 0; bottom: 0; z-index: 11;
+  box-sizing: border-box;
+  width: calc(460 * var(--m));
+  padding: calc(16 * var(--m)) calc(18 * var(--m));
+  display: flex; flex-direction: column; gap: calc(10 * var(--m));
+  overflow: hidden;
+  color: var(--text);
+  font: 400 calc(15 * var(--m)) / 1.3 system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+  background: linear-gradient(160deg, #57261a, #3a170e);
+  border-right: calc(3 * var(--m)) solid var(--line);
+  box-shadow: calc(12 * var(--m)) 0 calc(40 * var(--m)) rgba(0, 0, 0, 0.5);
+  transform: translateX(-108%); visibility: hidden;
+  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.3, 1), visibility 0s linear 0.35s;
+}
+.st-panel.open { transform: none; visibility: visible; transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.3, 1), visibility 0s; }
+.st-panel * { box-sizing: border-box; min-width: 0; }
+.st-panel button { color: var(--text); font-family: Cinzel, Georgia, serif; cursor: pointer; }
+.st-panel button:focus-visible { outline: calc(3 * var(--m)) solid #fff3c4; outline-offset: calc(-3 * var(--m)); }
+
+.st-top { flex: none; display: flex; align-items: center; gap: calc(10 * var(--m)); }
+.st-top h2 { flex: 1; margin: 0; font: 800 calc(23 * var(--m)) / 1 Cinzel, Georgia, serif; color: var(--gold); }
+.st-top small { font-size: calc(14 * var(--m)); color: var(--dim); white-space: nowrap; }
+.st-top button { width: calc(40 * var(--m)); height: calc(40 * var(--m)); padding: 0; display: grid; place-items: center; background: #4a1f13; border: calc(2 * var(--m)) solid var(--line); border-radius: calc(6 * var(--m)); }
+.st-top button:hover { background: #5e2a1a; }
+.st-top svg { width: 50%; }
+
+.st-tabs { flex: none; display: grid; grid-template-columns: repeat(5, 1fr); border: calc(2 * var(--m)) solid var(--line); border-radius: calc(6 * var(--m)); overflow: hidden; }
+.st-tabs button { height: calc(48 * var(--m)); padding: 0; border: 0; border-left: 1px solid var(--line); border-radius: 0; background: var(--card); font-weight: 700; font-size: calc(13.5 * var(--m)); }
+.st-tabs button:first-child { border-left: 0; }
+.st-tabs button:hover { background: #4a1f13; }
+.st-tabs button[aria-pressed="true"] { background: #d9b25a; color: #2a140a; }
+
+.st-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: calc(10 * var(--m)); }
+.st-body section { flex: none; display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--card-line); border-radius: calc(6 * var(--m)); padding: calc(9 * var(--m)) calc(12 * var(--m)); }
+.st-body section.grow { flex: 1 1 auto; }
+.st-body h3 { margin: 0 0 calc(6 * var(--m)); display: flex; justify-content: space-between; align-items: baseline; gap: calc(8 * var(--m)); font: 700 calc(16 * var(--m)) / 1.2 Cinzel, Georgia, serif; }
+.st-body h3 small { font: 400 calc(13.5 * var(--m)) / 1.2 system-ui, sans-serif; color: var(--dim); }
+
+/* Staafjes per getal, met een witte streep op de verwachte hoogte */
+.st-hist { flex: 1; min-height: calc(120 * var(--m)); display: grid; grid-template-columns: repeat(11, 1fr); gap: calc(4 * var(--m)); text-align: center; }
+.st-hist > div { display: flex; flex-direction: column; font-size: calc(16 * var(--m)); line-height: 1.25; }
+.st-hist .plot { flex: 1; position: relative; border-bottom: 1px solid var(--card-line); }
+.st-hist i { position: absolute; left: 0; right: 0; bottom: 0; background: #b98f3e; border-radius: calc(4 * var(--m)) calc(4 * var(--m)) 0 0; }
+.st-hist u { position: absolute; left: 0; right: 0; height: calc(2 * var(--m)); background: #fff; opacity: 0.8; }
+.st-hist b { font: 800 calc(17 * var(--m)) / 1.4 Cinzel, Georgia, serif; }
+.st-hist .now i { background: #ffe08a; }
+.st-hist .now b { color: #ffe08a; }
+.st-key { margin-top: calc(4 * var(--m)); display: flex; align-items: center; gap: calc(6 * var(--m)); color: var(--dim); font-size: calc(13.5 * var(--m)); }
+.st-key u { width: calc(16 * var(--m)); height: calc(2 * var(--m)); background: #fff; }
+.st-last { min-height: calc(30 * var(--m)); display: flex; align-items: center; gap: calc(14 * var(--m)); color: var(--dim); }
+.st-pair { display: flex; gap: calc(2 * var(--m)); }
+.st-pair svg { width: calc(30 * var(--m)); height: calc(30 * var(--m)); }
+
+/* Tabel: naam links, cijfers rechts uitgelijnd */
+.st-tb { flex: 1; display: grid; align-items: center; row-gap: calc(12 * var(--m)); column-gap: calc(4 * var(--m)); text-align: right; font-size: calc(18 * var(--m)); }
+.st-tb small { font-size: calc(15 * var(--m)); color: var(--dim); }
+.st-tb img { height: calc(44 * var(--m)); margin-left: auto; border-radius: calc(2 * var(--m)); display: block; }
+.st-name { display: flex; align-items: center; gap: calc(7 * var(--m)); font-weight: 700; text-align: left; }
+.st-name::before { content: ""; flex: none; width: calc(12 * var(--m)); height: calc(14 * var(--m)); background: var(--c); clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
+.st-name span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.st-tot { font: 800 calc(18 * var(--m)) / 1.3 Cinzel, Georgia, serif; color: var(--gold); }
+.st-tb .st-head { justify-self: end; border-bottom: calc(3 * var(--m)) solid var(--c); }
+.st-none { color: #a48d68; }
+/* Veel soorten (vis, goud, handelsgoederen): smallere kolommen */
+.st-tb.many { font-size: calc(16 * var(--m)); column-gap: calc(2 * var(--m)); }
+.st-tb.many img { width: 100%; height: calc(36 * var(--m)); object-fit: contain; object-position: right; }
+.st-tb.many .st-tot { font-size: calc(15 * var(--m)); }
+.st-tb.many .st-name { gap: calc(4 * var(--m)); font-size: calc(15 * var(--m)); }
+.st-bar { height: calc(12 * var(--m)); background: #1e0c07; border-radius: calc(4 * var(--m)); }
+.st-bar i { display: block; height: 100%; background: #b98f3e; border-radius: 0 calc(4 * var(--m)) calc(4 * var(--m)) 0; }
+
+.st-facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(8 * var(--m)) calc(10 * var(--m)); }
+.st-facts b { display: block; font: 800 calc(27 * var(--m)) / 1.15 Cinzel, Georgia, serif; color: var(--gold); }
+.st-facts span { display: block; font-size: calc(13.5 * var(--m)); line-height: 1.2; color: var(--dim); }
+
+.st-pop { display: inline-block; animation: st-pop 0.9s; }
+.st-facts .st-pop { display: block; transform-origin: 0 50%; }
+@keyframes st-pop { 25% { transform: scale(1.25); color: #fff3c4; } }
+
+/* Telefoon staand: kolom over de volle breedte */
+@media (max-aspect-ratio: 4/5) and (max-width: 600px) {
+  .st-panel { --m: min(100vw / 460, 100svh / 720); width: 100%; border-right: 0; }
+}
+/* Telefoon liggend: volle breedte, vakken naast elkaar */
+@media (max-height: 500px) and (min-aspect-ratio: 4/5) {
+  .st-panel { --m: min(100svh / 410, 100vw / 800); width: 100%; border-right: 0; padding: calc(10 * var(--m)) calc(16 * var(--m)); }
+  .st-tabs button { height: calc(40 * var(--m)); }
+  .st-body { flex-direction: row; }
+  .st-body section, .st-body section.grow { flex: 1 1 0; }
+  .st-body section.grow { flex-grow: 1.7; }
+  .st-facts { grid-template-columns: 1fr; }
+  .st-facts.six { grid-template-columns: 1fr 1fr; }
+  .st-last { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) { .st-panel, .st-panel.open { transition: none; } .st-pop { animation: none; } }

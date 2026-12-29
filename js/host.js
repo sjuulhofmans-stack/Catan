@@ -198,6 +198,7 @@ function onMessage(msg) {
       rover = msg.rover || { tile: null, choosing: false };
       if (!roverActive()) { roverPick = null; piratePick = null; }
       { const step = kraken?.step; kraken = msg.kraken || null; if (kraken?.step !== step) krakenChoice = null; } // Kraken: zeevak of boot kiezen
+      steal = msg.steal || null;
       roverSent = false;
       devBusy = Boolean(msg.devBusy);
       barbarians = msg.barbarians || null; // Burchten en Barbaren: Noormannenspoor { pos, attacks }
@@ -647,7 +648,9 @@ const roverActive = () => Boolean(rover.choosing || rover.pirateChoosing);
 let kraken = null;         // Kraken: { hex, busy, step: "vak"|"boot"|null, keys, prey, options }
 let krakenChoice = null;   // gekozen zeevak ("q,r") of boot (rand-id), nog niet bevestigd
 const krakenActive = () => Boolean(kraken?.step);
-const choosingNow = () => roverActive() || krakenActive(); // paneel "verzetten" in plaats van het gereedschap
+let steal = null;          // stoelen waarvan gestolen kan zijn (net struikrover of zeerover verzet), null = geen vraag
+const stealActive = () => Boolean(steal) && !roverActive() && !krakenActive();
+const choosingNow = () => roverActive() || krakenActive() || stealActive(); // paneel "verzetten" in plaats van het gereedschap
 let roverSent = false;     // bevestigd, wacht op het bord
 let turnNo = null;         // beurtnummer van het bord: weghalen kan alleen wat deze beurt gebouwd is
 
@@ -971,7 +974,11 @@ function renderRover() {
 
   // Paneel in plaats van het gereedschap
   renderPanels();
+  const asking = stealActive();
+  $("steal-opts").hidden = !asking;
+  $("btn-rover-ok").hidden = asking;
   if (krakenActive()) { krakenPanel(); renderTurn(); return; }
+  if (asking) { stealPanel(); renderTurn(); return; }
   $("rover-art").innerHTML = ppick || (pirateChoosing && !choosing) ? PIRATE_ICON : ROVER_ICON;
   $("rover-title").textContent = pirateChoosing ? (choosing ? "Struikrover of zeerover" : "Zeerover verzetten") : "Struikrover verzetten";
   $("rover-pick").textContent = pick
@@ -981,6 +988,28 @@ function renderRover() {
   $("btn-rover-ok").disabled = !(pick || ppick) || roverSent;
   $("btn-rover-ok").textContent = roverSent ? (ppick ? "Zeerover vaart…" : "Struikrover springt…") : "Bevestigen";
   renderTurn();
+}
+
+// Net verzet: van wie is er gestolen? Eén knop per speler die daar woont, en Niemand (geen kaarten, of niet gestolen)
+function stealPanel() {
+  $("rover-art").innerHTML = ROVER_ICON;
+  $("rover-title").textContent = "Van wie gestolen?";
+  $("rover-pick").textContent = "Telt mee in de statistieken";
+  $("steal-opts").replaceChildren(...[...steal, null].map((seat) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "steal-btn";
+    b.textContent = seat ? board.players.find((p) => p.seat === seat)?.name ?? "?" : "Niemand";
+    if (seat) { b.style.setProperty("--c", colorOf(seat)); b.style.setProperty("--t", outlineOf(colorOf(seat))); }
+    b.addEventListener("click", () => {
+      if (!send({ type: "steal", seat })) return;
+      navigator.vibrate?.(20);
+      steal = null;
+      renderRover();
+      renderTools();
+    });
+    return b;
+  }));
 }
 
 // Tik: dichtstbijzijnde landtegel (struikrover) of, als de zeerover ook mag, zeevak
@@ -1529,6 +1558,7 @@ function onTap(e) {
     return;
   }
   if (started && krakenActive()) { krakenTap(p); return; } // dubbel gegooid: eerst de Kraken
+  if (started && stealActive()) { flash("Kies eerst van wie er gestolen is, of Niemand"); return; }
   if (started && roverActive()) { roverTap(p); return; } // na een 7: eerst de struikrover (of de zeerover)
   if (progTap(p)) return; // voortgangskaart met een plek op het bord
   const built = (id) => builds.find((b) => b.id === id);
