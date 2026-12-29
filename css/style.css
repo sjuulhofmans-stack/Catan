@@ -940,71 +940,78 @@ body:has(.rover-hint.show) .test-controls { filter: opacity(0); pointer-events: 
 #startfx { z-index: 8; } /* "Start het spel!" boven de beurtwissel en de spelersvakken */
 
 /* ---------- Testbord-knop (onderin het midden) ---------- */
+/* Mahonie plaquette met de speler (zeshoekje in zijn kleur) en een gouden knop. Maten in --u, zodat
+   een staand scherm (css/phone.css) alles in één keer groter maakt. */
 .test-controls {
+  --u: 1vmin;
   position: absolute;
   right: var(--gutter);
   top: 50%;
   transform: translateY(-50%); /* rechts in het midden, tussen de twee spelersvakken: vrij van het bord */
-  width: 28vmin;
+  box-sizing: border-box;
+  width: calc(28 * var(--u));
+  padding: calc(1.7 * var(--u));
   z-index: 5;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 1vmin;
+  gap: calc(1.1 * var(--u));
+  background: linear-gradient(160deg, #57261a, #3a170e);
+  border: calc(0.4 * var(--u)) solid #c9a24a;
+  border-radius: calc(1.3 * var(--u));
+  box-shadow: inset 0 0 0 calc(0.5 * var(--u)) #3a170e, inset 0 0 0 calc(0.62 * var(--u)) #8f6c2c, 0 calc(1.5 * var(--u)) calc(4 * var(--u)) rgba(0, 0, 0, 0.55);
   animation: fade-in 1s ease both 2.4s;
 }
+.test-controls[hidden] { display: none; }
 
 .test-turn {
   margin: 0;
-  width: 100%;
-  font-size: 2.2vmin;
-  color: var(--muted);
-  text-align: center;
-  white-space: nowrap;       /* lange naam: afkappen, niet afbreken (anders schuift de knop) */
-  overflow: hidden;
-  text-overflow: ellipsis;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(0.8 * var(--u));
+  height: calc(2.6 * var(--u));
+  font-size: calc(1.9 * var(--u));
+  color: #f3e3c0;
 }
+.test-turn::before {
+  content: "";
+  flex: none;
+  width: calc(2.3 * var(--u));
+  height: calc(2 * var(--u));
+  background: var(--c, #d6bf94);
+  clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
+  transition: background 0.4s;
+}
+.test-turn span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } /* lange naam: afkappen */
 
 /* Vaste maat: de tekst past zich aan de knop aan, nooit andersom */
 #btn-test-action {
+  position: relative;
   width: 100%;
-  height: 11vmin;
-  padding: 0 1.5vmin;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.4vmin;
+  height: calc(11 * var(--u));
+  padding: 0;
   overflow: hidden;
-  font-size: 3.2vmin;
-  font-weight: 800;
-  border: none;
-  border-radius: 1.6vmin;
-  background: var(--accent);
-  color: #1a1a1a;
-  transition: background 0.4s, opacity 0.3s, transform 0.1s;
+  font: 800 calc(2.5 * var(--u)) / 1.15 Cinzel, Georgia, serif;
+  color: #2a140a;
+  background: #d9b25a;
+  border: calc(0.28 * var(--u)) solid #f0d48a;
+  border-radius: calc(0.8 * var(--u));
+  box-shadow: inset 0 calc(-0.45 * var(--u)) 0 #a5812f;
+  cursor: pointer;
+  transition: transform 0.1s;
 }
-
-#btn-test-action .btn-label {
-  display: block;
-  width: 100%;
-  font-size: 3vmin;
-  line-height: 1.15;
-  white-space: nowrap;
-  overflow: hidden;
-}
-
-#btn-test-action .btn-sub {
-  display: block;
-  height: 2.2vmin;           /* altijd ruimte, ook als hij leeg is: de hoofdtekst springt niet */
-  font-size: 1.9vmin;
-  font-weight: 600;
-  line-height: 2.2vmin;
-  white-space: nowrap;
-}
-
+#btn-test-action:hover { background: #e6c26d; }
 #btn-test-action:active:not(:disabled) { transform: scale(0.96); }
-#btn-test-action:disabled { cursor: default; } /* kleur: blok "knoppen nooit doorzichtig" onderaan */
+#btn-test-action:focus-visible { outline: calc(0.4 * var(--u)) solid #fff3c4; outline-offset: calc(0.3 * var(--u)); }
+#btn-test-action:disabled { opacity: 1; background: #3d3733; color: #a89d92; border-color: #5a524c; box-shadow: none; cursor: default; }
+#btn-test-action .btn-label { display: block; white-space: nowrap; }
+/* Onder de hoofdtekst, los van de opmaak: die blijft zo altijd in het midden staan */
+#btn-test-action .btn-sub {
+  position: absolute;
+  left: 0; right: 0; top: 63%;
+  padding: 0 calc(0.6 * var(--u));
+  font: 600 calc(1.6 * var(--u)) / 1.12 system-ui, "Segoe UI", sans-serif;
+}
 
 /* ---------- Bevestigingsvenster ---------- */
 .modal-backdrop {
@@ -1084,13 +1091,6 @@ body:has(.rover-hint.show) .test-controls { filter: opacity(0); pointer-events: 
 
 .modal-actions button:not(.danger):hover {
   background: var(--btn-hover);
-}
-
-#btn-test-action:disabled {
-  opacity: 1;
-  background: var(--btn-disabled-bg) !important; /* wint van de spelerskleur die JS inline zet */
-  color: var(--btn-disabled-text) !important;
-  border-color: var(--btn-disabled-bg);
 }
 
 /* ---------- Logo in het startmenu ---------- */

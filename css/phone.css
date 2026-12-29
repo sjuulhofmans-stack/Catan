@@ -199,9 +199,10 @@
 
 /* ---------- Het bord op een staand scherm: dobbelknop onder het eiland i.p.v. over de tegels ---------- */
 @media (max-aspect-ratio: 4/5) {
-  .test-controls { top: auto; bottom: 10vmin; right: auto; left: 50%; transform: translateX(-50%); width: 48vmin; }
-  .test-turn { font-size: 3.6vmin; }
-  #btn-test-action { height: 14vmin; }
-  #btn-test-action .btn-label { font-size: 4.8vmin; line-height: 1.35; }
-  #btn-test-action .btn-sub { height: 3.4vmin; font-size: 2.9vmin; line-height: 3.4vmin; }
+  .test-controls { top: auto; bottom: 9vmin; right: auto; left: 50%; transform: translateX(-50%); --u: 1.75vmin; }
+  #btn-test-action { height: calc(9 * var(--u)); }
+  #btn-test-action .btn-sub { font-size: calc(1.4 * var(--u)); }
 }
+
+/* Telefoon liggend: plaquette groter, anders is de tekst niet te lezen */
+@media (max-height: 500px) and (min-aspect-ratio: 4/5) { .test-controls { --u: 1.4vmin; } }

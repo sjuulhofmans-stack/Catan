@@ -2334,20 +2334,13 @@ function broadcastState() {
 // ---------- Testbord: dezelfde knop als op de telefoon, onderin het scherm ----------
 let testCountdown = null;
 
-function textOn(hex) {
-  const n = parseInt(hex.slice(1), 16);
-  const lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
-  return lum > 0.6 ? "#1a1a1a" : "#ffffff";
-}
-
 function renderTestControls() {
   clearTimeout(testCountdown);
   if ($("test-controls").hidden) return;
   const btn = $("btn-test-action");
   const p = currentPlayer();
-  $("test-turn").textContent = p ? `${p.name} is aan de beurt` : "";
-  btn.style.background = p ? p.color : "";
-  btn.style.color = p ? textOn(p.color) : "";
+  $("test-turn").firstElementChild.textContent = p ? `${p.name} is aan de beurt` : "";
+  $("test-controls").style.setProperty("--c", p ? p.color : "#d6bf94");
 
   const left = Math.ceil((lockUntil - Date.now()) / 1000);
   const st = setupStatus();
