@@ -520,61 +520,6 @@ body.game-started .bb-ov.bb-attack { animation: fade-in 0s forwards, bb-shake 0.
   box-shadow: 0 0 0 calc(1.5 * var(--u)) #1a0d06, 0 0 0 calc(2.6 * var(--u)) rgba(217, 174, 72, 0.7);
 }
 
-/* ---------- Zijmenu (links) ---------- */
-.side-menu {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 10;
-  width: 28vmin;
-  padding: 4vmin 2.5vmin;
-  display: flex;
-  flex-direction: column;
-  gap: 1.5vmin;
-  background: rgba(12, 15, 13, 0.94);
-  border-right: 1px solid rgba(255, 255, 255, 0.15);
-  box-shadow: 0 0 6vmin rgba(0, 0, 0, 0.8);
-  transform: translateX(-100%);
-  transition: transform 0.35s cubic-bezier(0.2, 0.7, 0.2, 1);
-}
-
-.side-menu.open { transform: translateX(0); }
-
-/* Host-QR onderin het zijmenu: opnieuw joinen als de hosttelefoon is weggevallen */
-.side-host { margin-top: auto; display: flex; flex-direction: column; gap: 1vmin; }
-.side-host[hidden] { display: none; }
-/* Met dobbeltelefoons: hun QR naast die van de host, het menu wordt breder */
-.side-menu.wide:has(#side-host:not([hidden])) { width: 52vmin; }
-.side-qr-block .side-menu-title { letter-spacing: 0.08em; white-space: nowrap; }
-.side-qr-row { display: flex; gap: 2vmin; }
-.side-qr-block { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 1vmin; }
-.side-qr-block[hidden] { display: none; }
-.qr.qr-side { width: 100%; height: auto; aspect-ratio: 1; padding: 1.2vmin; box-sizing: border-box; }
-.side-host-code { margin: 0; font-size: 2vmin; color: var(--muted); }
-.side-host-code b { color: #fff; letter-spacing: 0.15em; }
-.side-host-state { margin: 0; font-size: 1.9vmin; color: #ff8a80; }
-.side-host-state.ok { color: #9be39b; }
-
-.side-menu-title {
-  margin: 0 0 1vmin;
-  font-size: 2vmin;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.side-menu button {
-  font-size: 2.4vmin;
-  text-align: left;
-  padding: 1.4vmin 2vmin;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 1vmin;
-}
-
-.side-menu button:hover { background: rgba(255, 255, 255, 0.14); border-color: var(--accent); }
-
 /* ---------- Nummerfiches ---------- */
 #tokens { pointer-events: none; }
 .token { opacity: 0; }
@@ -1133,12 +1078,10 @@ body:has(.rover-hint.show) .test-controls { filter: opacity(0); pointer-events: 
   --btn-disabled-text: #7d8681;
 }
 
-.side-menu button,
 .modal-actions button:not(.danger) {
   background: var(--btn-bg);
 }
 
-.side-menu button:hover,
 .modal-actions button:not(.danger):hover {
   background: var(--btn-hover);
 }
