@@ -8,11 +8,11 @@
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Alegreya+Sans:wght@500;700;800&display=swap">
-  <link rel="stylesheet" href="css/host.css?v=219">
+  <link rel="stylesheet" href="css/host.css?v=224">
   <!-- Computer: breed mahonie menu rechts. Zelfde media-query gebruikt js/host.js (WIDE) -->
-  <link id="css-desk" rel="stylesheet" href="css/host-desk.css?v=219" media="(orientation: landscape) and (min-width: 1200px) and (min-height: 560px)">
+  <link id="css-desk" rel="stylesheet" href="css/host-desk.css?v=224" media="(orientation: landscape) and (min-width: 1200px) and (min-height: 560px)">
   <!-- Telefoon en tablet: precies de andere schermen -->
-  <link rel="stylesheet" href="css/host-phone.css?v=218" media="not all and (orientation: landscape) and (min-width: 1200px) and (min-height: 560px)">
+  <link rel="stylesheet" href="css/host-phone.css?v=224" media="not all and (orientation: landscape) and (min-width: 1200px) and (min-height: 560px)">
 </head>
 <body>
   <main id="step-join" class="join">
@@ -135,6 +135,15 @@
         <div id="steal-opts" class="steal-opts" hidden></div>
         <button id="btn-rover-ok" type="button" class="rover-ok" disabled>Bevestigen</button>
       </div>
+      <!-- Einde van het spel (js/winner.js op het bord): dezelfde knoppen als onder de kroon -->
+      <div id="win-panel" class="win-panel" hidden>
+        <span id="win-title" class="win-title"></span>
+        <span id="win-text" class="win-text"></span>
+        <div id="win-tabs" class="win-tabs" hidden></div>
+        <button id="win-stats" type="button" class="win-btn pri">Statistieken</button>
+        <button id="win-board" type="button" class="win-btn">Bord bekijken</button>
+        <button id="win-play" type="button" class="win-btn" hidden>Verder spelen</button>
+      </div>
     </footer>
 
     <!-- Instellingen (tandwiel in de beurtbalk): gelden voor het grote bord, het bord onthoudt ze -->
@@ -154,7 +163,7 @@
   </section>
 
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-  <script src="js/host.js?v=219"></script>
+  <script src="js/host.js?v=224"></script>
   <script src="js/host-ghost.js?v=212"></script>
 </body>
 </html>

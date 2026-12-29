@@ -176,6 +176,14 @@ body.exp-bb #btn-undo { order: 14; }
 .rover-title { font-size: calc(30 * var(--u)); color: #ffc0b5; }
 .rover-pick { font-size: calc(22 * var(--u)); }
 
+/* Einde van het spel */
+.win-panel { gap: calc(16 * var(--u)); padding: calc(24 * var(--u)); border-width: calc(3 * var(--u)); border-radius: calc(10 * var(--u)); }
+.win-title { font-size: calc(38 * var(--u)); }
+.win-text { font-size: calc(24 * var(--u)); }
+.win-btn { min-height: calc(64 * var(--u)); font-size: calc(22 * var(--u)); }
+.win-tabs { gap: calc(8 * var(--u)); }
+.win-tab { min-height: calc(52 * var(--u)); font-size: calc(19 * var(--u)); letter-spacing: 0; }
+
 /* Niet beschikbaar: massief grijsbruin, uitleg blijft leesbaar */
 .controls button:disabled, .zoom-btns button:disabled { background: #3d3733 !important; color: #a59a90 !important; border-color: #5a524c !important; box-shadow: none !important; }
 .info-card:disabled b { color: #c0b4a8; }

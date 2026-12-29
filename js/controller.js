@@ -111,7 +111,7 @@ function onMessage(msg) {
       showJoin();
       break;
     case "state":
-      ui = { phase: msg.phase, player: msg.player, unlockAt: Date.now() + (msg.lockMs || 0), setup: msg.setup || null, treasureRoads: msg.treasureRoads || 0, metroWait: Boolean(msg.metroWait), shared: msg.diceMode === "one" };
+      ui = { phase: msg.phase, player: msg.player, unlockAt: Date.now() + (msg.lockMs || 0), setup: msg.setup || null, treasureRoads: msg.treasureRoads || 0, metroWait: Boolean(msg.metroWait), winner: msg.winner?.name ?? null, shared: msg.diceMode === "one" };
       render();
       break;
   }
@@ -187,7 +187,10 @@ function renderWait(p) {
 function renderButton() {
   clearTimeout(countdownTimer);
   const btn = $("btn-action");
-  if (ui.metroWait) {
+  if (ui.winner) {
+    setButtonText(btn, "Beurt eindigen", `${ui.winner} wint!`);
+    btn.disabled = true;
+  } else if (ui.metroWait) {
     setButtonText(btn, ui.phase === "roll" ? "Dobbelen" : "Beurt eindigen", "host plaatst eerst de metropool");
     btn.disabled = true;
   } else if (ui.phase === "roll") {

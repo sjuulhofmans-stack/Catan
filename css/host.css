@@ -302,6 +302,17 @@ body.tool-boot #h-sea, body.tool-verzet #h-sea { display: inline; }
   font: 800 16px/1.1 Cinzel, Georgia, serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 
+/* Einde van het spel: naam van de winnaar en de knoppen die ook op het bord staan */
+.win-panel { display: flex; flex-direction: column; justify-content: center; gap: 6px; padding: 8px 10px; border: 2px solid var(--c, #c9a24a); border-radius: 10px; background: #2a140a; text-align: center; }
+.win-title { font: 900 20px/1.35 Cinzel, Georgia, serif; color: #f3d27a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.win-text { font-size: 15px; font-weight: 700; color: #f3e3c0; }
+.win-btn, .win-tab { min-width: 0; border: 2px solid #c9a24a; border-radius: 8px; background: #4a1f13; color: #f3e3c0; font: 800 16px/1 Cinzel, Georgia, serif; white-space: nowrap; }
+.win-btn { min-height: 42px; padding: 0 8px; }
+.win-btn.pri, .win-tab.on { border-color: #fff0bf; background: linear-gradient(180deg, #f0d48a, #c9962f); color: #2a140a; }
+.win-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.win-tab { min-height: 36px; padding: 0; font-size: 12px; letter-spacing: -0.02em; }
+.win-panel[hidden], .win-tabs[hidden], .win-btn[hidden] { display: none; }
+
 /* Ontwikkelingskaarten: knop "Kaart" in blauw, paneel met de kaarten (vervangt het gereedschap) */
 .tool-dev { color: #c9d6f0; }
 .dev-panel {

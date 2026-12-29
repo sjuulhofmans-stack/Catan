@@ -5,7 +5,9 @@
 // Het versienummer rekent updates.js zelf uit (onderste blok = versie 1).
 // Geschreven voor de vrienden die meespelen: gewone taal, geen techniek.
 window.UPDATES = [
-  { d: "2026-12-29", t: "Statistieken", w: "Het bord telt tijdens het spel alles mee, live te zien in het zijmenu.", p: [
+  { d: "2026-12-29", t: "Een winnaar en statistieken", w: "Het bord kroont de winnaar en telt tijdens het spel alles mee.", p: [
+    "Genoeg punten? Dan win je zodra je in je eigen beurt gedobbeld hebt: het bord telt je punten en zet je de kroon op",
+    "Statistieken in het zijmenu en na de winst, ook te openen op de hosttelefoon",
     "Welke getallen er vallen, en hoe vaak je dat zou verwachten",
     "Kaarten per speler en per soort, en wat de struikrover tegenhield",
     "Wie er van wie steelt: de host tikt na het verzetten aan van wie",

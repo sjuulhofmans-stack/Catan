@@ -131,6 +131,8 @@ let turnNo = 0;              // hoeveelste beurt van het gewone spel (0 = nog in
 let krakenBusy = false;      // de Kraken wordt zo verzet, zwemt of valt aan (sectie "Kraken"): niet bouwen, geen beurt eindigen
 let krakenPick = null;       // { step: "vak", keys, prey } kies een zeevak, of { step: "boot", options, resolve } kies welke boot
 let stealPending = null;     // struikrover of zeerover verzet: { turn, thief, options: [stoel] } de host zegt van wie er gestolen is (js/stats.js)
+let winner = null;           // { seat, turn, points, step: "anim" | "kroon" | "bord" | "klaar" } (js/winner.js)
+const winBusy = () => Boolean(winner) && winner.step !== "klaar"; // winnaar in beeld: het spel ligt stil tot "Verder spelen"
 let turnSerial = 0;    // telt elke beurtwissel; ongedaan maken en weghalen alleen binnen de huidige beurt (staat hier: sendBuilds gebruikt hem al bij het laden)
 // Hostinstelling "stukken tonen" (zie sendHostSettings; staat hier: sendBoardToHost draait al bij het laden)
 const SHOW_PIECES_KEY = "hexbord-stukken-tonen";
@@ -365,6 +367,9 @@ function handleHostMessage(msg) {
   const cfg = window.gameConfig;
   if (!cfg) return;
   if (!gameStarted) { rejectHost("Het spel is nog niet begonnen"); return; }
+  // Einde van het spel: de knoppen onder de kroon staan ook op de host
+  if (msg.type === "win") { Winner.act(msg.action, msg.tab); return; }
+  if (winBusy()) { rejectHost("Er is een winnaar: kies eerst Bord bekijken en Verder spelen"); return; }
   // Struikrover verzetten: de host heeft een tegel gekozen en bevestigd
   if (msg.type === "rover") {
     if (!Rover.choosing) { rejectHost("De struikrover hoeft nu niet verzet te worden"); return; }
@@ -1884,7 +1889,9 @@ function startGame() {
   Progress.stop(); Progress.renderMerchant(model, null); // voortgangskaarten: geen vliegende kaarten, geen koopman
   setTimeout(Dice.warmup, 1200); // tijdens de overgang van menu naar bord
   DevCards.newGame(model, { enabled: !isBB() }); // stapel ontwikkelingskaarten volgens het menu (niet bij Burchten en Barbaren)
+  Winner.reset();
   if (saved) Autosave.restore(saved); // stukken, kaarten en beurt terug op hun plek
+  Winner.mark(); // bewaard potje dat al een winnaar had: kroontje terug
   Stats.start(saved?.stats); // tellers op nul, of verder waar het potje was
   sendDev();
   if (!withPhones) quickStart(); // testbord: startposities staan al, meteen dobbelen
@@ -2304,6 +2311,7 @@ function broadcastState() {
       pirate: Pirate.hex, pirateChoosing: Pirate.choosing, asleep: sleepTurn === turnSerial, // zeerover: zeevak "q,r" en of hij (ook) gekozen kan worden
       victims: pirateVictims() }, // dorpen/steden aan zijn vak (deze beurt verzet): daar mag gestolen worden
     steal: stealNow()?.options ?? null, // stoelen: "van wie is er gestolen?"
+    winner: Winner.state(), // einde van het spel: naam, punten en welke knoppen de host toont
     devBusy: DevCards.busy, // er wordt een ontwikkelingskaart gespeeld
     metroWait: metroWait(), // telefoon: eerst plaatst de host de metropool
     treasureRoads, // schat: zoveel straten moet de speler aan de beurt nog bouwen
@@ -2411,7 +2419,7 @@ $("btn-test-action").addEventListener("click", (e) => {
 function endTurn() {
   if (!gameStarted) return;
   if (phase === "setup") { endSetupTurn(); return; }
-  if (phase !== "rolled" || Date.now() < lockUntil) return;
+  if (phase !== "rolled" || Date.now() < lockUntil || winBusy()) return;
   if (metroWait()) return; // eerst de metropool plaatsen
   if (DevCards.busy) { showToast("Even wachten: er wordt een ontwikkelingskaart gespeeld"); return; }
   if (Treasures.busy) { showToast("Even wachten: er duikt een schat op"); return; }
@@ -2423,6 +2431,7 @@ function endTurn() {
     showToast(`Eerst ${treasureRoads === 2 ? "de 2 straten" : "de straat"} van de schat bouwen`);
     return;
   }
+  if (Winner.claim()) return; // genoeg punten: eerst de winnaar
   treasureRoads = 0;
   stopTimer();
   Board.setRolled($("tokens"), model, []); FishGrounds.setRolled($("tokens"), model, null); // markering van de worp vervaagt bij beurt eindigen
@@ -3055,7 +3064,7 @@ function shipNear(p, r) {
 // Rustig moment in het spel: geen worp, alle animaties klaar en niemand hoeft iets te kiezen (js/ambush.js)
 function boardCalm() {
   return gameStarted && (phase === "roll" || phase === "rolled") &&
-    !(rollBusy || attackBusy || volcanoBusy || fortBusy || wanderBusy || giantBusy || krakenBusy || krakenPick || treasureRoads || metroPending) &&
+    !(winBusy() || rollBusy || attackBusy || volcanoBusy || fortBusy || wanderBusy || giantBusy || krakenBusy || krakenPick || treasureRoads || metroPending) &&
     !(DevCards.busy || Treasures.busy || Rover.busy || Rover.choosing || Pirate.choosing || Pirate.moving);
 }
 
@@ -3283,7 +3292,7 @@ const TERRAIN_NAMES = { hout: "Hout", wol: "Wol", graan: "Graan", steen: "Steen"
 // gekozen wordt, gaat; de ander blijft staan.
 // all: de Abt steelt van iedereen aan de tegel, dan hoeft de host niets te kiezen
 function moveRover({ pirate = false, all = false } = {}) {
-  if (!gameStarted) return;
+  if (!gameStarted || winBusy()) return;
   if (wanderBusy || giantBusy || krakenBusy || krakenPick) return; // het Dwaalbos loopt: de struikrover lift misschien mee
   if (Pirate.choosing) return; // de zeerover wordt al verzet (ridder): anders annuleert een keuze voor de struikrover hem
   const host = Boolean(Lobby.getSlots().host);
@@ -3326,7 +3335,7 @@ function stealNow() { return stealPending?.turn === turnSerial ? stealPending : 
 
 // Alleen de zeerover verzetten (een ridder verjaagt hem): zeevakken lichten op, de host kiest er een
 function movePirate() {
-  if (!gameStarted) return;
+  if (!gameStarted || winBusy()) return;
   const host = Boolean(Lobby.getSlots().host);
   const hint = $("rover-hint");
   const off = () => { if (!Rover.choosing) hint.classList.remove("show"); };
@@ -3507,6 +3516,7 @@ $("btn-confirm-home").addEventListener("click", () => {
 function goToMainMenu() {
   Autosave.end(); // nog één keer bewaren, dan staat het potje klaar onder "Verder spelen"
   gameStarted = false;
+  Winner.reset();
   Stats.setOpen(false);
   resetTurns();
   Sea.setShore(false);

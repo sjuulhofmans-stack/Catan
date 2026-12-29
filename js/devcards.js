@@ -166,6 +166,8 @@ const DevCards = (() => {
     const vp = (played[seat] || []).filter((id) => BY_ID[id].vp).length;
     return vp + SPECIALS.filter((s) => holder[s.id] === seat).length * SPECIAL_POINTS;
   }
+  // Dezelfde punten per kaart, voor de telling aan het einde (js/winner.js)
+  const pointCards = (seat) => [...(played[seat] || []).filter((id) => BY_ID[id].vp).map((id) => ({ id, n: 1 })), ...SPECIALS.filter((s) => holder[s.id] === seat).map((s) => ({ id: s.id, n: SPECIAL_POINTS }))];
   function knightsOf(seat) { return (played[seat] || []).filter((id) => id === "ridder").length; }
 
   // Voor de hosttelefoon
@@ -532,7 +534,7 @@ const DevCards = (() => {
   return {
     DEFS, renderMenu, resetConfig, summary,
     count: (id) => config[id] || 0, // hoeveel van deze kaart meedoen (menu)
-    SPECIALS, PROG, newGame, save: saveGame, restore, relayout, check, play, playProgress, award, whenIdle, clear, endTurn, info, vpOf, knightsOf,
+    SPECIALS, PROG, newGame, save: saveGame, restore, relayout, check, play, playProgress, award, whenIdle, clear, endTurn, info, vpOf, pointCards, knightsOf,
     holderOf: (id) => target[id] ?? null, // wie hem heeft of krijgt
     get busy() { return busy; },
     get played() { return played; },

@@ -117,6 +117,7 @@ body.exp-bb.tab-ridders #btn-undo { order: 21; }
 /* Verzetten na een 7 of dubbel: even hoog als tabbladen + gereedschap */
 .rover-panel { flex: none; min-height: calc(2 * var(--row) + 6px + 45px); justify-content: center; border: 2px solid #d8463b; background: var(--dark); }
 .rover-title { color: #ffc0b5; }
+.win-panel { flex: none; min-height: calc(2 * var(--row) + 6px + 45px); }
 
 .settings-box { background: linear-gradient(160deg, #57261a, #3a170e); border-color: var(--line); }
 .setting { background: var(--dark); border-color: #7a5a26; }
@@ -152,6 +153,9 @@ body.exp-bb.tab-ridders #btn-undo { order: 21; }
   .info-card b { font-size: 13px; }
   .prog-imp { height: calc(var(--row) * 0.65); font-size: 13px; }
   .rover-panel { flex: 1; min-height: 0; padding: 8px 10px; }
+  .win-panel { flex: 1; min-height: 0; gap: 5px; padding: 6px 8px; }
+  .win-btn { min-height: 36px; font-size: 14px; }
+  .win-tab { min-height: 30px; font: 800 11.5px/1 "Alegreya Sans", system-ui, sans-serif; }
   .dev-cancel, .dev-play, .prog-panel .dev-cancel, .prog-panel .dev-play { height: 38px; font-size: 13px; }
   .prog-pick { height: 32px; }
   .prog-opts:has(.prog-row + .prog-row) .prog-help { display: none; } /* Goudmaker: de stenen wijzen zichzelf */

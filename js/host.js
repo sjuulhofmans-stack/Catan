@@ -199,6 +199,8 @@ function onMessage(msg) {
       if (!roverActive()) { roverPick = null; piratePick = null; }
       { const step = kraken?.step; kraken = msg.kraken || null; if (kraken?.step !== step) krakenChoice = null; } // Kraken: zeevak of boot kiezen
       steal = msg.steal || null;
+      if (msg.winner && !winner) navigator.vibrate?.([60, 80, 60]);
+      winner = msg.winner || null; // einde van het spel: { name, color, points, step, stats, tabs }
       roverSent = false;
       devBusy = Boolean(msg.devBusy);
       barbarians = msg.barbarians || null; // Burchten en Barbaren: Noormannenspoor { pos, attacks }
@@ -276,7 +278,8 @@ function renderPanels() {
   const bb = expansion === "bb";
   const dev = !choosing && (WIDE.matches ? !bb && devCards.length > 0 : devOpen);
   const prog = !choosing && !dev && (WIDE.matches ? bb : progOpen);
-  $("rover-panel").hidden = !choosing;
+  $("rover-panel").hidden = !choosing || Boolean(winner);
+  renderWinner();
   $("dev-panel").hidden = !dev;
   $("prog-panel").hidden = !prog;
   $("tools").hidden = choosing || (!WIDE.matches && (dev || prog));
@@ -284,6 +287,36 @@ function renderPanels() {
   $("prog-panel").classList.toggle("has-pick", Boolean(progPick));
   renderTabs(choosing);
 }
+
+// Einde van het spel: dezelfde knoppen als onder de kroon op het bord, plus de bladen van de statistieken
+function renderWinner() {
+  const w = started ? winner : null, wait = w?.step === "anim";
+  $("win-panel").hidden = !w;
+  if (!w) return;
+  $("win-panel").style.setProperty("--c", w.color);
+  $("win-title").textContent = wait ? "Het laatste punt!" : `${w.name} wint!`;
+  $("win-text").textContent = wait ? "Kijk naar het bord…" : `Met ${w.points} punten`;
+  const open = w.stats >= 0;
+  $("win-tabs").hidden = !open;
+  $("win-tabs").replaceChildren(...(open ? w.tabs : []).map((name, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "win-tab" + (i === w.stats ? " on" : "");
+    b.textContent = name;
+    b.addEventListener("click", () => sendWin("stats", i));
+    return b;
+  }));
+  $("win-stats").textContent = open ? "Statistieken sluiten" : "Statistieken";
+  $("win-board").textContent = w.step === "bord" ? "Terug naar de winnaar" : "Bord bekijken";
+  $("win-play").hidden = w.step !== "bord";
+  for (const id of ["win-stats", "win-board", "win-play"]) $(id).disabled = wait;
+}
+function sendWin(action, tab) {
+  send({ type: "win", action, tab });
+}
+$("win-stats").addEventListener("click", () => sendWin("stats"));
+$("win-board").addEventListener("click", () => sendWin(winner?.step === "bord" ? "kroon" : "bord"));
+$("win-play").addEventListener("click", () => sendWin("verder"));
 
 // Telefoon: tabbladen Bouwen / Ridders (Burchten en Barbaren) / Kaarten. Ridders of Bouwen volgt het gekozen
 // gereedschap (selectTool), Kaarten = devOpen of progOpen.
@@ -649,8 +682,9 @@ let kraken = null;         // Kraken: { hex, busy, step: "vak"|"boot"|null, keys
 let krakenChoice = null;   // gekozen zeevak ("q,r") of boot (rand-id), nog niet bevestigd
 const krakenActive = () => Boolean(kraken?.step);
 let steal = null;          // stoelen waarvan gestolen kan zijn (net struikrover of zeerover verzet), null = geen vraag
+let winner = null;         // winnaar in beeld op het bord: het spel ligt stil, paneel met de knoppen
 const stealActive = () => Boolean(steal) && !roverActive() && !krakenActive();
-const choosingNow = () => roverActive() || krakenActive() || stealActive(); // paneel "verzetten" in plaats van het gereedschap
+const choosingNow = () => Boolean(winner) || roverActive() || krakenActive() || stealActive(); // paneel "verzetten" in plaats van het gereedschap
 let roverSent = false;     // bevestigd, wacht op het bord
 let turnNo = null;         // beurtnummer van het bord: weghalen kan alleen wat deze beurt gebouwd is
 
@@ -1403,6 +1437,8 @@ function renderTurn() {
       sub = setup.dorp >= nd && st >= ns && setup.straat >= n
         ? "Klaar: speler eindigt de beurt"
         : [nd && `Dorp ${Math.min(setup.dorp, nd)}/${nd}`, ns && `stad ${Math.min(st, ns)}/${ns}`, `straat/boot ${Math.min(setup.straat, n)}/${n}`].filter(Boolean).join(" · ").replace(/^./, (c) => c.toUpperCase());
+    } else if (winner) {
+      text = winner.step === "anim" ? "Het laatste punt!" : `${winner.name} wint!`;
     } else if (volcano?.busy) {
       sub = volcano.n ? `De vulkaan barst uit: de rots valt op hoek ${volcano.n}` : "De vulkaan barst uit! De lavasteen rolt…";
     } else if (giants?.busy) {
@@ -1541,6 +1577,7 @@ function onTap(e) {
   if (!board) return;
   const p = toLocal(e);
   if (!p) return;
+  if (started && winner) { flash("Er is een winnaar: kies Bord bekijken en dan Verder spelen"); return; }
   // Noormannen plunderen: tik een van de rood omcirkelde steden aan
   if (started && barbarians?.plunder) {
     const opts = barbarians.plunder.options.map((id) => vById.get(id)).filter(Boolean);

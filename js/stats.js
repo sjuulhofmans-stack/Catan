@@ -17,13 +17,15 @@ const Stats = (() => {
   let D = fresh();
   let V = null;           // wat er getekend wordt, zie view()
   let run = null;         // lopende beurt: { key, seat, from }
+  let counted = null;     // beurt die al meegeteld is (een winnaar onderbreekt hem, daarna kan hij verdergaan)
+  let api = null;
   let tab = 0, isOpen = false, timer = null, shown = "", old = {}, oldTab = -1;
 
   // ---------- Tellen ----------
   const add = (o, k, n = 1) => { o[k] = (o[k] ?? 0) + n; };
   function start(saved) {
     D = { ...fresh(), ...(saved ? JSON.parse(JSON.stringify(saved)) : {}) };
-    run = null;
+    run = counted = null;
     setOpen(false); // stond hij nog open in het hoofdmenu
   }
   const save = () => D;
@@ -35,12 +37,12 @@ const Stats = (() => {
   const boat = () => { D.boats++; };
 
   function sync() {
-    const seat = gameStarted && (phase === "roll" || phase === "rolled") ? curSeat() : null;
+    const seat = gameStarted && (phase === "roll" || phase === "rolled") && !winBusy() ? curSeat() : null;
     const key = seat ? turnSerial : null;
     if (key === (run?.key ?? null)) return;
     if (run && gameStarted) {
       const ms = Math.round(performance.now() - run.from), t = (D.time[run.seat] ??= [0, 0, 0]);
-      t[0] += ms; t[1]++; t[2] = Math.max(t[2], ms);
+      t[0] += ms; if (run.key !== counted) t[1]++; t[2] = Math.max(t[2], ms); counted = run.key;
     }
     run = seat ? { key, seat, from: performance.now() } : null;
   }
@@ -171,6 +173,7 @@ const Stats = (() => {
     tab = i;
     for (const b of tabs.children) b.setAttribute("aria-pressed", String(Number(b.dataset.tab) === i));
     render();
+    api?.onChange?.();
   }
 
   // Open blijft open tot ×, Esc of het menu; elke halve seconde bijwerken, dicht kost het niets
@@ -180,6 +183,7 @@ const Stats = (() => {
     el.classList.toggle("open", on);
     clearInterval(timer);
     if (on) { shown = ""; oldTab = -1; render(); if (gameStarted) timer = setInterval(render, 500); }
+    api?.onChange?.();
   }
   tabs.addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (b) { setTab(Number(b.dataset.tab)); b.blur(); } }); // blur: spatie blijft de dobbelknop
   document.getElementById("stats-close").addEventListener("click", (e) => { e.currentTarget.blur(); setOpen(false); });
@@ -188,5 +192,7 @@ const Stats = (() => {
   document.addEventListener("pointerdown", (e) => { if (isOpen && !gameStarted && !el.contains(e.target) && e.target.id !== "btn-menu-stats") setOpen(false); });
   setTab(0);
 
-  return { start, save, roll, gains, missed, moved, stolen, boat, sync, setOpen, setTab, get isOpen() { return isOpen; } };
+  // onChange: open, dicht of een ander blad (js/winner.js meldt het aan de host)
+  api = { start, save, roll, gains, missed, moved, stolen, boat, sync, setOpen, setTab, TABS, onChange: null, get tab() { return tab; }, get isOpen() { return isOpen; } };
+  return api;
 })();

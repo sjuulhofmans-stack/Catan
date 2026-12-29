@@ -47,7 +47,7 @@ const Autosave = (() => {
   function calm() {
     return gameStarted && withPhones && performance.now() > quietUntil && builds.size > 0
       && (phase === "setup" || phase === "roll" || phase === "rolled")
-      && !(rollBusy || attackBusy || volcanoBusy || wanderBusy || giantBusy || krakenBusy || krakenPick || fortBusy || Burcht.busy
+      && !(winBusy() || rollBusy || attackBusy || volcanoBusy || wanderBusy || giantBusy || krakenBusy || krakenPick || fortBusy || Burcht.busy
         || Rover.busy || Pirate.choosing || Pirate.moving || Barbarians.busy || DevCards.busy || Treasures.busy);
   }
 
@@ -66,7 +66,7 @@ const Autosave = (() => {
       dev: DevCards.save(), cards: Cards.save(),
       points: Object.fromEntries(gameConfig.players.map((p) => [p.seat, pointsOf(p.seat)])), // alleen voor de lijst
       seat: curSeat(),
-      stats: Stats.save(), stealPending,
+      stats: Stats.save(), stealPending, winner,
     };
   }
   const turnKey = (s) => (s.phase === "setup" ? `opbouw ${s.setupPos}` : `beurt ${s.turnNo}`);
@@ -133,6 +133,7 @@ const Autosave = (() => {
     ({ treasureRoads, phase, turnIndex, turnSerial, turnNo, setupPos, devTurn, shipMoveTurn, pirateTurn } = s);
     buildHistory = []; // "Terug" werkt niet voorbij het bewaren
     stealPending = s.stealPending ? copy(s.stealPending) : null;
+    winner = s.winner ? copy(s.winner) : null;
     lockUntil = 0;
     DevCards.restore(s.dev);
     Barbarians.restore(s.barbarians);

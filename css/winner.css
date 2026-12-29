@@ -1,0 +1,32 @@
+/* Einde van het spel (js/winner.js, js/win-fx.js): animatielaag, knoppen onder de kroon, kroontje bij de winnaar */
+#winfx { z-index: 9; transition: opacity 0.6s ease; } /* boven kaarten en spelershoeken, onder het zijmenu en de statistieken */
+body.win-board #winfx { opacity: 0; visibility: hidden; transition: opacity 0.6s ease, visibility 0s 0.6s; }
+.player-panel.pc-win { z-index: 10; }
+body.win-on :is(.test-controls, .rover-hint) { visibility: hidden; }
+
+/* Zelfde ontwerpmaat als de menuschermen: 1 px van 1280 × 720 */
+.win-bar {
+  --m: calc(min(100vh, 100vw * 0.5625) / 720);
+  --mm-h: calc(56 * var(--m));
+  --mm-line: #c9a24a;
+  --mm-text: #f3e3c0;
+  position: absolute; left: 0; right: 0; bottom: calc(18 * var(--m)); z-index: 10;
+  display: flex; justify-content: center; gap: calc(12 * var(--m));
+  pointer-events: none; visibility: hidden; transform: translateY(calc(110 * var(--m)));
+  transition: transform 0.7s cubic-bezier(0.2, 1.2, 0.4, 1), visibility 0s 0.7s;
+}
+.win-bar.on { visibility: visible; transform: none; transition: transform 0.7s cubic-bezier(0.2, 1.2, 0.4, 1), visibility 0s; }
+.win-bar.on .mm-btn { pointer-events: auto; }
+.win-bar .mm-btn { display: flex; align-items: center; gap: calc(9 * var(--m)); filter: drop-shadow(0 calc(5 * var(--m)) calc(9 * var(--m)) rgba(0, 0, 0, 0.6)); }
+.win-bar .mm-btn[hidden] { display: none; }
+body:has(#stats.open) .win-bar { visibility: hidden; transform: translateY(calc(110 * var(--m))); } /* het statistiekenscherm heeft zijn eigen × */
+.win-bar svg { width: calc(22 * var(--m)); height: calc(22 * var(--m)); }
+
+.pc-crown { inset-inline-start: calc(70 * var(--u)); bottom: calc(112 * var(--u)); /* naast het overzicht links */ width: calc(62 * var(--u)); height: calc(45 * var(--u)); animation: win-crown 0.8s cubic-bezier(0.3, 1.5, 0.5, 1); }
+@keyframes win-crown { from { transform: translateY(-60%) scale(1.8); opacity: 0; } }
+
+/* Telefoon als bord: knoppen groot genoeg om te raken */
+@media (max-width: 600px), (max-height: 500px) {
+  .win-bar { --m: 0.75px; }
+}
+@media (prefers-reduced-motion: reduce) { .win-bar, .win-bar.on, #winfx { transition: none; } .pc-crown { animation: none; } }

@@ -125,6 +125,7 @@ const StressTest = (() => {
     }
     await until(() => Date.now() >= lockUntil, 6000);
     endTurn();
+    if (winBusy()) { await until(() => winner.step === "kroon", 30000); Winner.act("verder"); endTurn(); } // iemand wint: verder spelen
     await sleep(3200); // komeet + banier van de beurtwissel
     const extra = isBB() ? { gebeurtenis: lastRoll?.event ?? "-", noormannen: Barbarians.pos, aanval: Barbarians.attacks > attacks0 } : {};
     return { landed, ms: Math.round(performance.now() - t0), verzet: moved, ...extra };
