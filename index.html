@@ -6,16 +6,17 @@
   <title>De kolonisten van Gennep</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800;900&display=swap">
-  <link rel="stylesheet" href="css/style.css?v=209">
+  <link rel="stylesheet" href="css/style.css?v=221">
   <link rel="stylesheet" href="css/cards.css?v=134">
   <link rel="stylesheet" href="css/devcards.css?v=134">
   <link rel="stylesheet" href="css/treasures.css?v=191">
   <link rel="stylesheet" href="css/progress.css?v=161">
   <link rel="stylesheet" href="css/cities.css?v=165">
   <link rel="stylesheet" href="css/updates.css?v=186">
-  <link rel="stylesheet" href="css/autosave.css?v=200">
-  <link rel="stylesheet" href="css/stats.css?v=219">
-  <link rel="stylesheet" href="css/phone.css?v=209">
+  <link rel="stylesheet" href="css/autosave.css?v=220">
+  <link rel="stylesheet" href="css/stats.css?v=220">
+  <link rel="stylesheet" href="css/side-menu.css?v=221">
+  <link rel="stylesheet" href="css/phone.css?v=220">
 </head>
 <body>
   <canvas id="sea" aria-hidden="true"></canvas>
@@ -32,6 +33,7 @@
     <div class="mm-panel mm-menu">
       <button id="btn-new" type="button" class="mm-btn pri">Nieuw spel</button>
       <button id="btn-resume" type="button" class="mm-btn" hidden>Verder spelen</button>
+      <button id="btn-menu-stats" type="button" class="mm-btn">Statistieken</button>
       <button id="btn-solo" type="button" class="mm-btn">Testbord</button>
       <button id="btn-editor" type="button" class="mm-btn">Kaarteditor</button>
     </div>
@@ -309,11 +311,11 @@
 
     <!-- Zijmenu: schuift uit als de muis de linkerrand raakt -->
     <nav id="side-menu" class="side-menu" aria-label="Spelmenu">
-      <p class="side-menu-title">Menu</p>
-      <button id="btn-home" type="button">Hoofdmenu</button>
-      <button type="button" class="btn-fullscreen">Fullscreen</button>
-      <button id="btn-stats" type="button">Statistieken</button>
-      <button id="btn-debug" type="button">Coördinaten</button>
+      <p class="side-menu-head">Menu</p>
+      <button id="btn-home" type="button" class="mm-btn">Hoofdmenu</button>
+      <button type="button" class="mm-btn btn-fullscreen">Fullscreen</button>
+      <button id="btn-stats" type="button" class="mm-btn">Statistieken</button>
+      <button id="btn-debug" type="button" class="mm-btn">Coördinaten</button>
       <!-- Telefoon weggevallen? Opnieuw scannen; een nieuwe telefoon neemt de plek van de oude over.
            Dobbel-QR alleen als er met dobbeltelefoons gespeeld wordt (side-dice). -->
       <div id="side-host" class="side-host" hidden>
@@ -333,24 +335,14 @@
       </div>
     </nav>
 
-    <!-- Statistieken (js/stats.js): kolom links, open via het zijmenu -->
-    <aside id="stats" class="st-panel" aria-label="Statistieken">
-      <div class="st-top">
-        <h2>Statistieken</h2><small></small>
-        <button id="stats-close" type="button" aria-label="Statistieken sluiten"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M4 4 16 16M16 4 4 16"/></svg></button>
-      </div>
-      <div class="st-tabs"></div>
-      <div class="st-body"></div>
-    </aside>
-
     <!-- Bevestiging: terug naar hoofdmenu -->
     <div id="confirm-home" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
       <div class="modal">
         <h3 id="confirm-title">Terug naar het hoofdmenu?</h3>
         <p id="confirm-text"></p>
         <div class="modal-actions">
-          <button id="btn-confirm-cancel" type="button" class="secondary">Annuleren</button>
-          <button id="btn-confirm-home" type="button" class="danger">Ja, stop het potje</button>
+          <button id="btn-confirm-cancel" type="button" class="mm-btn">Annuleren</button>
+          <button id="btn-confirm-home" type="button" class="mm-btn pri">Ja, stop het potje</button>
         </div>
       </div>
     </div>
@@ -362,6 +354,16 @@
       <button id="btn-test-action" type="button"><span class="btn-label">Dobbelen</span><span class="btn-sub"></span></button>
     </div>
   </main>
+
+    <!-- Statistieken (js/stats.js): kolom links, open via het zijmenu; in het hoofdmenu het laatste potje -->
+    <aside id="stats" class="st-panel" aria-label="Statistieken">
+      <div class="st-top">
+        <h2>Statistieken</h2><small></small>
+        <button id="stats-close" type="button" aria-label="Statistieken sluiten"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M4 4 16 16M16 4 4 16"/></svg></button>
+      </div>
+      <div class="st-tabs"></div>
+      <div class="st-body"></div>
+    </aside>
 
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
@@ -399,8 +401,8 @@
   <script src="js/dwaalbos.js?v=175"></script>
   <script src="js/reus.js?v=200"></script>
   <script src="js/burcht.js?v=200"></script>
-  <script src="js/stats.js?v=219"></script>
-  <script src="js/main.js?v=219"></script>
+  <script src="js/stats.js?v=220"></script>
+  <script src="js/main.js?v=220"></script>
   <script src="js/autosave.js?v=219"></script>
   <script src="js/updates-data.js?v=219"></script>
   <script src="js/updates.js?v=186"></script>

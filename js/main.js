@@ -3488,6 +3488,7 @@ function setConfirmHome(open) {
 }
 
 $("btn-stats").addEventListener("click", () => { setSideMenu(false); Stats.setOpen(true); });
+$("btn-menu-stats").addEventListener("click", () => Stats.setOpen(!Stats.isOpen)); // hoofdmenu: het laatste potje
 $("btn-home").addEventListener("click", () => {
   $("confirm-text").textContent = withPhones
     ? "Het potje wordt bewaard: kies later Verder spelen in het hoofdmenu. De telefoons worden losgekoppeld."

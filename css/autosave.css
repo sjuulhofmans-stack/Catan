@@ -1,6 +1,6 @@
 /* Verder spelen (js/autosave.js): bewaarde potjes in een venster boven het startmenu. Maten in --m (css/style.css). */
-#screen-menu:has(#btn-resume:not([hidden])) { gap: calc(20 * var(--m)); }
-#screen-menu:has(#btn-resume:not([hidden])) .logo { height: calc(316 * var(--m)); }
+#screen-menu:has(#btn-resume:not([hidden])) { gap: calc(16 * var(--m)); }
+#screen-menu:has(#btn-resume:not([hidden])) .logo { height: calc(268 * var(--m)); }
 
 .sv-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: calc(12 * var(--m)); }
 .sv-game {

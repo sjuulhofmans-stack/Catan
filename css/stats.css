@@ -4,7 +4,7 @@
 .st-panel {
   --m: calc(min(100vh, 100vw * 0.5625) / 720);
   --text: #f3e3c0; --dim: #d6bf94; --gold: #e2c06c; --line: #c9a24a; --card: #2c110a; --card-line: #7a5a26;
-  position: absolute; left: 0; top: 0; bottom: 0; z-index: 11;
+  position: fixed; left: 0; top: 0; bottom: 0; z-index: 15; /* boven het bord en het hoofdmenu */
   box-sizing: border-box;
   width: calc(460 * var(--m));
   padding: calc(16 * var(--m)) calc(18 * var(--m));
@@ -79,6 +79,8 @@
 .st-facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(8 * var(--m)) calc(10 * var(--m)); }
 .st-facts b { display: block; font: 800 calc(27 * var(--m)) / 1.15 Cinzel, Georgia, serif; color: var(--gold); }
 .st-facts span { display: block; font-size: calc(13.5 * var(--m)); line-height: 1.2; color: var(--dim); }
+
+.st-empty { margin: auto; text-align: center; font-size: calc(18 * var(--m)); color: var(--dim); }
 
 .st-pop { display: inline-block; animation: st-pop 0.9s; }
 .st-facts .st-pop { display: block; transform-origin: 0 50%; }

@@ -45,9 +45,9 @@
   .mm-icon.btn-updates { right: calc(28 * var(--m) + 2 * var(--mm-h)); }
 
   #screen-menu { gap: calc(18 * var(--m)); }
-  #screen-menu .logo { height: calc(260 * var(--m)); }
+  #screen-menu .logo { height: calc(230 * var(--m)); }
   #screen-menu:has(#btn-resume:not([hidden])) { gap: calc(14 * var(--m)); }
-  #screen-menu:has(#btn-resume:not([hidden])) .logo { height: calc(220 * var(--m)); }
+  #screen-menu:has(#btn-resume:not([hidden])) .logo { height: calc(190 * var(--m)); }
   .mm-menu { gap: calc(10 * var(--m)); padding: calc(20 * var(--m)); }
   .mm-menu .mm-btn { width: calc(270 * var(--m)); height: calc(50 * var(--m)); }
 
@@ -112,7 +112,11 @@
   .mm-icon.btn-updates { right: calc(26 * var(--m) + 2 * var(--mm-h)); }
 
   /* Startmenu: logo links, knoppen rechts */
-  #screen-menu, #screen-menu:has(#btn-resume:not([hidden])) { flex-direction: row; gap: calc(36 * var(--m)); }
+  #screen-menu, #screen-menu:has(#btn-resume:not([hidden])) { flex-direction: row; gap: calc(30 * var(--m)); padding-right: calc(24 * var(--m) + var(--mm-h)); }
+  /* Vijf knoppen vullen de hoogte: icoontjes onder elkaar langs de rechterrand */
+  #screen-menu .mm-icon { right: calc(12 * var(--m)); }
+  #screen-menu .btn-music { top: calc(20 * var(--m) + var(--mm-h)); }
+  #screen-menu .btn-updates { top: calc(28 * var(--m) + 2 * var(--mm-h)); }
   #screen-menu .logo, #screen-menu:has(#btn-resume:not([hidden])) .logo { height: calc(280 * var(--m)); }
   .mm-menu { gap: calc(8 * var(--m)); padding: calc(18 * var(--m)); }
   .mm-menu .mm-btn { width: calc(230 * var(--m)); height: calc(44 * var(--m)); }
