@@ -900,32 +900,46 @@ body.game-started .player-panel.turn-arrive .pc-hex { animation: turn-arrive 0.9
 }
 
 /* Aanwijzing tijdens het kiezen */
+/* Mahonie plaquette zoals de dobbelknop, op dezelfde plek: rechts in het midden (links staat het overzicht van
+   Burchten en Barbaren). Zeshoekje = kleur van de speler die kiest. Ook voor de zeerover en de Kraken. */
 .rover-hint {
+  --u: 1vmin;
   position: absolute;
   z-index: 6;
   right: var(--gutter);
   top: 50%;
-  width: 28vmin;              /* rechts in het midden (links staat het overzicht van Burchten en Barbaren); de dobbelknop wijkt zolang */
-  text-align: center;
+  box-sizing: border-box;
+  width: calc(28 * var(--u));
+  padding: calc(2 * var(--u)) calc(1.8 * var(--u));
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.3vmin;
-  padding: 1.2vmin 2vmin;
-  background: #0d1512;
-  border: 0.3vmin solid var(--c, #ff5a5a);
-  border-radius: 1.6vmin;
-  font-size: 2.2vmin;
-  color: var(--muted);
+  gap: calc(0.7 * var(--u));
+  text-align: center;
+  font-size: calc(2 * var(--u));
+  line-height: 1.25;
+  color: #f3e3c0;
+  background: linear-gradient(160deg, #57261a, #3a170e);
+  border: calc(0.4 * var(--u)) solid #c9a24a;
+  border-radius: calc(1.3 * var(--u));
+  box-shadow: inset 0 0 0 calc(0.5 * var(--u)) #3a170e, inset 0 0 0 calc(0.62 * var(--u)) #8f6c2c, 0 calc(1.5 * var(--u)) calc(4 * var(--u)) rgba(0, 0, 0, 0.55);
   pointer-events: none;
   opacity: 0;
   transform: translate(2vmin, -50%);
   transition: opacity 0.4s ease, transform 0.4s ease;
 }
+.rover-hint::before {
+  content: "";
+  width: calc(3.5 * var(--u));
+  height: calc(3 * var(--u));
+  background: var(--c, #d6bf94);
+  clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
+}
 /* zelfde plek: de knop wacht even (filter i.p.v. opacity, want de fade-in-animatie houdt opacity vast) */
 .test-controls { transition: filter 0.4s ease; }
 body:has(.rover-hint.show) .test-controls { filter: opacity(0); pointer-events: none; }
-.rover-hint b { font-size: 3vmin; color: var(--c, #ff5a5a); }
+.rover-hint b { font: 800 calc(2.5 * var(--u)) / 1.15 Cinzel, Georgia, serif; color: #f3d27a; }
+.rover-hint span + span { font-size: calc(1.7 * var(--u)); color: #d6bf94; }
 .rover-hint.show { opacity: 1; transform: translate(0, -50%); }
 .tile image { transition: filter 0.35s ease; }
 .tile.dimmed image { filter: brightness(0.45) saturate(0.7); }

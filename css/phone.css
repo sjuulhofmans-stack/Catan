@@ -200,9 +200,12 @@
 /* ---------- Het bord op een staand scherm: dobbelknop onder het eiland i.p.v. over de tegels ---------- */
 @media (max-aspect-ratio: 4/5) {
   .test-controls { top: auto; bottom: 9vmin; right: auto; left: 50%; transform: translateX(-50%); --u: 1.75vmin; }
+  .rover-hint, .rover-hint.show { top: auto; bottom: 9vmin; right: auto; left: 50%; transform: translateX(-50%); --u: 1.75vmin; }
+  .rover-hint { z-index: 7; padding-block: calc(1.5 * var(--u)); } /* boven de handkaarten */
+  .rover-hint::before, .rover-hint span + span { display: none; } /* laag houden: geen tegels afdekken (en geen Esc op een telefoon) */
   #btn-test-action { height: calc(9 * var(--u)); }
   #btn-test-action .btn-sub { font-size: calc(1.4 * var(--u)); }
 }
 
 /* Telefoon liggend: plaquette groter, anders is de tekst niet te lezen */
-@media (max-height: 500px) and (min-aspect-ratio: 4/5) { .test-controls { --u: 1.4vmin; } }
+@media (max-height: 500px) and (min-aspect-ratio: 4/5) { .test-controls, .rover-hint { --u: 1.4vmin; } }

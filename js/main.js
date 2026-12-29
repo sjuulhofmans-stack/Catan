@@ -3175,7 +3175,7 @@ const krakenKeys = () => (model.seaHexes ?? []).map((h) => `${h.q},${h.r}`).filt
 function krakenHint(title, line) {
   const hint = $("rover-hint");
   hint.innerHTML = `<b>${title}</b><span>${Lobby.getSlots().host ? "de host kiest op de telefoon" : line}</span>`;
-  hint.style.setProperty("--c", "#6ff3ff");
+  hint.style.setProperty("--c", currentPlayer()?.color ?? "#6ff3ff");
   hint.classList.add("show");
 }
 
@@ -3355,6 +3355,7 @@ function movePirate() {
   hint.innerHTML = host
     ? `<b>Zeerover verzetten</b><span>de host kiest het zeevak op de telefoon</span>`
     : `<b>Zeerover verzetten</b><span>klik op een zeevak</span><span>Esc = annuleren</span>`;
+  hint.style.setProperty("--c", currentPlayer()?.color ?? "#d6bf94");
   hint.classList.add("show");
   broadcastState();
 }
