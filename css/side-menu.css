@@ -1,0 +1,95 @@
+/* Zijmenu tijdens het potje + venster "Terug naar het hoofdmenu?": mahonie en goud, zoals de menuschermen.
+   Knoppen zijn gewone .mm-btn's (css/style.css). Maten in --m: 1 ontwerp-px van een scherm van 720 hoog. */
+.side-menu, #confirm-home {
+  --m: calc(min(100vh, 100vw) / 720);
+  --mm-text: #f3e3c0; --mm-muted: #d6bf94; --mm-gold: #e2c06c; --mm-line: #c9a24a;
+  --mm-card: #2c110a; --mm-card-line: #7a5a26;
+  --mm-h: calc(52 * var(--m));
+  color: var(--mm-text);
+}
+
+.side-menu {
+  position: absolute; left: 0; top: 0; bottom: 0; z-index: 10;
+  box-sizing: border-box;
+  width: calc(250 * var(--m));
+  padding: calc(20 * var(--m)) calc(18 * var(--m));
+  display: flex; flex-direction: column; gap: calc(12 * var(--m));
+  background: linear-gradient(160deg, #57261a, #3a170e);
+  border-right: calc(3 * var(--m)) solid var(--mm-line);
+  transform: translateX(-100%); visibility: hidden;
+  transition: transform 0.35s cubic-bezier(0.2, 0.7, 0.2, 1), visibility 0s linear 0.35s;
+}
+.side-menu.open {
+  transform: none; visibility: visible;
+  box-shadow: calc(12 * var(--m)) 0 calc(40 * var(--m)) rgba(0, 0, 0, 0.5);
+  transition: transform 0.35s cubic-bezier(0.2, 0.7, 0.2, 1), visibility 0s;
+}
+.side-menu-head { margin: 0 0 calc(4 * var(--m)); font: 800 calc(23 * var(--m)) / 1.2 Cinzel, Georgia, serif; color: var(--mm-gold); }
+.side-menu > .mm-btn { flex: none; width: 100%; text-align: left; }
+
+/* QR-codes onderin: opnieuw joinen als een telefoon is weggevallen. Met dobbeltelefoons staan er twee naast elkaar. */
+.side-menu.wide:has(#side-host:not([hidden])) { width: calc(400 * var(--m)); }
+.side-host {
+  margin-top: auto; box-sizing: border-box; padding: calc(12 * var(--m));
+  display: flex; flex-direction: column; gap: calc(10 * var(--m));
+  background: var(--mm-card); border: 1px solid var(--mm-card-line); border-radius: calc(6 * var(--m));
+}
+.side-qr-row { display: flex; gap: calc(14 * var(--m)); }
+.side-qr-block { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: calc(7 * var(--m)); }
+.side-host[hidden], .side-qr-block[hidden] { display: none; }
+.side-menu-title { margin: 0; font: 700 calc(16 * var(--m)) / 1.2 Cinzel, Georgia, serif; white-space: nowrap; }
+.qr.qr-side { box-sizing: border-box; width: 100%; height: auto; aspect-ratio: 1; padding: calc(8 * var(--m)); border-radius: calc(6 * var(--m)); }
+.side-host-state { margin: 0; min-height: 2.5em; font-size: calc(14 * var(--m)); line-height: 1.25; color: #ff9484; }
+.side-host-state.ok { color: #b6eb98; }
+.side-host-code {
+  margin: 0; padding-top: calc(9 * var(--m)); border-top: 1px solid var(--mm-card-line);
+  display: flex; justify-content: space-between; align-items: baseline;
+  font-size: calc(15 * var(--m)); color: var(--mm-muted);
+}
+.side-host-code b { font: 800 calc(22 * var(--m)) / 1.1 Cinzel, Georgia, serif; letter-spacing: 0.12em; color: var(--mm-gold); }
+
+/* Venster: terug naar het hoofdmenu */
+#confirm-home .modal {
+  box-sizing: border-box;
+  width: min(calc(520 * var(--m)), 94vw);
+  padding: calc(28 * var(--m));
+  background: linear-gradient(160deg, #57261a, #3a170e);
+  border: calc(3 * var(--m)) solid var(--mm-line);
+  border-radius: calc(10 * var(--m));
+  box-shadow: inset 0 0 0 calc(5 * var(--m)) #3a170e, inset 0 0 0 calc(6 * var(--m)) #8f6c2c, 0 calc(18 * var(--m)) calc(40 * var(--m)) rgba(0, 0, 0, 0.55);
+}
+#confirm-home h3 { margin: 0 0 calc(10 * var(--m)); font: 800 calc(23 * var(--m)) / 1.25 Cinzel, Georgia, serif; color: var(--mm-gold); }
+#confirm-home p { margin: 0 0 calc(22 * var(--m)); font-size: calc(17 * var(--m)); line-height: 1.4; color: var(--mm-text); }
+#confirm-home .modal-actions { gap: calc(12 * var(--m)); }
+/* .modal-actions in style.css is er nog voor de editor: hier de gewone menuknoppen terugzetten */
+#confirm-home .mm-btn {
+  height: var(--mm-h); padding: 0 calc(18 * var(--m)); font: 700 calc(17 * var(--m)) / 1 Cinzel, Georgia, serif;
+  background: #4a1f13; border: calc(2 * var(--m)) solid var(--mm-line); border-radius: calc(6 * var(--m));
+}
+#confirm-home .mm-btn:hover { background: #5e2a1a; }
+#confirm-home .mm-btn.pri { background: #d9b25a; border-color: #f0d48a; }
+#confirm-home .mm-btn.pri:hover { background: #e6c26d; }
+
+/* Telefoon staand */
+@media (max-aspect-ratio: 4/5) and (max-width: 600px) {
+  .side-menu, #confirm-home { --m: min(100vw / 400, 100svh / 600); --mm-h: calc(46 * var(--m)); }
+  .side-menu { width: calc(230 * var(--m)); }
+  .side-menu:not(.wide) .qr-side { width: calc(142 * var(--m)); }
+  .side-menu.wide:has(#side-host:not([hidden])) { width: calc(350 * var(--m)); }
+  .side-menu-title { font-size: calc(14 * var(--m)); letter-spacing: -0.01em; }
+  #confirm-home .modal { padding: calc(22 * var(--m)); }
+  #confirm-home .mm-btn { padding: 0 calc(12 * var(--m)); font-size: calc(15 * var(--m)); }
+}
+/* Telefoon liggend: knoppen links, QR-codes ernaast */
+@media (max-height: 500px) and (min-aspect-ratio: 4/5) {
+  .side-menu, #confirm-home { --m: min(100svh / 340, 100vw / 640); --mm-h: calc(44 * var(--m)); }
+  .side-menu {
+    display: grid; grid-template-columns: calc(200 * var(--m)); grid-auto-columns: 1fr;
+    align-content: start; gap: calc(10 * var(--m)) calc(16 * var(--m));
+  }
+  .side-menu:has(#side-host:not([hidden])) { width: calc(420 * var(--m)); }
+  .side-menu.wide:has(#side-host:not([hidden])) { width: calc(590 * var(--m)); }
+  .side-menu-title { font-size: calc(15 * var(--m)); }
+  .side-host { grid-column: 2; grid-row: 1 / span 5; margin: 0; align-self: start; }
+}
+@media (prefers-reduced-motion: reduce) { .side-menu, .side-menu.open { transition: none; } }
