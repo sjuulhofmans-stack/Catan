@@ -121,7 +121,7 @@ body.exp-bb #btn-undo { order: 14; }
   display: flex; align-items: center; gap: calc(12 * var(--u)); color: #f3d27a; font-size: calc(17 * var(--u)); line-height: 1; font-weight: 700; text-align: left;
 }
 .dev-title::after { content: ""; flex: 1; height: 1px; background: #8f6c2c; }
-.dev-cancel { display: none; }
+.dev-cancel, .tabs { display: none; }
 
 .prog-improve { gap: calc(8 * var(--u)); }
 .prog-imp {
