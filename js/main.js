@@ -131,6 +131,7 @@ let turnNo = 0;              // hoeveelste beurt van het gewone spel (0 = nog in
 let krakenBusy = false;      // de Kraken wordt zo verzet, zwemt of valt aan (sectie "Kraken"): niet bouwen, geen beurt eindigen
 let krakenPick = null;       // { step: "vak", keys, prey } kies een zeevak, of { step: "boot", options, resolve } kies welke boot
 let stealPending = null;     // struikrover of zeerover verzet: { turn, thief, options: [stoel] } de host zegt van wie er gestolen is (js/stats.js)
+let stealAsks = [];          // laatste vragen zonder antwoord { id, thief, options }: een antwoord dat pas na de beurt aankomt telt zo ook nog
 let winner = null;           // { seat, turn, points, step: "anim" | "kroon" | "bord" | "klaar" } (js/winner.js)
 const winBusy = () => Boolean(winner) && winner.step !== "klaar"; // winnaar in beeld: het spel ligt stil tot "Verder spelen"
 let turnSerial = 0;    // telt elke beurtwissel; ongedaan maken en weghalen alleen binnen de huidige beurt (staat hier: sendBuilds gebruikt hem al bij het laden)
@@ -366,6 +367,7 @@ const edgeTouches = (edgeId, vertexId) => {
 function handleHostMessage(msg) {
   const cfg = window.gameConfig;
   if (!cfg) return;
+  if (msg.type === "steal") { stealAnswer(msg); return; } // mag ook later nog binnenkomen (haperende verbinding)
   if (!gameStarted) { rejectHost("Het spel is nog niet begonnen"); return; }
   // Einde van het spel: de knoppen onder de kroon staan ook op de host
   if (msg.type === "win") { Winner.act(msg.action, msg.tab); return; }
@@ -384,14 +386,6 @@ function handleHostMessage(msg) {
     if (msg.hex === Kraken.hex) { rejectHost("Daar ligt de Kraken: kies een ander zeevak"); return; }
     if (msg.hex === Pirate.hex) { rejectHost("De zeerover moet naar een ander zeevak"); return; }
     if (!Pirate.place(msg.hex)) rejectHost("Kies een zeevak");
-    broadcastState();
-    return;
-  }
-  // Van wie is er gestolen? (alleen voor de statistieken; seat null = niemand)
-  if (msg.type === "steal") {
-    const s = stealNow();
-    stealPending = null;
-    if (s?.options.includes(msg.seat)) Stats.stolen(s.thief, msg.seat);
     broadcastState();
     return;
   }
@@ -2241,6 +2235,7 @@ function resetTurns() {
   setupPos = 0;
   lockUntil = 0;
   stealPending = null;
+  stealAsks = [];
   turnSerial++;
   stopTimer();
   renderStartRolls();
@@ -2311,6 +2306,7 @@ function broadcastState() {
       pirate: Pirate.hex, pirateChoosing: Pirate.choosing, asleep: sleepTurn === turnSerial, // zeerover: zeevak "q,r" en of hij (ook) gekozen kan worden
       victims: pirateVictims() }, // dorpen/steden aan zijn vak (deze beurt verzet): daar mag gestolen worden
     steal: stealNow()?.options ?? null, // stoelen: "van wie is er gestolen?"
+    stealId: stealNow()?.id ?? null, // hoort bij het antwoord: de host stuurt het opnieuw tot het bord het bevestigt
     winner: Winner.state(), // einde van het spel: naam, punten en welke knoppen de host toont
     devBusy: DevCards.busy, // er wordt een ontwikkelingskaart gespeeld
     metroWait: metroWait(), // telefoon: eerst plaatst de host de metropool
@@ -3322,9 +3318,25 @@ function askSteal(who, thief, turn, vertexIds, all = false) {
   const towns = vertexIds.map((id) => builds.get(id)).filter((b) => b && (b.kind === "dorp" || b.kind === "stad") && b.seat !== thief);
   const options = [...new Set(towns.map((b) => b.seat))];
   if (all) options.forEach((s) => Stats.stolen(thief, s));
-  else stealPending = options.length && turn === turnSerial ? { turn, thief, options } : null;
+  else {
+    stealPending = options.length && turn === turnSerial ? { id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, turn, thief, options } : null;
+    if (stealPending) stealAsks = [...stealAsks, { id: stealPending.id, thief, options }].slice(-6);
+  }
 }
 function stealNow() { return stealPending?.turn === turnSerial ? stealPending : null; }
+
+// Antwoord van de host (seat null = niemand). Hij herhaalt het tot hij "stealOk" krijgt: elke vraag telt dus hoogstens één keer.
+function stealAnswer({ id, seat }) {
+  if (!gameStarted) return; // potje nog niet hervat: niet bevestigen, de host probeert het straks weer
+  const ask = id ? stealAsks.find((a) => a.id === id) : stealNow(); // zonder id = hosttelefoon met een oudere versie
+  if (ask?.options.includes(seat)) Stats.stolen(ask.thief, seat);
+  if (ask) {
+    stealAsks = stealAsks.filter((a) => a.id !== ask.id);
+    if (stealPending?.id === ask.id) stealPending = null;
+  }
+  if (id) Lobby.send("host", { type: "stealOk", id });
+  broadcastState();
+}
 
 // Alleen de zeerover verzetten (een ridder verjaagt hem): zeevakken lichten op, de host kiest er een
 function movePirate() {

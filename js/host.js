@@ -121,6 +121,7 @@ const SILENT_MS = 8000;
 function beat() {
   if (Date.now() - lastFromBoard > SILENT_MS) { setStatus("Opnieuw verbinden…"); join(); return; }
   if (conn?.open) conn.send({ type: "ping" });
+  sendSteals();
 }
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && heartbeat && Date.now() - lastFromBoard > SILENT_MS) join();
@@ -133,6 +134,10 @@ function onMessage(msg) {
       $("step-joined").hidden = false;
       started = msg.started;
       renderTurn();
+      break;
+    case "stealOk": // het bord heeft het antwoord: niet meer herhalen
+      stealOut.delete(msg.id);
+      saveSteals();
       break;
     case "replaced":
       replaced = true;
@@ -198,7 +203,9 @@ function onMessage(msg) {
       rover = msg.rover || { tile: null, choosing: false };
       if (!roverActive()) { roverPick = null; piratePick = null; }
       { const step = kraken?.step; kraken = msg.kraken || null; if (kraken?.step !== step) krakenChoice = null; } // Kraken: zeevak of boot kiezen
-      steal = msg.steal || null;
+      stealId = msg.stealId ?? null;
+      steal = stealOut.has(stealId) ? null : msg.steal || null; // al beantwoord, alleen nog niet aangekomen
+      sendSteals();
       if (msg.winner && !winner) navigator.vibrate?.([60, 80, 60]);
       winner = msg.winner || null; // einde van het spel: { name, color, points, step, stats, tabs }
       roverSent = false;
@@ -682,6 +689,18 @@ let kraken = null;         // Kraken: { hex, busy, step: "vak"|"boot"|null, keys
 let krakenChoice = null;   // gekozen zeevak ("q,r") of boot (rand-id), nog niet bevestigd
 const krakenActive = () => Boolean(kraken?.step);
 let steal = null;          // stoelen waarvan gestolen kan zijn (net struikrover of zeerover verzet), null = geen vraag
+let stealId = null;        // nummer van die vraag
+// Antwoorden die het bord nog niet bevestigd heeft (vraag -> stoel of null). Ze gaan bij elke hartslag en na opnieuw
+// verbinden nog eens mee, en overleven ook het herladen van de pagina: zo gaat bij een haperende verbinding geen tik verloren.
+const STEAL_KEY = "hexbord-gestolen";
+let stealOut = new Map();
+try { stealOut = new Map(JSON.parse(localStorage.getItem(STEAL_KEY)) ?? []); } catch { /* niets bewaard */ }
+function saveSteals() {
+  try { if (stealOut.size) localStorage.setItem(STEAL_KEY, JSON.stringify([...stealOut])); else localStorage.removeItem(STEAL_KEY); } catch { /* geen opslag */ }
+}
+function sendSteals() {
+  if (conn?.open) for (const [id, seat] of stealOut) conn.send({ type: "steal", id, seat });
+}
 let winner = null;         // winnaar in beeld op het bord: het spel ligt stil, paneel met de knoppen
 const stealActive = () => Boolean(steal) && !roverActive() && !krakenActive();
 const choosingNow = () => Boolean(winner) || roverActive() || krakenActive() || stealActive(); // paneel "verzetten" in plaats van het gereedschap
@@ -1036,7 +1055,8 @@ function stealPanel() {
     b.textContent = seat ? board.players.find((p) => p.seat === seat)?.name ?? "?" : "Niemand";
     if (seat) { b.style.setProperty("--c", colorOf(seat)); b.style.setProperty("--t", outlineOf(colorOf(seat))); }
     b.addEventListener("click", () => {
-      if (!send({ type: "steal", seat })) return;
+      if (stealId) { stealOut.set(stealId, seat); saveSteals(); sendSteals(); }
+      else if (!send({ type: "steal", seat })) return; // bord met een oudere versie
       navigator.vibrate?.(20);
       steal = null;
       renderRover();
