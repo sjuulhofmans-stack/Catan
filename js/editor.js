@@ -1721,9 +1721,24 @@ const Editor = (() => {
     });
     document.querySelectorAll(".ed-list[data-list]").forEach((l) => { l.hidden = l.dataset.list !== tab; });
     document.querySelector(".ed-online-search").hidden = tab !== "online";
+    $("ed-levels").hidden = tab !== "builtin";
     const scroll = document.querySelector(".ed-scen-scroll");
     if (scroll) scroll.scrollTop = 0;
     if (tab === "online") loadOnline();
+  }
+
+  // Welk niveau zichtbaar is bij kant-en-klaar (onthouden zolang de pagina open is).
+  // Alleen tonen/verbergen, zodat een gekozen kaart gemarkeerd blijft.
+  let scenLevel = Scenarios.LEVELS[0].id;
+  function setScenLevel(level) {
+    scenLevel = level;
+    document.querySelectorAll(".ed-level").forEach((b) => {
+      const on = b.dataset.level === level;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-pressed", String(on));
+    });
+    document.querySelectorAll(".ed-level-list").forEach((l) => { l.hidden = l.dataset.level !== level; });
+    document.querySelector(".ed-scen-scroll").scrollTop = 0;
   }
 
   // ---------- Online kaarten (openbare lijst, js/online-maps.js) ----------
@@ -1819,16 +1834,25 @@ const Editor = (() => {
 
   function renderScenarios() {
     const builtin = $("ed-list-builtin");
-    // Per niveau een tussenkopje (klassiek, makkelijk, gevorderd, extreem, gek)
-    const levels = Scenarios.LEVELS ?? [{ id: "klassiek", name: "Klassiek" }];
-    builtin.replaceChildren(...levels.flatMap((lv) => {
-      const list = Scenarios.builtin.filter((s) => (s.level ?? "klassiek") === lv.id);
-      if (!list.length) return [];
-      const head = document.createElement("h3");
-      head.className = `ed-level ed-level-${lv.id}`;
-      head.textContent = `${lv.name} (${list.length})`;
-      return [head, ...list.map((s) => scenarioCard({ name: s.name, map: s.map, meta: s.description, kind: "builtin" }))];
+    // Per niveau een knop en een eigen lijst; alleen het gekozen niveau is te zien
+    $("ed-levels").replaceChildren(...Scenarios.LEVELS.map((lv) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = `ed-level ed-level-${lv.id}`;
+      b.dataset.level = lv.id;
+      b.textContent = lv.name;
+      b.addEventListener("click", () => setScenLevel(lv.id));
+      return b;
     }));
+    builtin.replaceChildren(...Scenarios.LEVELS.map((lv) => {
+      const group = document.createElement("div");
+      group.className = "ed-level-list";
+      group.dataset.level = lv.id;
+      group.append(...Scenarios.builtin.filter((s) => s.level === lv.id)
+        .map((s) => scenarioCard({ name: s.name, map: s.map, meta: s.description, kind: "builtin" })));
+      return group;
+    }));
+    setScenLevel(scenLevel);
 
     const own = $("ed-list-own");
     const list = loadOwn().sort((a, b) => (b.saved ?? 0) - (a.saved ?? 0));
