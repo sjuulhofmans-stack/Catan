@@ -31,3 +31,35 @@ body .ti-close:hover { background: #6b2f1e; }
 .ti-list dt { font-weight: 800; color: #f3d27a; }
 .ti-list dd { margin: 0; }
 .ti-demo { flex: 1; min-height: 0; width: 100%; display: block; border: calc(2 * var(--t)) solid #c9a24a; border-radius: calc(10 * var(--t)); background: #0d4465; pointer-events: none; }
+
+/* Vraagteken bij een spelregel in de instellingen (index.html) */
+.mm-label-info { display: flex; align-items: center; gap: calc(7 * var(--m)); }
+.mm-info {
+  flex: none; position: relative; width: calc(24 * var(--m)); height: calc(24 * var(--m)); padding: 0; border: max(1px, calc(1.5 * var(--m))) solid #fff0bf; border-radius: calc(5 * var(--m));
+  background: #d9b25a; color: #2a140a; font: 800 calc(15 * var(--m)) / 1 Cinzel, Georgia, serif; cursor: pointer;
+}
+.mm-info::after { content: ""; position: absolute; inset: calc(-8 * var(--m)); } /* groter raakvlak voor een vinger */
+.mm-info:hover { background: #f3d27a; }
+
+/* Telefoon: letters van 12 px of meer. Staand onder elkaar, liggend de tekst links en het bordje rechts */
+@media (max-aspect-ratio: 4/5) {
+  .ti-back { --t: min(100vw / 390, 100vh / 664); }
+  .ti-box { width: calc(376 * var(--t)); height: calc(650 * var(--t)); padding: calc(12 * var(--t)); gap: calc(8 * var(--t)); border-width: calc(2 * var(--t)); border-radius: calc(10 * var(--t)); font-size: calc(12.5 * var(--t)); line-height: 1.24; }
+  .ti-list { grid-template-columns: 1fr; gap: calc(5 * var(--t)); }
+}
+@media (max-height: 500px) and (min-aspect-ratio: 8/5) {
+  .ti-back { --t: min(100vw / 660, 100vh / 331); }
+  .ti-box { display: grid; grid-template: auto 1fr / 1.12fr 1fr; width: calc(100vw - 12 * var(--t)); max-width: calc(860 * var(--t)); height: calc(321 * var(--t)); padding: calc(9 * var(--t)); gap: calc(6 * var(--t)) calc(10 * var(--t)); border-width: calc(2 * var(--t)); border-radius: calc(10 * var(--t)); font-size: calc(12 * var(--t)); line-height: 1.2; }
+  .ti-list { grid-template-columns: 1fr; gap: calc(3 * var(--t)); align-content: space-between; }
+  .ti-demo { grid-area: 1 / 2 / 3 / 3; height: 100%; }
+}
+@media (max-aspect-ratio: 4/5), (max-height: 500px) and (min-aspect-ratio: 8/5) {
+  .ti-head { gap: calc(9 * var(--t)); }
+  .ti-head img { width: calc(46 * var(--t)); }
+  .ti-head h2 { font-size: calc(19 * var(--t)); }
+  .ti-head p { margin-top: calc(1 * var(--t)); font-size: calc(13 * var(--t)); line-height: 1.15; }
+  body .ti-close { width: calc(38 * var(--t)); height: calc(38 * var(--t)); }
+  .ti-list dt, .ti-list dd { display: inline; }
+  .ti-list dt::after { content: ". "; }
+  .ti-demo { border-width: calc(1.5 * var(--t)); }
+}
