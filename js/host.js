@@ -182,6 +182,8 @@ function onMessage(msg) {
       metros = msg.metros || [null, null, null];
       if (msg.metroPending && !metroPending) flash("Metropool! Tik de stad aan waar hij komt", 5000);
       metroPending = msg.metroPending || null;
+      boot = msg.boot || null;
+      renderBoot();
       $("btn-undo").disabled = !msg.canUndo;
       renderTools();
       renderBuilds();
@@ -237,6 +239,7 @@ function onMessage(msg) {
       renderPlayers();
       renderTools();
       renderBuilds(); // oplichtende dorpen volgen de speler aan de beurt
+      renderBoot();
       renderRover();
       renderDev();
       renderProg();
@@ -690,6 +693,7 @@ const roverActive = () => Boolean(rover.choosing || rover.pirateChoosing);
 let kraken = null;         // Kraken: { hex, busy, step: "vak"|"boot"|null, keys, prey, options }
 let krakenChoice = null;   // gekozen zeevak ("q,r") of boot (rand-id), nog niet bevestigd
 const krakenActive = () => Boolean(kraken?.step);
+let boot = null;           // de laars: { seat } (seat null = nog in de visstapel), null = geen vis op deze kaart
 let steal = null;          // stoelen waarvan gestolen kan zijn (net struikrover of zeerover verzet), null = geen vraag
 let stealId = null;        // nummer van die vraag
 // Antwoorden die het bord nog niet bevestigd heeft (vraag -> stoel of null). Ze gaan bij elke hartslag en na opnieuw
@@ -1540,6 +1544,7 @@ function renderPlayers() {
     if (WIDE.matches) b.style.order = ["tl", "tr", "bl", "br"].indexOf(p.seat) * (rotated ? -1 : 1);
     b.innerHTML = `<span class="pname"></span><span class="ppoints">${points[p.seat] ?? 0}</span>`;
     b.querySelector(".pname").textContent = p.name;
+    if (boot?.seat === p.seat) b.insertAdjacentHTML("beforeend", `<svg class="pboot" viewBox="0 0 60 60" role="img" aria-label="Heeft de laars">${BOOT_ART}</svg>`);
     box.append(b);
   }
   fitNames();
@@ -1557,6 +1562,40 @@ window.addEventListener("resize", fitNames);
 document.fonts?.addEventListener("loadingdone", fitNames);
 // Venster smaller of breder gemaakt: wisselen tussen telefoon- en computermenu
 WIDE.addEventListener("change", () => { devOpen = false; devPick = null; closeProg(); renderPlayers(); renderDev(); renderProg(); });
+
+// ---------- De laars ----------
+// Knop in de beurtbalk, alleen op kaarten met vis. Nog in de stapel: wie heeft hem getrokken? Anders: doorgeven.
+// Het bord controleert de regel (handleBoot in main.js); hier staat alvast uit wie hem niet mag krijgen.
+const BOOT_ART = $("btn-boot").querySelector("svg").innerHTML;
+function renderBoot() {
+  const on = Boolean(boot && started && (phase === "roll" || phase === "rolled") && !winner);
+  $("btn-boot").hidden = !on;
+  $("btn-boot").classList.toggle("on", Boolean(boot?.seat));
+  if (!on) $("boot").hidden = true;
+  const list = board?.players ?? [], owner = list.find((p) => p.seat === boot?.seat), mine = owner && owner.seat === current?.seat;
+  const may = (p) => !owner || (mine && (points[p.seat] ?? 0) >= (points[owner.seat] ?? 0));
+  const others = list.filter((p) => p !== owner);
+  $("boot-text").textContent = !owner ? "Wie heeft de laars uit de visstapel getrokken? Die speler moet 1 punt meer halen om te winnen."
+    : !mine ? `${owner.name} heeft de laars en moet 1 punt meer halen om te winnen. Doorgeven mag alleen in de eigen beurt.`
+    : others.some(may) ? `${owner.name} mag de laars doorgeven aan iemand met evenveel of meer punten.`
+    : `${owner.name} heeft de laars. Niemand heeft evenveel of meer punten, dus doorgeven kan nu niet.`;
+  $("boot-opts").replaceChildren(...others.map((p) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "steal-btn";
+    b.style.setProperty("--c", p.color);
+    b.style.setProperty("--t", outlineOf(p.color));
+    b.textContent = owner ? `${p.name} (${points[p.seat] ?? 0})` : p.name;
+    b.disabled = !may(p);
+    b.onclick = () => { if (send({ type: "boot", to: p.seat })) $("boot").hidden = true; };
+    return b;
+  }));
+  $("btn-boot-back").hidden = !owner;
+}
+$("btn-boot").addEventListener("click", () => { renderBoot(); $("boot").hidden = false; });
+$("btn-boot-close").addEventListener("click", () => { $("boot").hidden = true; });
+$("btn-boot-back").addEventListener("click", () => { if (send({ type: "boot", back: true })) $("boot").hidden = true; });
+$("boot").addEventListener("click", (e) => { if (e.target === e.currentTarget) $("boot").hidden = true; });
 
 // ---------- Aantikken ----------
 function toLocal(e) {

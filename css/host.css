@@ -335,6 +335,21 @@ body.tool-boot #h-sea, body.tool-verzet #h-sea { display: inline; }
   font: 800 16px/1.1 Cinzel, Georgia, serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 
+/* De laars: knop in de beurtbalk, venster en laarsje bij de speler die hem heeft */
+#btn-boot[hidden], .boot-back[hidden] { display: none; }
+#btn-boot svg { width: 72%; height: 72%; }
+#btn-boot.on { border-color: #fff0bf; background: linear-gradient(180deg, #f0d48a, #c9962f); }
+.boot-text { margin: 0; font: 500 17px/1.3 "Alegreya Sans", system-ui, sans-serif; color: #f3e3c0; text-align: center; }
+#boot .steal-btn { min-height: 48px; }
+.boot-back { min-height: 44px; border: 2px solid #c9a24a; border-radius: 8px; background: #4a1f13; color: #f3e3c0; font: 800 15px/1.1 Cinzel, Georgia, serif; }
+@media (max-height: 420px) { /* liggende telefoon: terug en sluiten naast elkaar, anders past het venster niet */
+  #boot .settings-box { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  #boot .settings-box > :not(.boot-back, .settings-done), #boot .boot-back[hidden] + .settings-done { grid-column: 1 / -1; }
+  .pboot { width: 16px !important; height: 16px !important; right: 1px !important; }
+  #boot .boot-back, #boot .settings-done { margin: 0; min-height: 46px; font-size: 14px; }
+}
+.pboot { position: absolute; z-index: 1; bottom: 2px; right: 3px; width: 20px; height: 20px; filter: drop-shadow(0 0 1px #fff3c4) drop-shadow(0 1px 1px #000a); }
+
 /* Einde van het spel: naam van de winnaar en de knoppen die ook op het bord staan */
 .win-panel { display: flex; flex-direction: column; justify-content: center; gap: 6px; padding: 8px 10px; border: 2px solid var(--c, #c9a24a); border-radius: 10px; background: #2a140a; text-align: center; }
 .win-title { font: 900 20px/1.35 Cinzel, Georgia, serif; color: #f3d27a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

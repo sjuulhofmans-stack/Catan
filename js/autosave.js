@@ -64,7 +64,7 @@ const Autosave = (() => {
       dev: DevCards.save(), cards: Cards.save(),
       points: Object.fromEntries(gameConfig.players.map((p) => [p.seat, pointsOf(p.seat)])), // alleen voor de lijst
       seat: curSeat(),
-      stats: Stats.save(), stealPending, stealAsks, winner,
+      stats: Stats.save(), stealPending, stealAsks, winner, laars,
     };
   }
   const turnKey = (s) => (s.phase === "setup" ? `opbouw ${s.setupPos}` : `beurt ${s.turnNo}`);
@@ -133,6 +133,7 @@ const Autosave = (() => {
     stealPending = s.stealPending ? copy(s.stealPending) : null;
     stealAsks = copy(s.stealAsks ?? []);
     winner = s.winner ? copy(s.winner) : null;
+    laars = s.laars ?? null;
     lockUntil = 0;
     DevCards.restore(s.dev);
     Barbarians.restore(s.barbarians);

@@ -1,7 +1,8 @@
 // Einde van het spel: wie wint, wanneer, en de knoppen erna. Laadt na main.js en gebruikt de spelstand daar.
 // De animatie zelf zit in js/win-fx.js, de knoppen op het bord en het kroontje in css/winner.css.
 //
-// Regel (gebruikerskeuze 2026-12-29): winnen kan alleen in je eigen beurt, na het dobbelen, met het puntendoel of meer.
+// Regel (gebruikerskeuze 2026-12-29): winnen kan alleen in je eigen beurt, na het dobbelen, met het puntendoel of meer
+// (wie de laars heeft: 1 punt meer, goalOf in main.js).
 // Wie zijn laatste punt in de beurt van een ander krijgt, wint dus zodra hij zelf gedobbeld heeft (en het punt nog heeft).
 // Eerst moet het bord rustig zijn (alle animaties en keuzes klaar) en dan nog WAIT_MS wachten: zolang kan de host Terug
 // kiezen bij een misklik. Eindigt de speler eerder zijn beurt, dan begint de animatie meteen (claim() in endTurn).
@@ -50,14 +51,14 @@ const Winner = (() => {
   }
 
   // ---------- Wanneer ----------
-  const due = () => gameStarted && !winner && phase === "rolled" && pointsOf(curSeat()) >= gameConfig.targetPoints;
+  const due = () => gameStarted && !winner && phase === "rolled" && pointsOf(curSeat()) >= goalOf(curSeat()); // met de laars 1 punt meer
   function tick() {
     if (!gameStarted || !gameConfig) { quietSince = 0; return; }
     if (game !== gameSerial) { game = gameSerial; order = new Map(); }
     track();
     // Misklik: in dezelfde beurt met Terug weer onder het doel, dan telt de overwinning niet
-    if (winner?.step === "klaar" && winner.turn === turnSerial && pointsOf(winner.seat) < gameConfig.targetPoints) { winner = null; mark(); broadcastState(); }
-    const now = performance.now(), key = `${turnSerial} ${pointsOf(curSeat())} ${buildHistory.length}`;
+    if (winner?.step === "klaar" && winner.turn === turnSerial && pointsOf(winner.seat) < goalOf(winner.seat)) { winner = null; mark(); broadcastState(); }
+    const now = performance.now(), key = `${turnSerial} ${pointsOf(curSeat())} ${buildHistory.length} ${laars}`;
     const calm = due() && boardCalm() && !knightPending && !plunderPending && !Barbarians.busy;
     if (!calm || key !== seen) { quietSince = calm ? now : 0; seen = key; return; }
     if (!quietSince) quietSince = now;

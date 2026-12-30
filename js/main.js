@@ -133,6 +133,7 @@ let krakenBusy = false;      // de Kraken wordt zo verzet, zwemt of valt aan (se
 let krakenPick = null;       // { step: "vak", keys, prey } kies een zeevak, of { step: "boot", options, resolve } kies welke boot
 let stealPending = null;     // struikrover of zeerover verzet: { turn, thief, options: [stoel] } de host zegt van wie er gestolen is (js/stats.js)
 let stealAsks = [];          // laatste vragen zonder antwoord { id, thief, options }: een antwoord dat pas na de beurt aankomt telt zo ook nog
+let laars = null;            // stoel van wie de laars heeft (sectie "De laars"): die heeft 1 punt meer nodig om te winnen
 let winner = null;           // { seat, turn, points, step: "anim" | "kroon" | "bord" | "klaar" } (js/winner.js)
 const winBusy = () => Boolean(winner) && winner.step !== "klaar"; // winnaar in beeld: het spel ligt stil tot "Verder spelen"
 
@@ -159,7 +160,7 @@ const WAITS = [
   { stops: "end save calm", on: () => Treasures.busy, text: "er duikt een schat op" },
   { stops: "roll save calm", on: () => Rover.choosing || Pirate.choosing, text: "eerst de rover verzetten" }, // beurt eindigen mag: dan blijft hij staan
   { stops: "end", on: () => treasureRoads > 0 && Lobby.getSlots().host, text: () => `host bouwt eerst ${treasureRoads === 2 ? "2 straten" : "1 straat"}` },
-  { stops: "save calm", on: () => rollBusy || Rover.busy || Pirate.moving || Barbarians.busy || Burcht.busy, text: "er beweegt nog iets" },
+  { stops: "save calm", on: () => rollBusy || Rover.busy || Pirate.moving || Barbarians.busy || Burcht.busy || Boot.busy, text: "er beweegt nog iets" },
 ].map((w) => ({ ...w, stops: new Set(w.stops.split(" ")) }));
 
 // -> { text, host } of null (niets houdt het op)
@@ -330,6 +331,7 @@ function sendBuilds() {
     knights: [...knights].map(([id, k]) => ({ id, ...k })), knightPerLevel: KNIGHT_PER_LEVEL,
     knightPending: knightPending && { seat: knightPending.seat, options: knightPending.options },
     // Burchten en Barbaren: niveaus van de stadsverbeteringen, koopman, gespeelde puntenkaarten
+    boot: hasFish() ? { seat: laars } : null, // de laars; null = geen vis op deze kaart
     improvements: Object.fromEntries(improvements), merchant, progUsed: [...progUsed],
     // Stadsmuren (veld wall op de stad) en metropolen
     wallMax: WALL_MAX, metros: [...metros], metroPending: metroPending && { seat: metroPending.seat, t: metroPending.t, options: metroPending.options } });
@@ -342,6 +344,41 @@ function setBuild(id, value) {
 }
 
 // Melding op de hosttelefoon als iets niet mag
+// ---------- De laars ----------
+// Tussen de echte viskaartjes zit één oude laars. Wie hem trekt meldt dat bij de host (het bord ziet de kaartjes niet).
+// Wie hem heeft, wint pas met 1 punt boven het puntendoel. Hij mag hem in zijn eigen beurt doorgeven aan iemand met
+// evenveel of meer punten. Animatie en laarsje bij de spelershoek: js/boot.js.
+const hasFish = () => Boolean(model.fishgrounds?.length) || model.tiles.some((t) => t.terrain === "meer");
+const goalOf = (seat) => gameConfig.targetPoints + (laars === seat ? 1 : 0);
+
+// Host-bericht boot: { to } getrokken of doorgegeven, { back: true } vergissing: terug in de stapel
+function handleBoot(msg) {
+  if (phase !== "roll" && phase !== "rolled") { rejectHost("De laars doet pas mee na de opbouw"); return; }
+  if (!hasFish()) { rejectHost("Op deze kaart is geen vis, dus ook geen laars"); return; }
+  if (msg.back) {
+    laars = null;
+    Boot.stop();
+  } else {
+    const to = playerBySeat(msg.to), from = laars;
+    if (!to || to.seat === from) return;
+    if (from) {
+      if (from !== currentPlayer()?.seat) { rejectHost(`${playerBySeat(from)?.name} mag de laars alleen in de eigen beurt doorgeven`); return; }
+      if (pointsOf(to.seat) < pointsOf(from)) { rejectHost(`${to.name} heeft minder punten: de laars mag alleen naar iemand met evenveel of meer`); return; }
+    }
+    laars = to.seat;
+    Boot.give(from ?? fishSpot(), to.seat);
+  }
+  updatePoints();
+  sendBuilds();
+}
+
+// Schermpunt van een willekeurige visgrond (of een meer): daar komt de laars uit het water
+function fishSpot() {
+  const spots = [...(model.fishgrounds ?? []).map((f) => f.P[1]), ...model.tiles.filter((t) => t.terrain === "meer").map((t) => t.center)].filter(Boolean);
+  const p = spots[Math.floor(Math.random() * spots.length)], m = $("board").getScreenCTM();
+  return p && m ? { x: p.x * m.a + m.e, y: p.y * m.d + m.f } : null;
+}
+
 function rejectHost(text) {
   Lobby.send("host", { type: "reject", text });
 }
@@ -453,6 +490,7 @@ function handleHostMessage(msg) {
   if (phase === "startroll" || phase === "busy") { rejectHost("Eerst wordt gedobbeld wie begint"); return; }
   // Metropool verdiend: eerst de stad kiezen (anders overschrijft de volgende metropool deze keuze); Terug mag wel
   if (metroPending && msg.type !== "metro" && msg.type !== "undo") { rejectHost(`Tik eerst de stad voor de metropool ${TRACK_LABELS[metroPending.t]} aan`); return; }
+  if (msg.type === "boot") { handleBoot(msg); return; }
   if (msg.type === "dev") { playDevCard(msg.card); return; }
   if (msg.type === "prog") { playProgressCard(msg); return; }
   if (msg.type === "metro") { chooseMetro(msg.id); return; }
@@ -1584,7 +1622,9 @@ function updatePoints() {
       const metro = metros[+t.dataset.t] && builds.get(metros[+t.dataset.t])?.seat === seat;
       t.querySelectorAll(".pc-cell").forEach((c, j) => { c.classList.toggle("on", j < (lv[+t.dataset.t] || 0)); c.classList.toggle("metro", metro && j === 3); });
     });
+    if (cfg) panel.querySelector(".pc-hex")?.setAttribute("title", `${playerBySeat(seat)?.name ?? ""}: doel ${goalOf(seat)} punten`);
   });
+  Boot.mark(laars);
   updateOverview();
 }
 
@@ -1876,7 +1916,6 @@ function applyConfig(config) {
       </div>
     `;
     panel.querySelector(".player-name").textContent = player.name;
-    panel.querySelector(".pc-hex").title = `${player.name}: doel ${config.targetPoints} punten`;
   });
   buildOverview();
   updatePoints();
@@ -2283,6 +2322,7 @@ function resetTurns() {
   lockUntil = 0;
   stealPending = null;
   stealAsks = [];
+  laars = null; Boot.stop(); Boot.mark(null);
   turnSerial++;
   stopTimer();
   renderStartRolls();
