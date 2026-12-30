@@ -39,6 +39,9 @@
 }
 .icon-btn:hover, .zoom-btns button:hover { background: #5e2a1a; }
 #btn-settings { position: absolute; z-index: 3; top: calc(22 * var(--u)); right: calc(24 * var(--u)); width: calc(64 * var(--u)); height: calc(64 * var(--u)); }
+#btn-boot { position: absolute; z-index: 3; top: calc(22 * var(--u)); right: calc(var(--menu) + 22 * var(--u)); width: calc(64 * var(--u)); height: calc(64 * var(--u)); }
+.pboot { bottom: auto; top: calc(1 * var(--u)); right: calc(6 * var(--u)); width: calc(34 * var(--u)); height: calc(34 * var(--u)); }
+.player:has(.pboot) .pname { padding-right: calc(44 * var(--u)); }
 #btn-rotate { position: absolute; z-index: 3; left: calc(20 * var(--u)); bottom: calc(20 * var(--u)); }
 .zoom-btns { left: calc(20 * var(--u)); bottom: calc(78 * var(--u)); gap: calc(8 * var(--u)); }
 .host-msg { bottom: calc(22 * var(--u)); border: calc(2 * var(--u)) solid var(--line); background: #3a170e; font-size: calc(20 * var(--u)); font-weight: 700; }
