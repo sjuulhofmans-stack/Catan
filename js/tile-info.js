@@ -4,7 +4,7 @@
 // Ook voor een spelregel (tsunami, supervulkaan, Kraken): een knop met data-info="<id>" opent het venster vanzelf (css/tile-info.css erbij laden).
 // Nieuwe tegel? Tekst hieronder in INFO, het bordje in DEMOS van js/uitleg-demo.js. Het vraagteken in de editor komt vanzelf.
 window.TileInfo = (() => {
-  const DEMO_V = 265; // cacheversie van uitleg.html: ophogen als die pagina of iets erin wijzigt
+  const DEMO_V = 266; // cacheversie van uitleg.html: ophogen als die pagina of iets erin wijzigt
   const INFO = {
     tsunami: { // geen tegel maar een spelregel: vraagteken in de instellingen (index.html)
       name: "De tsunami", img: "assets/tsunami.svg",
