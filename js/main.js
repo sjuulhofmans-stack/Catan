@@ -1810,7 +1810,7 @@ function startGame() {
   if (!withPhones) quickStart(); // testbord: startposities staan al, meteen dobbelen
   Lobby.markStarted();
   broadcastState();
-  keepAwake();
+  KeepAwake.on(); // alles gaat via de telefoons: de laptop krijgt een heel potje geen muis of toets
   showScreen(null, true); // menu/lobby faden uit
   setTimeout(() => {
     $("table").classList.remove("hidden");
@@ -3360,19 +3360,6 @@ document.addEventListener("fullscreenchange", () => {
   });
 });
 
-// ---------- Scherm aan houden ----------
-// Alles gaat via de telefoons: de beamerlaptop krijgt een heel potje geen muis of toets en zou het scherm uitzetten.
-// De browser laat los als de pagina even niet zichtbaar is, dus daarna (en bij een klik of toets) opnieuw vragen
-let wakeLock = null;
-async function keepAwake() {
-  if (!gameStarted || wakeLock || document.visibilityState !== "visible") return;
-  try {
-    wakeLock = await navigator.wakeLock?.request("screen") ?? null;
-    wakeLock?.addEventListener("release", () => { wakeLock = null; });
-  } catch { /* niet ondersteund of batterijspaarstand */ }
-}
-for (const type of ["visibilitychange", "pointerdown", "keydown"]) document.addEventListener(type, keepAwake);
-
 // ---------- Debuglaag + sneltoetsen ----------
 const toggleDebug = () => document.body.classList.toggle("show-debug");
 $("btn-debug").addEventListener("click", toggleDebug);
@@ -3475,7 +3462,7 @@ function goToMainMenu() {
   setTimeout(() => { if (!gameStarted) { Reus.stop(); Burcht.stop(); } }, 1000); // na het uitfaden van het bord
   setTimeout(() => { if (!gameStarted) { Boats.stop(); SeaLife.stop(); Ambush.stop(); } }, 1000); // na het uitfaden van het bord
   Lobby.close();
-  wakeLock?.release(); // in het menu mag het scherm weer uit
+  KeepAwake.off(); // in het menu mag het scherm weer uit
   $("side-host").hidden = true;
   $("table").classList.add("hidden");
   setTimeout(() => {

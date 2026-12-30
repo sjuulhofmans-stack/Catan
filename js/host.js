@@ -13,7 +13,6 @@
 //   host -> bord: pirate { hex } (zeerover naar zeevak "q,r", na bevestigen; Burchten en Barbaren)
 //   bord -> host: state.kraken { hex, busy, step ("vak"|"boot"|null), keys, prey, options }
 //   host -> bord: kraken { hex } (Kraken naar zeevak "q,r") of kraken { boat } (welke boot hij aanvalt), na bevestigen
-const PREFIX = "hexbord-";
 const NS = "http://www.w3.org/2000/svg";
 const TILE_PATH = "assets/tiles/land/";
 const SNAP = 0.45;         // max. afstand (in tegelstralen) van tik tot hoekpunt/rand
@@ -24,8 +23,6 @@ const $ = (id) => document.getElementById(id);
 // open naast het gereedschap, met titel en uitleg in plaats van plaatjes. Zelfde media-query als de <link>.
 const WIDE = window.matchMedia($("css-desk").media);
 
-let peer = null;
-let conn = null;
 let board = null;          // laatste "board"-bericht
 let vById = new Map();
 let builds = [];
@@ -56,95 +53,17 @@ const TRACK_COLORS = ["#e0a91b", "#2d63c8", "#2f8f46"];
 const { EDGE_KINDS } = Rules; // bouwregels: js/rules.js, dezelfde als op het bord
 let eById = new Map();
 
-// ---------- Verbinden ----------
-function setStatus(text) { $("status").textContent = text; }
-
-function showJoin() {
-  $("step-join").hidden = false;
-  $("step-joined").hidden = true;
-  $("btn-join").disabled = false;
-}
-
-// Bord weg (herladen, vastgelopen, potje later verder): 10 minuten lang elke 5 s opnieuw proberen met dezelfde code
-let retryUntil = 0, retryTimer = null;
-let replaced = false; // een andere telefoon heeft de hostplek overgenomen: niet zelf terugkomen
-function retryLater() {
-  if (Date.now() > retryUntil) return false;
-  setStatus("Het bord is even weg. Opnieuw verbinden…");
-  clearTimeout(retryTimer);
-  retryTimer = setTimeout(join, 5000);
-  return true;
-}
-
-function join() {
-  clearTimeout(retryTimer);
-  replaced = false;
-  const code = $("code").value.trim().toUpperCase();
-  if (code.length !== 4) { setStatus("Vul een code van 4 letters in."); return; }
-  if (typeof Peer === "undefined") { setStatus("PeerJS kon niet laden. Is er internet?"); return; }
-
-  setStatus("Verbinden…");
-  $("btn-join").disabled = true;
-  clearInterval(heartbeat);
-  peer?.destroy();
-  peer = new Peer();
-  peer.on("open", () => {
-    const c = conn = peer.connect(PREFIX + code, { reliable: true, metadata: { role: "host" } });
-    c.on("open", () => {
-      setStatus("Verbonden");
-      lastFromBoard = Date.now();
-      retryUntil = Date.now() + 10 * 60000;
-      clearInterval(heartbeat);
-      heartbeat = setInterval(beat, 2000);
-    });
-    c.on("data", (msg) => { lastFromBoard = Date.now(); retryUntil = lastFromBoard + 10 * 60000; if (msg?.type !== "pong") onMessage(msg); });
-    c.on("close", () => {
-      if (c !== conn) return; // oude verbinding na opnieuw verbinden
-      clearInterval(heartbeat);
-      setStatus("Verbinding verbroken.");
-      showJoin();
-      if (!replaced) retryLater();
-    });
-  });
-  peer.on("error", (err) => {
-    setStatus(err.type === "peer-unavailable" ? "Room niet gevonden. Klopt de code?" : `Fout: ${err.type}`);
-    showJoin();
-    if (err.type !== "browser-incompatible") retryLater();
-  });
-  keepScreenAwake();
-}
-
-// Hartslag: elke 2 s een ping; het bord antwoordt. Hoort de telefoon 8 s niets (bijv. na scherm uit),
-// dan opnieuw verbinden met dezelfde code: het bord geeft de hostplek aan de nieuwe verbinding.
-let heartbeat = null, lastFromBoard = 0;
-const SILENT_MS = 8000;
-function beat() {
-  if (Date.now() - lastFromBoard > SILENT_MS) { setStatus("Opnieuw verbinden…"); join(); return; }
-  if (conn?.open) conn.send({ type: "ping" });
-  sendSteals();
-}
-document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible" && heartbeat && Date.now() - lastFromBoard > SILENT_MS) join();
-});
-
+// ---------- Berichten van het bord ----------
+// Verbinden, opnieuw verbinden en het joinscherm: js/phone-link.js (gestart onderaan dit bestand)
 function onMessage(msg) {
   switch (msg.type) {
     case "welcome":
-      $("step-join").hidden = true;
-      $("step-joined").hidden = false;
       started = msg.started;
       renderTurn();
       break;
     case "stealOk": // het bord heeft het antwoord: niet meer herhalen
       stealOut.delete(msg.id);
       saveSteals();
-      break;
-    case "replaced":
-      replaced = true;
-      break;
-    case "full":
-      setStatus("Er is al een hosttelefoon verbonden.");
-      showJoin();
       break;
     case "board":
       board = msg;
@@ -695,7 +614,7 @@ function saveSteals() {
   try { if (stealOut.size) localStorage.setItem(STEAL_KEY, JSON.stringify([...stealOut])); else localStorage.removeItem(STEAL_KEY); } catch { /* geen opslag */ }
 }
 function sendSteals() {
-  if (conn?.open) for (const [id, seat] of stealOut) conn.send({ type: "steal", id, seat });
+  for (const [id, seat] of stealOut) PhoneLink.send({ type: "steal", id, seat });
 }
 let winner = null;         // winnaar in beeld op het bord: het spel ligt stil, paneel met de knoppen
 const stealActive = () => Boolean(steal) && !roverActive() && !krakenActive();
@@ -1607,8 +1526,7 @@ function nearestEdge(p, kind = "straat") {
 }
 
 function send(msg) {
-  if (!conn?.open) { flash("Geen verbinding met het bord"); return false; }
-  conn.send(msg);
+  if (!PhoneLink.send(msg)) { flash("Geen verbinding met het bord"); return false; }
   navigator.vibrate?.(30);
   return true;
 }
@@ -1906,15 +1824,4 @@ $("set-pieces").addEventListener("change", (e) => {
   if (!send({ type: "settings", showPieces: e.target.checked })) e.target.checked = !e.target.checked;
 });
 
-async function keepScreenAwake() {
-  try { await navigator.wakeLock?.request("screen"); } catch { /* niet ondersteund */ }
-}
-
-$("btn-join").addEventListener("click", join);
-$("code").addEventListener("keydown", (e) => { if (e.key === "Enter") join(); });
-
-const roomFromUrl = new URLSearchParams(location.search).get("room");
-if (roomFromUrl) {
-  $("code").value = roomFromUrl;
-  join();
-}
+PhoneLink.start({ role: "host", onMessage, onBeat: sendSteals });

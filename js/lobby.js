@@ -7,6 +7,8 @@ const Lobby = (() => {
   const ROLES = [...SIDES, "host"];
   const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // zonder I en O (verwarring met 1/0)
 
+  const RETRY_MS = 3000; // server niet bereikbaar (geen internet): zo vaak opnieuw proberen
+
   let peer = null;
   let session = 0; // telt elke gesloten room (een nieuwe poging voor de oude code vervalt dan)
   let handlers = {};
@@ -52,23 +54,25 @@ const Lobby = (() => {
   // wanted = roomcode van een bewaard potje: telefoons die nog openstaan vinden het bord dan vanzelf terug.
   // Lukt dat een paar keer niet, dan een nieuwe code.
   function createPeer(wanted = null, tries = 4) {
-    const code = wanted || randomCode();
+    const code = wanted || randomCode(), mine = session;
     const me = peer = new Peer(PREFIX + code, { token: token() });
     peer.on("open", () => handlers.onRoom(code));
     peer.on("connection", onConnection);
+    // Internet even weg: de verbonden telefoons merken niets, maar nieuwe kunnen er pas weer bij als de server de room kent.
     // Alleen de open room: destroy() meldt ook "disconnected", en opnieuw verbinden zou dan de oude code bezet houden
-    peer.on("disconnected", () => { if (me === peer && !me.destroyed) me.reconnect(); });
+    peer.on("disconnected", () => setTimeout(() => { if (me === peer && me.disconnected && !me.destroyed) me.reconnect(); }, RETRY_MS));
     peer.on("error", (err) => {
       if (me !== peer) return; // room intussen gesloten
       if (err.type === "unavailable-id") { // code bezet: nieuwe
         peer = null;
         me.destroy();
-        const mine = session;
         if (wanted && tries > 0) setTimeout(() => { if (mine === session) createPeer(wanted, tries - 1); }, 1500);
         else createPeer();
         return;
       }
-      handlers.onStatus(`Verbindingsfout: ${err.type}`);
+      handlers.onStatus("Geen verbinding met de server. Is er internet? Opnieuw proberen…");
+      // Ging het bij het openen al mis, dan geeft PeerJS het op: zelf een nieuwe poging
+      setTimeout(() => { if (mine === session && me === peer && me.destroyed) createPeer(code, tries); }, RETRY_MS);
     });
   }
 
@@ -85,16 +89,21 @@ const Lobby = (() => {
         try { old.send({ type: "replaced" }); } catch {}
         setTimeout(() => { try { old.close(); } catch {} }, 500);
       }
-      // Dobbeltelefoon die opnieuw verbindt, vraagt zijn oude kant terug. Is die nog bezet door een
-      // verbinding die al even stil is (dezelfde telefoon, weggevallen), dan neemt hij die plek over.
-      const want = conn.metadata?.side;
-      if (!wantsHost && openSides.includes(want) && slots[want]?.pinging && Date.now() - slots[want].lastSeen > 4000) {
-        const old = slots[want];
+      // Dobbeltelefoon die opnieuw verbindt of herladen is (zelfde id): meteen zijn eigen plek terug. Anders vraagt hij zijn
+      // oude kant; is die nog bezet door een verbinding die al even stil is (weggevallen), dan neemt hij hem over.
+      const { side: want, id } = conn.metadata ?? {};
+      const own = id && !wantsHost ? SIDES.find((s) => slots[s]?.metadata?.id === id) : null;
+      const stale = !wantsHost && openSides.includes(want) && slots[want]?.pinging && Date.now() - slots[want].lastSeen > 4000 ? want : null;
+      const back = own ?? stale;
+      if (back) {
+        const old = slots[back];
         old.side = null;
-        slots[want] = null;
-        try { old.close(); } catch {}
+        slots[back] = null;
+        try { old.send({ type: "replaced" }); } catch {} // staat dezelfde telefoon nog ergens open, dan niet om de plek vechten
+        setTimeout(() => { try { old.close(); } catch {} }, 500);
       }
       const side = wantsHost ? "host"
+        : back && openSides.includes(back) ? back
         : (openSides.includes(want) && !slots[want] ? want : openSides.find((s) => !slots[s]));
       if (!side) {
         conn.send({ type: "full" });

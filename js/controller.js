@@ -6,16 +6,12 @@
 // Is een speler aan jouw kant aan de beurt, dan toont deze telefoon het wapenschild + knop,
 // gedraaid naar die speler (bovenste spelers: ondersteboven). Anders: "Nog niet aan de beurt",
 // tweemaal, zodat beide spelers aan deze kant het kunnen lezen. Wisselen = in elkaar overvloeien.
-const PREFIX = "hexbord-";
+// Verbinden, opnieuw verbinden en het joinscherm: js/phone-link.js.
 const SIDE_OF_SEAT = { tl: "links", bl: "links", tr: "rechts", br: "rechts" };
 const $ = (id) => document.getElementById(id);
 
-let peer = null;
-let conn = null;
-let mySide = null;
 let ui = { phase: "waiting", player: null, unlockAt: 0 };
 let countdownTimer = null;
-let roomFull = false;
 
 // Weergavestatus van het beurtscherm
 let showingTurn = false;
@@ -23,92 +19,10 @@ let shownSeat = null;
 let rot = 0;    // draaiing van het beurtscherm (veelvoud van 180)
 let spins = 0;  // de zeshoek tolt bij elke nieuwe speler een stukje door
 
-function setStatus(text) { $("status").textContent = text; }
-
-function showJoin() {
-  $("step-join").hidden = false;
-  $("step-joined").hidden = true;
-  $("btn-join").disabled = false;
-}
-
-// Bord weg (herladen, vastgelopen, potje later verder): 10 minuten lang elke 5 s opnieuw proberen met dezelfde code
-let retryUntil = 0, retryTimer = null;
-function retryLater() {
-  if (Date.now() > retryUntil) return false;
-  setStatus("Het bord is even weg. Opnieuw verbinden…");
-  clearTimeout(retryTimer);
-  retryTimer = setTimeout(join, 5000);
-  return true;
-}
-
-function join() {
-  clearTimeout(retryTimer);
-  const code = $("code").value.trim().toUpperCase();
-  if (code.length !== 4) { setStatus("Vul een code van 4 letters in."); return; }
-  if (typeof Peer === "undefined") { setStatus("PeerJS kon niet laden. Is er internet?"); return; }
-
-  setStatus("Verbinden…");
-  roomFull = false;
-  $("btn-join").disabled = true;
-  clearInterval(heartbeat);
-  peer?.destroy();
-  peer = new Peer();
-
-  peer.on("open", () => {
-    // Na opnieuw verbinden het liefst dezelfde kant terug (metadata side)
-    const c = conn = peer.connect(PREFIX + code, { reliable: true, metadata: mySide ? { side: mySide } : undefined });
-    c.on("open", () => {
-      setStatus("Verbonden");
-      lastFromBoard = Date.now();
-      retryUntil = Date.now() + 10 * 60000;
-      clearInterval(heartbeat);
-      heartbeat = setInterval(beat, 2000);
-    });
-    c.on("data", (msg) => { lastFromBoard = Date.now(); retryUntil = lastFromBoard + 10 * 60000; if (msg?.type !== "pong") onMessage(msg); });
-    c.on("close", () => {
-      if (c !== conn) return; // oude verbinding na opnieuw verbinden
-      clearInterval(heartbeat);
-      if (!roomFull) setStatus("Verbinding verbroken.");
-      showJoin();
-      if (!roomFull) retryLater();
-    });
-  });
-
-  peer.on("error", (err) => {
-    setStatus(err.type === "peer-unavailable" ? "Room niet gevonden. Klopt de code?" : `Fout: ${err.type}`);
-    showJoin();
-    if (err.type !== "browser-incompatible") retryLater();
-  });
-
-  keepScreenAwake();
-}
-
-// Hartslag (zoals de hosttelefoon): elke 2 s een ping, het bord antwoordt. 8 s niets gehoord (scherm uit,
-// wifi weg) = opnieuw verbinden. Zo laat het bord een weggevallen telefoon ook los en kan een nieuwe scannen.
-let heartbeat = null, lastFromBoard = 0;
-const SILENT_MS = 8000;
-function beat() {
-  if (Date.now() - lastFromBoard > SILENT_MS) { setStatus("Opnieuw verbinden…"); join(); return; }
-  if (conn?.open) conn.send({ type: "ping" });
-}
-document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible" && heartbeat && Date.now() - lastFromBoard > SILENT_MS) join();
-});
-
 function onMessage(msg) {
   switch (msg.type) {
     case "welcome":
-      mySide = msg.side;
-      $("step-join").hidden = true;
-      $("step-joined").hidden = false;
-      setStatus("");
       render();
-      break;
-    case "full":
-      roomFull = true; // de melding niet laten overschrijven als het bord de verbinding sluit
-      clearInterval(heartbeat);
-      setStatus("Deze room is al vol.");
-      showJoin();
       break;
     case "state":
       ui = { phase: msg.phase, player: msg.player, unlockAt: Date.now() + (msg.lockMs || 0), setup: msg.setup || null, wait: msg.wait?.button ?? null, winner: msg.winner?.name ?? null, shared: msg.diceMode === "one" };
@@ -117,19 +31,12 @@ function onMessage(msg) {
   }
 }
 
-// Donkere of lichte tekst, afhankelijk van de spelerskleur
-function textOn(hex) {
-  const n = parseInt(hex.slice(1), 16);
-  const lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
-  return lum > 0.6 ? "#1a1a1a" : "#ffffff";
-}
-
 function isTopSeat(seat) { return seat === "tl" || seat === "tr"; }
 
 function render() {
   const p = ui.player;
   // Zonder stoel (oud bord) of met één gedeelde dobbeltelefoon mag deze telefoon altijd bedienen
-  const mine = Boolean(p) && (ui.shared || !p.seat || SIDE_OF_SEAT[p.seat] === mySide);
+  const mine = Boolean(p) && (ui.shared || !p.seat || SIDE_OF_SEAT[p.seat] === PhoneLink.side);
 
   if (mine) renderTurn(p);
   else renderWait(p);
@@ -178,7 +85,7 @@ function renderWait(p) {
     const chip = w.querySelector(".chip");
     chip.style.background = p ? p.color : "transparent";
     chip.hidden = !p;
-    w.querySelector(".who-text").textContent = p ? `${p.name} is aan zet` : (mySide ? `Telefoon ${mySide}` : "");
+    w.querySelector(".who-text").textContent = p ? `${p.name} is aan zet` : (PhoneLink.side ? `Telefoon ${PhoneLink.side}` : "");
   });
   document.querySelector("#screen-wait .seal .hex-fill").setAttribute("fill", p ? p.color : "#2b302e");
   shownSeat = null;
@@ -249,24 +156,10 @@ window.addEventListener("resize", () => {
 });
 
 $("btn-action").addEventListener("click", () => {
-  if (!conn?.open) return;
-  if (ui.phase === "roll" || ui.phase === "startroll") conn.send({ type: "roll" });
-  else if (ui.phase === "rolled" || ui.phase === "setup") conn.send({ type: "endTurn" });
+  const type = { roll: "roll", startroll: "roll", rolled: "endTurn", setup: "endTurn" }[ui.phase];
+  if (!type || !PhoneLink.send({ type })) return;
   $("btn-action").disabled = true; // wacht op de nieuwe status van het bord
   navigator.vibrate?.(40);
 });
 
-// Scherm niet laten uitgaan tijdens het spel
-async function keepScreenAwake() {
-  try { await navigator.wakeLock?.request("screen"); } catch { /* niet ondersteund: geen probleem */ }
-}
-
-$("btn-join").addEventListener("click", join);
-$("code").addEventListener("keydown", (e) => { if (e.key === "Enter") join(); });
-
-// Code uit de QR-link: meteen joinen
-const roomFromUrl = new URLSearchParams(location.search).get("room");
-if (roomFromUrl) {
-  $("code").value = roomFromUrl;
-  join();
-}
+PhoneLink.start({ onMessage });
