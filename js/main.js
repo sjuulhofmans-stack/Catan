@@ -3088,8 +3088,7 @@ async function countEruption(t, alive) {
     if (!alive() || done.has(i)) return;
     done.add(i);
     fury.marks.push({ tile: hits[i].tile.id, kind: hits[i].dead ? "puin" : "goud", from: t.id });
-    furyShow();
-    broadcastState();
+    furyShow(); // de telefoons horen het na de knal (eruptVolcanoes): midden in de inslag geeft dat een tik
   };
   await within(15000, () => SuperVulkaan.blast({ tile: t, hits, onBang: () => { if (alive()) furyShow(); }, onHit: land }), SuperVulkaan.skip);
   hits.forEach((_, i) => land(i)); // animatie afgebroken: de tegels zijn wel geraakt

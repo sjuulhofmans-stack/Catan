@@ -6,10 +6,11 @@ const CalmClock = (() => {
   const EVERY = 31; // ms tussen twee tekenbeurten van dezelfde laag (iets onder 1000/30 vanwege afronding)
   const jobs = new Map(); // id → { fn, turn }
   const lastRun = [-1e9, -1e9];
-  let serial = 0, raf = 0, prev = 0;
+  let serial = 0, raf = 0, prev = 0, held = false;
 
   function tick(now) {
     raf = 0;
+    if (held) return;
     const gap = now - prev;
     prev = now;
     let due = [0, 1].filter((t) => now - lastRun[t] >= EVERY && [...jobs.values()].some((j) => j.turn === t));
@@ -27,9 +28,15 @@ const CalmClock = (() => {
   function next(fn, turn = 0) {
     const id = ++serial;
     jobs.set(id, { fn, turn });
-    if (!raf) raf = requestAnimationFrame(tick);
+    if (!raf && !held) raf = requestAnimationFrame(tick);
     return id;
   }
 
-  return { next, cancel: (id) => { jobs.delete(id); } };
+  // Sfeer even stil tijdens een zware animatie (superknal): alle lagen blijven staan en lopen daarna gewoon door
+  function hold(on) {
+    held = on;
+    if (!on && !raf && jobs.size) raf = requestAnimationFrame(tick);
+  }
+
+  return { next, hold, cancel: (id) => { jobs.delete(id); } };
 })();

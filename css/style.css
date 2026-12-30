@@ -963,6 +963,8 @@ body:has(.rover-hint.show) .test-controls { filter: opacity(0); pointer-events: 
 #tsuwater { transition: filter 0.35s ease; }
 #superlaag { position: absolute; inset: 0; pointer-events: none; }
 #superlaag canvas { position: absolute; transition: filter 0.35s ease; }
+/* Superknal: herhalende animaties in de SVG's staan even stil, anders wordt het hele bord elk beeld opnieuw getekend */
+body.sv-blast :is(#board, #tokens, #seabed, #pieces, #rover, #pirate) * { animation-play-state: paused !important; }
 .token.sv-dead .token-inner { filter: grayscale(0.85) brightness(0.68); } /* verwoeste tegel: het getal blijft leesbaar */
 :is(#superlaag canvas, #tsuwater).dimmed { filter: brightness(0.45) saturate(0.7); }
 :is(#superlaag canvas, #tsuwater).dimmed-deep { filter: brightness(0.32) saturate(0.6); }

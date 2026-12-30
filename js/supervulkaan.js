@@ -140,6 +140,7 @@ const SuperVulkaan = (() => {
     }
     // Het getal op een verwoeste tegel wordt grijs, maar blijft leesbaar
     el.tokens.querySelectorAll(".token[data-tile]").forEach((g) => g.classList.toggle("sv-dead", marks.some((m) => m.kind === "puin" && m.tile === g.dataset.tile)));
+    if (!bigs.length && Object.values(n).some((k) => k > 0)) setTimeout(() => warm(document.createElement("canvas").getContext("2d")), 1500);
     if (items.length && !calmId) { last = performance.now(); calmId = CalmClock.next(draw, 1); }
   }
 
@@ -202,8 +203,33 @@ const SuperVulkaan = (() => {
     });
   }
 
-  // Brokstukken en vonken als plaatje: heet en koud, per rots één keer getekend
-  const chips = [];
+  // Rotsen als plaatje (per rots één keer getekend): brokstukken koud en heet, en de grote blokken met gloed
+  const chips = [], bigs = [], CELL = 200;
+  function big(c, i, x, y, r, rot) {
+    const k = CELL / 105 * r;
+    c.save(); c.translate(x, y); c.rotate(rot); c.drawImage(bigs[i], -k, -k, k * 2, k * 2); c.restore();
+  }
+  // Alle plaatjes klaarzetten: al bij de eerste gewone uitbarsting (show), en in het eerste beeld van het gerommel naar het canvas
+  function warm(c) {
+    for (const col of ["58,48,44", "44,34,30", "120,98,74", "255,225,150", "255,255,235", "255,110,30", "255,225,140"]) glow(c, -99, -99, 0.1, col, 0.01);
+    for (const col of ["255,170,60", "255,130,40", "255,214,90"]) ember(c, -99, -99, 0.1, col, 0.01);
+    chip(c, 0, -99, -99, 0.1, 0, 1, 0.01);
+    if (!bigs.length) for (const R of ROCKS) { const s = document.createElement("canvas"); s.width = s.height = CELL * 2; const g = s.getContext("2d"); g.setTransform(105, 0, 0, 105, CELL, CELL); rock(g, 0, 0, 1, R, 0, 1); bigs.push(s); }
+    for (let i = 0; i < 4; i++) big(c, i, -99, -99, 0.1, 0);
+    c.globalAlpha = 1;
+  }
+  // Vonk: gekleurde gloed met een lichte kern in één plaatje
+  const embers = {};
+  function ember(c, x, y, r, col, a) {
+    let s = embers[col];
+    if (!s) {
+      s = embers[col] = document.createElement("canvas"); s.width = s.height = 32;
+      const g = s.getContext("2d"), f = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+      f.addColorStop(0, "rgba(255,240,205,1)"); f.addColorStop(0.35, `rgba(${col},.9)`); f.addColorStop(1, `rgba(${col},0)`);
+      g.fillStyle = f; g.fillRect(0, 0, 32, 32);
+    }
+    c.globalAlpha = a; c.drawImage(s, x - r, y - r, r * 2, r * 2);
+  }
   function chip(c, i, x, y, r, rot, hot, al) {
     if (!chips.length) for (const h of [0, 1]) for (const R of ROCKS) {
       const s = document.createElement("canvas"); s.width = s.height = 96;
@@ -212,17 +238,18 @@ const SuperVulkaan = (() => {
     const k = 48 / 26 * r;
     c.save(); c.translate(x, y); c.rotate(rot);
     c.globalAlpha = al; c.drawImage(chips[i], -k, -k, k * 2, k * 2);
-    if (hot > 0.05) { c.globalAlpha = al * hot; c.drawImage(chips[4 + i], -k, -k, k * 2, k * 2); }
+    if (hot > 0.15) { c.globalAlpha = al * hot; c.drawImage(chips[4 + i], -k, -k, k * 2, k * 2); }
     c.restore();
   }
 
   // ---------- De knal ----------
   const BANG = 1500, FLY = [1500, 1900, 2500], TOP = [3.2, 3.6, 4.6], SIZE = [0.62, 0.62, 0.78];
   let ctx = null, raf = 0, S = null, parts = [], fx = [];
+  const few = (n) => Math.round(n * (S?.slow ? 0.55 : 1)); // trage laptop: minder deeltjes
 
-  const smoke = (x, y, n, o = {}) => { for (let i = 0; i < n; i++) { const d = o.d ?? 0.1, v = o.v ?? 0.4; parts.push({ s: 1, x: x + rand(-d, d), y: y + rand(-d, d), vx: rand(-0.3, 0.3) * v, vy: rand(-0.3, 0.3) * v - (o.up ?? 0.25), r0: o.r0 ?? 0.12, r1: (o.r1 ?? 0.5) * rand(0.8, 1.2), a: o.a ?? 0.5, l: (o.l ?? 2.2) * rand(0.7, 1.2), t: 0, c: o.c ?? "58,48,44" }); } };
-  const sparks = (x, y, n, v, col = "255,170,60") => { for (let i = 0; i < n; i++) { const a = rand(0, TAU), s = rand(0.2, 1) * v; parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, z: 0, vz: rand(0.5, 2.2) * v * 0.6, r: rand(0.02, 0.05), l: rand(0.6, 1.5), t: 0, c: col }); } };
-  const debris = (x, y, n, v) => { for (let i = 0; i < n; i++) { const a = rand(0, TAU), s = rand(0.3, 1) * v; parts.push({ b: 1, x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, z: 0.1, vz: rand(1, 3) * v * 0.55, r: rand(0.05, 0.14), l: rand(1.2, 2), t: 0, R: i % 4, w: rand(-7, 7) }); } };
+  const smoke = (x, y, n, o = {}) => { if (n > 1) n = few(n); for (let i = 0; i < n; i++) { const d = o.d ?? 0.1, v = o.v ?? 0.4; parts.push({ s: 1, x: x + rand(-d, d), y: y + rand(-d, d), vx: rand(-0.3, 0.3) * v, vy: rand(-0.3, 0.3) * v - (o.up ?? 0.25), r0: o.r0 ?? 0.12, r1: (o.r1 ?? 0.5) * rand(0.8, 1.2), a: o.a ?? 0.5, l: (o.l ?? 2.2) * rand(0.7, 1.2), t: 0, c: o.c ?? "58,48,44" }); } };
+  const sparks = (x, y, n, v, col = "255,170,60") => { if (n > 1) n = few(n); for (let i = 0; i < n; i++) { const a = rand(0, TAU), s = rand(0.2, 1) * v; parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, z: 0, vz: rand(0.5, 2.2) * v * 0.6, r: rand(0.02, 0.05), l: rand(0.6, 1.5), t: 0, c: col }); } };
+  const debris = (x, y, n, v) => { n = few(n); for (let i = 0; i < n; i++) { const a = rand(0, TAU), s = rand(0.3, 1) * v; parts.push({ b: 1, x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, z: 0.1, vz: rand(1, 3) * v * 0.55, r: rand(0.05, 0.14), l: rand(1.2, 2), t: 0, R: i % 4, w: rand(-7, 7) }); } };
   const ring = (x, y, r, ms, col, w = 0.12, wait = 0) => fx.push({ t: -wait, ms, f: (c, k) => { c.globalAlpha = 1 - k; c.strokeStyle = col; c.lineWidth = w * (1 - k) + 0.01; c.beginPath(); c.arc(x, y, r * out(k) + 0.1, 0, TAU); c.stroke(); } });
   const flash = (x, y, r, ms) => fx.push({ t: 0, ms, f: (c, k) => { c.globalCompositeOperation = "lighter"; glow(c, x, y, r, "255,225,150", 1 - k); glow(c, x, y, r * 0.5, "255,255,235", 1 - k); } });
   const white = (a) => fx.push({ t: 0, ms: 480, f: (c, k) => { c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = `rgba(255,240,210,${a * (1 - k) ** 2})`; c.fillRect(0, 0, el.fx.width, el.fx.height); } });
@@ -231,7 +258,7 @@ const SuperVulkaan = (() => {
     const z = 1.4;
     Volcano.fx.boom(1.5); Volcano.fx.shakeTable(2.4, 1100); Volcano.fx.whoosh(2);
     white(0.35); flash(x, y, 2.2 + 2.4 * z, 620); ring(x, y, 2 + 3.5 * z, 900, "#ffd58a", 0.18 * z);
-    sparks(x, y, 70, 3 + z); smoke(x, y, 14, { d: 0.3, v: 1.2, r0: 0.3, r1: 1 + 0.5 * z, a: 0.7, l: 3.4 }); debris(x, y, 11, 2.4);
+    sparks(x, y, 70, 3 + z); smoke(x, y, 11, { d: 0.3, v: 1.2, r0: 0.3, r1: 1 + 0.5 * z, a: 0.7, l: 3.4 }); debris(x, y, 11, 2.4);
   }
   function land(b) {
     const { x, y } = b, d = b.dead;
@@ -239,8 +266,8 @@ const SuperVulkaan = (() => {
     if (d) white(0.75);
     flash(x, y, d ? 3.6 : 2.4, d ? 800 : 600);
     ring(x, y, d ? 4.6 : 2.6, 1000, d ? "#fff" : "#ffe08a", d ? 0.26 : 0.16); ring(x, y, d ? 3.4 : 1.9, 1000, "#ff9a3c", 0.14, 140);
-    debris(x, y, d ? 24 : 12, d ? 3.4 : 2.2); sparks(x, y, d ? 70 : 46, d ? 3.6 : 2.6, d ? "255,130,40" : "255,214,90");
-    smoke(x, y, d ? 18 : 9, { d: 0.5, v: 1.6, r0: 0.35, r1: d ? 1.3 : 0.9, a: 0.62, l: d ? 3.6 : 2.4, c: d ? "44,34,30" : "120,98,74" });
+    debris(x, y, d ? 16 : 8, d ? 3.4 : 2.2); sparks(x, y, d ? 60 : 36, d ? 3.6 : 2.6, d ? "255,130,40" : "255,214,90");
+    smoke(x, y, d ? 13 : 7, { d: 0.5, v: 1.6, r0: 0.35, r1: d ? 1.3 : 0.9, a: 0.62, l: d ? 3.6 : 2.4, c: d ? "44,34,30" : "120,98,74" });
   }
 
   function blast({ tile, hits, onBang = null, onHit = null }) {
@@ -249,20 +276,24 @@ const SuperVulkaan = (() => {
       if (!el?.fx) { onBang?.(); hits.forEach((_, i) => onHit?.(i)); resolve(); return; }
       ctx = el.fx.getContext("2d");
       const C = tile.center;
-      const B = hits.map((h, i) => { const j = h.dead ? 2 : i; return { x: h.tile.center.x, y: h.tile.center.y, dead: h.dead, R: ROCKS[j], r: SIZE[j], d: FLY[j], top: TOP[j], sp: rand(2, 4) * (i % 2 ? -1 : 1) }; });
+      const B = hits.map((h, i) => { const j = h.dead ? 2 : i; return { x: h.tile.center.x, y: h.tile.center.y, dead: h.dead, R: j, r: SIZE[j], d: FLY[j], top: TOP[j], sp: rand(2, 4) * (i % 2 ? -1 : 1) }; });
       const ev = [[BANG, () => { bang(C); onBang?.(); }], ...B.map((b, i) => [BANG + b.d, () => { land(b); onHit?.(i); }])].sort((a, b) => a[0] - b[0]);
-      S = { C, B, ev, t0: performance.now(), end: ev.at(-1)[0] + 1500, last: performance.now(), resolve };
-      Volcano.fx.rumbleTile(tile.id, BANG); Volcano.fx.rumble(BANG / 1000);
+      S = { C, B, ev, t0: performance.now(), end: ev.at(-1)[0] + 1500, last: performance.now(), resolve, n: 0, slow: false };
+      CalmClock.hold(true); document.body.classList.add("sv-blast");
+      Volcano.fx.shakeTable(0.35, BANG); Volcano.fx.rumble(BANG / 1000); // niet rumbleTile: die laat het hele bord elk beeld opnieuw tekenen
       raf = requestAnimationFrame(frame);
     });
   }
 
   function frame(now) {
     raf = 0;
-    const m = el.board.getScreenCTM(), cv = el.fx, T = cv.getBoundingClientRect(), q = Math.min(1, 1280 / cv.clientWidth), w = Math.round(cv.clientWidth * q), h = Math.round(cv.clientHeight * q);
+    const m = el.board.getScreenCTM(), cv = el.fx, T = cv.getBoundingClientRect(), q = Math.min(1, (S.slow ? 800 : 1280) / cv.clientWidth), w = Math.round(cv.clientWidth * q), h = Math.round(cv.clientHeight * q);
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } // hoogstens 1280 breed: genoeg voor rook en vuur, en veel lichter
     const c = ctx, dt = Math.min(0.05, Math.max(0, (now - S.last) / 1000)), t = now - S.t0;
     S.last = now;
+    if (++S.n === 1) warm(c);
+    if (!S.slow && S.n > 12 && t < BANG && t / S.n > 32) S.slow = true; // tijdens het gerommel gemeten: minder dan 30 beelden per seconde
+    if (S.n % 2 && items.some((it) => it.k < 1 || !it.go)) { CalmClock.cancel(calmId); draw(now); } // de geraakte tegels groeien door
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, w, h);
     while (S.ev.length && t >= S.ev[0][0]) S.ev.shift()[1]();
     if (!S) return; // gestopt vanuit een terugroep
@@ -275,21 +306,21 @@ const SuperVulkaan = (() => {
       }
       blocks(c, t, dt, false);
       parts = parts.filter((p) => {
-        p.t += dt; if (p.t >= p.l) return false;
+        p.t += S.resolve ? dt : dt * 2.5; if (p.t >= p.l) return false;
         const k = p.t / p.l; p.x += p.vx * dt; p.y += p.vy * dt;
         if (p.s) { glow(c, p.x, p.y, mix(p.r0, p.r1, out(k)), p.c, p.a * (1 - k) * Math.min(1, p.t * 5)); return true; }
         p.vz -= 5 * dt; p.z += p.vz * dt;
         if (p.z < 0) { p.z = 0; p.vz *= -0.3; p.vx *= 0.6; p.vy *= 0.6; }
-        c.save();
-        if (p.b) { c.fillStyle = "rgba(0,0,0,.3)"; c.beginPath(); c.arc(p.x, p.y, p.r, 0, TAU); c.fill(); chip(c, p.R, p.x, p.y - p.z, p.r * (1 + p.z * 0.3), p.t * p.w, 0.8 * (1 - k), 1 - k ** 3); }
-        else { c.globalCompositeOperation = "lighter"; glow(c, p.x, p.y - p.z, p.r * 2, p.c, 1 - k); glow(c, p.x, p.y - p.z, p.r, "255,235,190", 1 - k); }
-        c.restore();
+        if (p.b) chip(c, p.R, p.x, p.y - p.z, p.r * (1 + p.z * 0.3), p.t * p.w, 0.8 * (1 - k), 1 - k ** 3);
         return true;
       });
+      c.globalCompositeOperation = "lighter";
+      for (const p of parts) if (!p.s && !p.b) ember(c, p.x, p.y - p.z, p.r * 2, p.c, 1 - p.t / p.l);
+      c.globalCompositeOperation = "source-over"; c.globalAlpha = 1;
       blocks(c, t, dt, true);
       fx = fx.filter((f) => { f.t += dt * 1000; if (f.t < 0) return true; if (f.t >= f.ms) return false; c.save(); f.f(c, f.t / f.ms); c.restore(); return true; });
     }
-    if (t >= S.end && S.resolve) { const r = S.resolve; S.resolve = null; r(); } // het spel gaat door, de laatste rook trekt nog weg
+    if (t >= S.end && S.resolve) { const r = S.resolve; S.resolve = null; const me = S; setTimeout(() => { if (S === me) skip(); }, 3000); r(); } // het spel gaat door; de laatste rook trekt snel weg, dan pas beweegt de rest weer (skip)
     if (S && (S.resolve || parts.length || fx.length)) raf = requestAnimationFrame(frame);
     else skip();
   }
@@ -303,16 +334,18 @@ const SuperVulkaan = (() => {
       if (!front) { c.fillStyle = `rgba(0,0,0,${0.2 + 0.35 * p * p})`; c.beginPath(); c.ellipse(x, y, b.r * (1.5 - 0.4 * p), b.r * (1.15 - 0.25 * p), 0, 0, TAU); c.fill(); continue; }
       if (Math.random() < dt * 22) smoke(x, y - h, 1, { d: 0.2, r0: 0.2 * s, r1: 0.55 * s, a: 0.5, l: 1.2, v: 0.2, up: 0 });
       if (Math.random() < dt * 25) sparks(x, y - h, 1, 0.8);
-      rock(c, x, y - h, b.r * s, b.R, b.sp * t / 1000, 1);
+      big(c, b.R, x, y - h, b.r * s, b.sp * t / 1000);
     }
   }
 
   const busy = () => Boolean(S?.resolve);
+  function release() { CalmClock.hold(false); document.body.classList.remove("sv-blast"); }
   // De knal meteen weg (de tegels blijven)
   function skip() {
     cancelAnimationFrame(raf); raf = 0;
     parts = []; fx = [];
     const r = S?.resolve; S = null;
+    release();
     if (el?.fx) el.fx.width = el.fx.height = 0;
     r?.();
   }
