@@ -1245,7 +1245,7 @@ const Glow = (() => {
     if (!s) return;
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    const [ph, p] = phaseOf(s, now - s.t0);
+    const [ph, p] = phaseOf(s, Math.max(0, now - s.t0)); // het eerste beeld kan een tijd van net vóór play() hebben
     if (ph === "done") { const cb = s.onDone; stop(); cb && cb(); return; }
     raf = requestAnimationFrame(frame);
 
