@@ -1,5 +1,5 @@
 // Demobord bij de uitleg van een tegel (uitleg.html?tegel=<id>, in een iframe van js/tile-info.js). Speelt op een klein
-// eiland de échte animaties van het spel af (dwaalbos.js, reus.js, burcht.js, mist.js, volcano.js, tsunami.js), stap voor stap, steeds opnieuw.
+// eiland de échte animaties van het spel af (dwaalbos.js, reus.js, burcht.js, mist.js, volcano.js, supervulkaan.js, tsunami.js), stap voor stap, steeds opnieuw.
 //
 // Nieuwe tegel? Zet hier een demo in DEMOS (en de tekst in js/tile-info.js):
 //   tiles   [q, r, terrein, getal]; "zee" = water waar een boot over kan
@@ -285,6 +285,43 @@ const UitlegDemo = (() => {
     },
   };
 
+  // Supervulkaan: de eerste twee uitbarstingen alleen als barsten en rook, de derde helemaal
+  DEMOS.supervulkaan = {
+    steps: 8,
+    tiles: [[0, 0, "vulkaan", 5], [0, -1, "wol", 10], [1, -1, "graan", 9], [1, 0, "hout", 3], [0, 1, "erts", 8], [-1, 1, "steen", 11], [-1, 0, "hout", 4]],
+    start() { tile("0,0").vstart = 0; Volcano.render($("tokens"), model); },
+    async play(d) {
+      const t = d.tile("0,0"), red = d.corner("1,-1", 0), blue = d.corner("0,1", 1), blue2 = d.corner("-1,0", 3), home = d.corner("0,0", 0);
+      d.piece("dorp", d.RED, red); d.piece("dorp", d.BLUE, blue); d.piece("dorp", d.BLUE, blue2); d.piece("dorp", d.RED, home);
+      let marks = [];
+      const show = (n = 0) => SuperVulkaan.show(model, { marks, n: { [t.id]: n } });
+      d.say("Elke vulkaan <b>telt zijn uitbarstingen</b>. Na de eerste komen er barsten in en gaat hij roken.");
+      await d.wait(1200); show(1); await d.wait(4300);
+      d.say("Na de tweede <b>gloeit de hele tegel</b>. Pas op: de volgende keer is het raak!");
+      await d.wait(800); show(2); await d.wait(4200);
+      d.say("Daar is zijn getal weer. Eerst gaat het <b>zoals altijd</b>: een kaart naar keuze, en de rots valt op een hoek.");
+      await d.roll(2, 3); d.card("goud", "0,0", home); await d.wait(3400);
+      d.mark([], 0);
+      await d.lava(3); Volcano.mark(t.id, 3);
+      await d.done(Volcano.erupt({ tile: { ...t, size: model.size }, vertex: d.at(Volcano.vertexOf(t, 3)), onImpact() {} }));
+      Volcano.mark(null); d.clearRoll();
+      d.say("Maar dan… de <b>supervulkaan</b>! Drie enorme blokken vliegen naar tegels waar gebouwd is.");
+      const hits = [["-1,0", "goud"], ["1,-1", "goud"], ["0,1", "puin"]];
+      await d.done(SuperVulkaan.blast({ tile: t, hits: hits.map(([id, kind]) => ({ tile: d.tile(id), dead: kind === "puin" })), onBang: () => show(),
+        onHit: (i) => { marks.push({ tile: hits[i][0], kind: hits[i][1] }); show(); } }));
+      await d.step("Twee tegels krijgen <b>gouden aderen</b>, de derde wordt een <b>krater</b>. De dorpen blijven gewoon staan.", 6000);
+      const used = async (id) => { await d.wait(2500); marks = marks.filter((m) => m.tile !== id); show(); await d.wait(1800); d.clearRoll(); }; // net als in het spel: weg na de kaarten
+      d.say("Er valt een <b>9</b>, een tegel met goud: elk <b>dorp krijgt 2</b> kaarten in plaats van 1.");
+      await d.roll(4, 5); for (const v of [red, home]) d.card("graan", "1,-1", v);
+      await d.wait(450); for (const v of [red, home]) d.card("graan", "1,-1", v); // allebei de dorpen aan deze tegel
+      await used("1,-1");
+      d.say("Er valt een <b>8</b>, het getal van de krater: hij geeft deze keer <b>niets</b>.");
+      await d.roll(2, 6, ["0,1"]);
+      await used("0,1");
+      await d.step("Daarna zijn het weer <b>gewone tegels</b>. En de vulkaan begint opnieuw te tellen…", 5000);
+    },
+  };
+
   // ---------- Afspelen, steeds opnieuw ----------
   async function run(id) {
     const demo = DEMOS[id];
@@ -295,6 +332,7 @@ const UitlegDemo = (() => {
     Burcht.init({ svg: $("board"), tokenSvg: $("tokens"), canvas: $("burcht"), wreck: $("burchtkapot"), fx: $("burchtfx") });
     Reus.init({ svg: $("board"), tokenSvg: $("tokens"), napBox: $("reusnap"), armBox: $("reusarm"), fx: $("reusfx"), low: $("reuslaag") });
     Tsunami.init({ board: $("board"), tokens: $("tokens"), sand: $("tsuzand"), water: $("tsuwater"), fx: $("tsufx"), table: $("table") });
+    SuperVulkaan.init({ board: $("board"), tokens: $("tokens"), layer: $("superlaag"), fx: $("superfx"), table: $("table") });
     Mist.init($("mist"), $("board"), model);
     window.addEventListener("resize", frame);
     document.body.classList.add("game-started");
@@ -307,7 +345,7 @@ const UitlegDemo = (() => {
       $("table").classList.add("off");
       await pause(700);
       d.clearRoll();
-      Reus.stop(); Burcht.stop(); Dwaalbos.stop(); Volcano.stop(); Tsunami.stop();
+      Reus.stop(); Burcht.stop(); Dwaalbos.stop(); Volcano.stop(); SuperVulkaan.stop(); Tsunami.stop();
     }
   }
   run(new URLSearchParams(location.search).get("tegel"));
