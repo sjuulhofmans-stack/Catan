@@ -1,11 +1,23 @@
 // Uitleg van een bijzondere tegel: venster in het midden, de rest van het scherm donker. Bovenin de tekst, daaronder een
 // bordje dat laat zien hoe het werkt (uitleg.html in een iframe; stopt vanzelf als het venster dicht gaat).
 //   TileInfo.has(id)   is er uitleg?      TileInfo.open(id)   venster open      TileInfo.close()
-// Los van de editor, dus ook te gebruiken bij de spelregels (css/tile-info.css erbij laden).
+// Ook voor een spelregel (tsunami): een knop met data-info="<id>" opent het venster vanzelf (css/tile-info.css erbij laden).
 // Nieuwe tegel? Tekst hieronder in INFO, het bordje in DEMOS van js/uitleg-demo.js. Het vraagteken in de editor komt vanzelf.
 window.TileInfo = (() => {
-  const DEMO_V = 257; // cacheversie van uitleg.html: ophogen als die pagina of iets erin wijzigt
+  const DEMO_V = 260; // cacheversie van uitleg.html: ophogen als die pagina of iets erin wijzigt
   const INFO = {
+    tsunami: { // geen tegel maar een spelregel: vraagteken in de instellingen (index.html)
+      name: "De tsunami", img: "assets/tsunami.svg",
+      lead: "Een vloedgolf over de kust. Even geen opbrengst, daarna juist extra.",
+      points: [
+        ["Eerst trekt de zee weg", "Langs een stuk kust valt de zeebodem droog. Dat is het voorteken: over één beurt komt de golf."],
+        ["De golf", "Hij spoelt over vier kusttegels naast elkaar, of minder als er geen vier zijn. De burcht, de reus en mist slaat hij over."],
+        ["Niets gaat stuk", "Alle stukken blijven staan. Ook op natte tegels kun je gewoon bouwen, en havens en boten blijven werken."],
+        ["Eén ronde onder water", "Zolang geven de tegels niets, ook niet als hun getal valt. Elke beurt zakt het water een stukje."],
+        ["Vruchtbaar slib: 2×", "Daarna ligt er op een van die tegels slib. De eerste keer dat hij iets oplevert, geeft hij dubbel."],
+        ["Wanneer hij komt", "Nooit in de eerste twee rondes. Daarna onverwacht, met minstens 12 beurten ertussen."],
+      ],
+    },
     vulkaan: {
       name: "De vulkaan", img: "assets/tiles/land/vulkaan_1.webp",
       lead: "Een grondstof naar keuze, maar wonen op de rand is gevaarlijk.",
@@ -103,6 +115,9 @@ window.TileInfo = (() => {
     setTimeout(() => old.remove(), 300);
     focus?.focus?.({ preventScroll: true });
   }
+
+  // Vraagteken bij een spelregel
+  document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-info]"); if (b) open(b.dataset.info); });
 
   // Venster open: toetsen gaan niet naar de pagina eronder, Esc sluit
   window.addEventListener("keydown", (e) => {

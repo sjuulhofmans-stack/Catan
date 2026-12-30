@@ -2977,14 +2977,14 @@ function wanderTargets(t) {
   return model.tiles.filter((o) => WANDER_SWAP.has(o.terrain) && o.id !== Burcht.broken && !floodMarks(o.id) && Hex.distance(o, t) === 1).sort((a, b) => ang(a) - ang(b));
 }
 
-async function wanderForests(sum) {
+async function wanderForests(sum, delay = WANDER_DELAY_MS) { // delay 0 = testconsole: er vliegen geen kaarten
   const list = model.tiles.filter((t) => t.terrain === "dwaalbos" && t.number === sum && !isWet(t.id) && wanderTargets(t).length);
   if (!list.length) return;
   const myGame = gameSerial;
   const alive = () => gameStarted && gameSerial === myGame && wanderBusy;
   wanderBusy = true;
   broadcastState();
-  await pause(WANDER_DELAY_MS);
+  await pause(delay);
   // Eerst afmaken wat nog bezig is (uitbarsting, kaart, schat, struikrover die springt)
   while (alive() && (volcanoBusy || fortBusy === "herstel" || DevCards.busy || Treasures.busy || Rover.busy || Pirate.choosing)) await pause(200);
   for (const from of list) {
@@ -3170,7 +3170,7 @@ function useSilt(sum) {
 // getal waar een dorp of stad aan staat: die geeft de eerstvolgende keer niets en is dan weer heel (fortSkip). Dorpen en
 // steden blijven staan. Alles gaat vanzelf, na de kaarten, een vulkaan en het Dwaalbos.
 const FORT_DELAY_MS = 1200; // de eerste kaarten zijn dan aangekomen
-async function fortTurn(sum) {
+async function fortTurn(sum, delay = FORT_DELAY_MS) { // delay 0 = testconsole
   const i = Burcht.which(sum);
   if (!fortSkip && i < 0) return;
   const myGame = gameSerial;
@@ -3178,7 +3178,7 @@ async function fortTurn(sum) {
   const kind = i < 0 ? "" : Burcht.state.hit[1 - i] ? "vuur" : "kanon"; // tweede getal = schot
   fortBusy = fortSkip ? "herstel" : kind;
   broadcastState();
-  await pause(FORT_DELAY_MS);
+  await pause(delay);
   if (fortSkip) {
     if (!alive()) return;
     await within(12000, Burcht.repair, () => Burcht.skip(true));
@@ -3671,6 +3671,7 @@ $("btn-confirm-home").addEventListener("click", () => {
 
 // Spel stoppen en telefoons loskoppelen
 function goToMainMenu() {
+  TestConsole.reset(); // js/test-console.js
   Autosave.end(); // nog één keer bewaren, dan staat het potje klaar onder "Verder spelen"
   gameStarted = false;
   rollBusy = false; // de worp die nog liep is van tafel

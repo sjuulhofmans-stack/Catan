@@ -326,6 +326,21 @@ const Board = (() => {
     inner.animate([{ transform: "scale(1)" }, { transform: "scale(1.22)" }, { transform: "scale(1)" }], { duration: 500, easing: "ease-out" });
   }
 
+  // Tegel van soort veranderd (testconsole): ook de plek van het plaatje (de burcht zet er zijn eigen grond onder) en
+  // een fiche dat erbij komt of juist weggaat
+  function layTile(svg, tokenSvg, model, t) {
+    const w = 2 * model.size * 1.004, h = Math.sqrt(3) * model.size * 1.004;
+    const img = svg.querySelector(`.tile[data-tile="${t.id}"] image`);
+    if (img) for (const [k, v] of [["x", t.center.x - w / 2], ["y", t.center.y - h / 2], ["width", w], ["height", h]]) img.setAttribute(k, v);
+    tokenSvg.querySelector(`.token[data-tile="${t.id}"]`)?.remove();
+    if (t.number != null || t.terrain === LAKE) {
+      const tok = t.number != null ? renderToken(t) : renderLakeToken(t);
+      tok.style.setProperty("--ring", t.ring);
+      tokenSvg.querySelector("#layer-tokens").append(tok);
+    }
+    refreshTile(svg, tokenSvg, t);
+  }
+
   // ---------- Meer: vier kleine fiches (2, 3, 12, 11) ----------
   // Gooit iemand een van die getallen, dan krijgt elk dorp aan het meer 1 viskaart en elke stad 2
   // (js/cards.js). Het meer telt dan mee als "gegooide tegel" (lichtdans, markering).
@@ -541,7 +556,7 @@ const Board = (() => {
   }
 
   return {
-    createModel, burchtDir, touchesBurcht, render, seaGridPath, assignRandomTerrain, assignNumbers, drawHarbor, ensureHarborDefs, refreshTile, revealMist, setRolled,
+    createModel, burchtDir, touchesBurcht, render, seaGridPath, assignRandomTerrain, assignNumbers, drawHarbor, ensureHarborDefs, refreshTile, layTile, revealMist, setRolled,
     HARBOR_TYPES, PIER_T, LAND, DIRS, MIST, MIST_LIFT_MS, LAKE_NUMBERS, hits,
   };
 })();

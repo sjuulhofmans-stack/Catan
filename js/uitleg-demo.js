@@ -1,9 +1,10 @@
 // Demobord bij de uitleg van een tegel (uitleg.html?tegel=<id>, in een iframe van js/tile-info.js). Speelt op een klein
-// eiland de échte animaties van het spel af (dwaalbos.js, reus.js, burcht.js, mist.js, volcano.js), stap voor stap, steeds opnieuw.
+// eiland de échte animaties van het spel af (dwaalbos.js, reus.js, burcht.js, mist.js, volcano.js, tsunami.js), stap voor stap, steeds opnieuw.
 //
 // Nieuwe tegel? Zet hier een demo in DEMOS (en de tekst in js/tile-info.js):
 //   tiles   [q, r, terrein, getal]; "zee" = water waar een boot over kan
 //   steps   aantal bolletjes onder de tekst
+//   sea     (mag weg) extra zee rechts van het eiland, in bordeenheden
 //   start   (mag weg) wat de module nodig heeft als het bordje klaarligt
 //   play(d) het verhaal; d = de hulpjes hieronder: await d.step("tekst", ms), d.roll(4, 5), d.cards(...), d.piece(...)
 //           Gebruik altijd die hulpjes om te wachten: ze stoppen vanzelf als het bordje opnieuw begint.
@@ -21,12 +22,16 @@ const UitlegDemo = (() => {
 
   // ---------- Het bordje ----------
   const TOP = ["board", "tokens", "pieces"];
-  // Het eiland staat rechts van de tekst: de viewBox krijgt links ruimte bij (tekst = 37 % van de breedte)
+  // Het eiland staat rechts van de tekst (tekst = 37 % van de breedte), of eronder als het venster smal is (telefoon,
+  // zelfde grens als in css/uitleg-demo.css). Die ruimte komt bij de viewBox
+  let sea = 0;
   function frame() {
-    const b = model.bounds, p = 0.3, h = b.maxY - b.minY + 2 * p, w = b.maxX - b.minX + 2 * p, ratio = innerWidth / Math.max(1, innerHeight);
-    const H = Math.max(h, w / (0.63 * ratio)), W = H * ratio;
-    const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
-    for (const id of TOP) $(id).setAttribute("viewBox", `${cx - W * 0.685} ${cy - H / 2} ${W} ${H}`);
+    const b = model.bounds, p = 0.3, h = b.maxY - b.minY + 2 * p, w = b.maxX + sea - b.minX + 2 * p, ratio = innerWidth / Math.max(1, innerHeight);
+    const under = matchMedia("(max-aspect-ratio: 8/5)").matches;
+    const left = under ? 0 : 0.37, top = under ? $("demo-side").getBoundingClientRect().bottom / Math.max(1, innerHeight) : 0;
+    const H = Math.max(h / (1 - top), w / ((1 - left) * ratio)), W = H * ratio;
+    const cx = (b.minX + b.maxX + sea) / 2, cy = (b.minY + b.maxY) / 2;
+    for (const id of TOP) $(id).setAttribute("viewBox", `${cx - W * (1 + left) / 2} ${cy - H * (1 + top) / 2} ${W} ${H}`);
   }
   function lay(demo) {
     const nums = new Map(demo.tiles.map(([q, r, , n]) => [`${q},${r}`, n ?? null]));
@@ -36,6 +41,7 @@ const UitlegDemo = (() => {
     Board.render($("board"), model, { tokenSvg: $("tokens") });
     $("pieces").innerHTML = `<defs>${PIECE_DEFS}</defs>`;
     $("demo-cards").replaceChildren();
+    sea = demo.sea || 0;
     frame();
   }
 
@@ -251,15 +257,44 @@ const UitlegDemo = (() => {
     },
   };
 
+  // Tsunami: de zee ligt rechts; rood woont tussen twee tegels die onderlopen, blauw droog aan de andere kant (ook een 9)
+  DEMOS.tsunami = {
+    steps: 8, sea: 1.6,
+    tiles: [[0, 0, "erts", 8], [0, -1, "hout", 5], [1, -1, "graan", 9], [1, 0, "wol", 4], [0, 1, "steen", 10], [-1, 1, "hout", 3], [-1, 0, "graan", 9]],
+    async play(d) {
+      const wet = ["0,-1", "1,-1", "1,0", "0,1"], red = d.corner("1,-1", 1), blue = d.corner("-1,0", 3);
+      d.piece("dorp", d.RED, red); d.piece("dorp", d.BLUE, blue);
+      await d.wait(900);
+      d.say("Af en toe trekt <b>de zee zich terug</b>. Dat is het voorteken: over <b>één beurt</b> komt er een tsunami.");
+      Tsunami.omen(model, wet); await d.wait(6500);
+      d.say("Daar is de <b>golf</b>! Hij spoelt over <b>vier kusttegels</b> naast elkaar.");
+      await d.done(Tsunami.strike(model, wet)); await d.wait(700);
+      await d.step("Er gaat <b>niets stuk</b>: het dorp van rood blijft gewoon staan. Maar natte tegels geven een ronde lang niets.", 5500);
+      d.say("Er valt een <b>9</b>. Blauw woont droog en krijgt graan. De 9 van rood staat onder water: <b>niets</b>.");
+      await d.roll(4, 5, wet); d.card("graan", "-1,0", blue); await d.wait(5000);
+      d.clearRoll();
+      d.say("Elke beurt <b>zakt het water</b> een stukje. Na één ronde is het weg.");
+      await d.wait(900); Tsunami.level(2, 3); await d.wait(1700); Tsunami.level(1, 3); await d.wait(1900);
+      d.say("Op een van de tegels blijft <b>slib met schelpen en parels</b> liggen. Dat is vruchtbaar: <b>2×</b>!");
+      Tsunami.drain(); Tsunami.setSilt(model, "1,0", 1.2); await d.wait(6000);
+      d.say("Valt zijn getal, hier een <b>4</b>, dan geeft hij <b>dubbel</b>. Rood krijgt 2 wol.");
+      await d.roll(1, 3); d.card("wol", "1,0", red); await d.wait(450); d.card("wol", "1,0", red); await d.wait(2500);
+      Tsunami.setSilt(model, null); await d.wait(1700);
+      d.clearRoll();
+      await d.step("Het slib is nu op. Alles is weer gewoon, <b>tot de volgende golf</b>.", 4500);
+    },
+  };
+
   // ---------- Afspelen, steeds opnieuw ----------
   async function run(id) {
     const demo = DEMOS[id];
     if (!demo) return;
-    for (const m of [Dwaalbos, Reus, Burcht, Volcano]) m.sound = false; // rustig lezen: geen geluid
+    for (const m of [Dwaalbos, Reus, Burcht, Volcano, Tsunami]) m.sound = false; // rustig lezen: geen geluid
     lay(demo);
     Dwaalbos.init($("dwaalfx"), $("board"));
     Burcht.init({ svg: $("board"), tokenSvg: $("tokens"), canvas: $("burcht"), wreck: $("burchtkapot"), fx: $("burchtfx") });
     Reus.init({ svg: $("board"), tokenSvg: $("tokens"), napBox: $("reusnap"), armBox: $("reusarm"), fx: $("reusfx"), low: $("reuslaag") });
+    Tsunami.init({ board: $("board"), tokens: $("tokens"), sand: $("tsuzand"), water: $("tsuwater"), fx: $("tsufx"), table: $("table") });
     Mist.init($("mist"), $("board"), model);
     window.addEventListener("resize", frame);
     document.body.classList.add("game-started");
@@ -272,7 +307,7 @@ const UitlegDemo = (() => {
       $("table").classList.add("off");
       await pause(700);
       d.clearRoll();
-      Reus.stop(); Burcht.stop(); Dwaalbos.stop(); Volcano.stop();
+      Reus.stop(); Burcht.stop(); Dwaalbos.stop(); Volcano.stop(); Tsunami.stop();
     }
   }
   run(new URLSearchParams(location.search).get("tegel"));
