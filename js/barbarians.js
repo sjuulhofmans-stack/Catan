@@ -1,14 +1,15 @@
 // Noormannenspoor (Burchten en Barbaren, stap 3): de geul in de plaquette links (#bb-overview, variant E
 // uit het plan-artifact). Het drakenschip vaart bij elk schip op de gebeurtenissteen één plek dichterbij;
 // op plek 7 valt het aan (bij de burchtpoort), daarna vaart het terug naar het begin.
-// Getekend in ontwerp-eenheden van de lat (viewBox 316 x 47, liggend); de balk zelf is 90° tegen de
+// Getekend in ontwerp-eenheden van de lat (viewBox 332 x 47, liggend); de balk zelf is 90° tegen de
 // klok in gedraaid, dus op het scherm vaart het schip van boven (x groot) naar beneden (x klein, de poort).
 // Wat er bij de aanval gebeurt (krachtmeting, steden verliezen) doet main.js in onAttack (barbarianAttack,
 // js/barbarian-attack.js). Tot de eerste aanval slapen struikrover en zeerover (main.js vraagt Barbarians.awake).
 const Barbarians = (() => {
   const STEPS = 7;
-  const START_X = 287, END_X = 58, GATE_X = 25, MID_Y = 23.5;
-  const SHIP_SCALE = 0.62;
+  const START_X = 309, END_X = 55, GATE_X = 25, MID_Y = 23.5;
+  const SHIP_SCALE = 0.56; // schip + rondje moeten binnen één stap (36) passen, anders vaart het over het volgende heen
+  const HOLE_R = 7;
   const SAIL_MS = 1400, TURN_MS = 600, BACK_MS = 2400, ATTACK_MS = 2800;
   const xAt = (k) => START_X + (END_X - START_X) * k / STEPS;
   const NS = "http://www.w3.org/2000/svg";
@@ -37,12 +38,18 @@ const Barbarians = (() => {
     if (!host) { ship = null; return; }
     const holes = Array.from({ length: STEPS - 1 }, (_, i) => {
       const k = i + 1;
-      return `<g class="bb-hole" data-k="${k}"><circle cx="${xAt(k).toFixed(1)}" cy="${MID_Y}" r="8.5" class="bb-hole-off"/><circle cx="${xAt(k).toFixed(1)}" cy="${MID_Y}" r="8.5" class="bb-hole-on"/></g>`;
+      return `<g class="bb-hole" data-k="${k}"><circle cx="${xAt(k).toFixed(1)}" cy="${MID_Y}" r="${HOLE_R}" class="bb-hole-off"/><circle cx="${xAt(k).toFixed(1)}" cy="${MID_Y}" r="${HOLE_R}" class="bb-hole-on"/></g>`;
     }).join("");
-    host.innerHTML = `<svg class="bb-track" viewBox="0 0 316 47" aria-hidden="true">` +
-      `<rect x="1" y="1" width="314" height="45" rx="12" class="bb-water"/>` +
-      `<path d="M52 9H300M60 38H290" class="bb-wave"/>` +
+    // Stippellijntje van het begin langs de rondjes naar de poort (stipjes om de 5, vrij van de rondjes)
+    const dots = Array.from({ length: STEPS }, (_, k) => {
+      const from = xAt(k) - (k ? HOLE_R + 6 : 0), to = k === STEPS - 1 ? GATE_X + 21 : xAt(k + 1) + HOLE_R + 5;
+      return `M${from.toFixed(1)} ${MID_Y}H${to.toFixed(1)}`;
+    }).join("");
+    host.innerHTML = `<svg class="bb-track" viewBox="0 0 332 47" aria-hidden="true">` +
+      `<rect x="1" y="1" width="330" height="45" rx="12" class="bb-water"/>` +
+      `<path d="M52 9H316M60 38H306" class="bb-wave"/>` +
       `<g class="bb-gate">${GATE}<circle cx="${GATE_X}" cy="${MID_Y}" r="22" class="bb-gate-glow"/></g>` +
+      `<path d="${dots}" class="bb-dots"/>` +
       holes +
       `<circle class="bb-next" cy="${MID_Y}" r="12"/>` +
       `<g class="bb-rings">${`<circle cx="${GATE_X + 6}" cy="${MID_Y}" r="13"/>`.repeat(3)}</g>` +
