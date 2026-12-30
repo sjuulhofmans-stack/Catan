@@ -32,8 +32,7 @@ body .ti-close:hover { background: #6b2f1e; }
 .ti-list dd { margin: 0; }
 .ti-demo { flex: 1; min-height: 0; width: 100%; display: block; border: calc(2 * var(--t)) solid #c9a24a; border-radius: calc(10 * var(--t)); background: #0d4465; pointer-events: none; }
 
-/* Vraagteken bij een spelregel in de instellingen (index.html) */
-.mm-label-info { display: flex; align-items: center; gap: calc(7 * var(--m)); }
+/* Vraagteken bij een speciaal evenement in de instellingen (index.html) */
 .mm-info {
   flex: none; position: relative; width: calc(24 * var(--m)); height: calc(24 * var(--m)); padding: 0; border: max(1px, calc(1.5 * var(--m))) solid #fff0bf; border-radius: calc(5 * var(--m));
   background: #d9b25a; color: #2a140a; font: 800 calc(15 * var(--m)) / 1 Cinzel, Georgia, serif; cursor: pointer;

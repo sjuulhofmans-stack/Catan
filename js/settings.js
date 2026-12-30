@@ -2,6 +2,7 @@
 // Regels worden afgedwongen door de bediening zelf, zodat de instellingen altijd geldig zijn:
 // - kleuren zijn uniek (een gekozen kleur wisselt met wie hem had)
 // - bij 2 spelers zitten ze altijd schuin tegenover elkaar
+// Elke wijziging wordt meteen bewaard (render), ook wie via Kiezen naar de kaarteditor gaat houdt namen en regels.
 const Settings = (() => {
   const COLORS = [
     { id: "wit", label: "Wit", hex: "#f1f1f1" },
@@ -19,7 +20,7 @@ const Settings = (() => {
   const DEFAULT_ACTIVE = { 2: ["tl", "br"], 3: ["tl", "tr", "br"], 4: ["tl", "tr", "bl", "br"] };
   const POINTS_MIN = 10;
   const POINTS_MAX = 30;
-  const DANGERS = ["tsunami", "supervulkaan", "kraken"]; // spelregels met Uit en Aan (#<naam>-mode in index.html), standaard aan
+  const DANGERS = ["tsunami", "supervulkaan", "kraken"]; // speciale evenementen: Uit en Aan (#<naam>-mode in index.html), standaard aan
   const STORAGE_KEY = "hexbord-settings";
   const CM_MIN = 30, CM_MAX = 300, CM_DEFAULT = 98; // beeldhoogte op tafel (tafel is 98 cm breed)
 
@@ -148,7 +149,7 @@ const Settings = (() => {
     }
 
     $("seat-hint").textContent = {
-      2: "Bij 2 spelers zitten jullie schuin tegenover elkaar.",
+      2: "Jullie zitten schuin tegenover elkaar.",
       3: "Met × kies je welke hoek vrij blijft.",
       4: "",
     }[state.playerCount];
@@ -177,9 +178,13 @@ const Settings = (() => {
     $("scale-stepper").classList.toggle("off", !state.scale.real);
     // Uitbreiding: bij Burchten en Barbaren doen de ontwikkelingskaarten niet mee
     document.querySelectorAll("#expansion button").forEach((b) => b.classList.toggle("selected", b.dataset.exp === state.expansion));
-    for (const k of DANGERS) document.querySelectorAll(`#${k}-mode button`).forEach((b) => b.classList.toggle("selected", (b.dataset.on === "1") === state[k]));
+    for (const k of DANGERS) {
+      $(`${k}-mode`).querySelectorAll("button").forEach((b) => b.classList.toggle("selected", (b.dataset.on === "1") === state[k]));
+      $(`${k}-mode`).closest(".mm-event").classList.toggle("off", !state[k]); // plaatje grijs
+    }
     $("screen-settings").classList.toggle("exp-bb", state.expansion === "bb");
     $("btn-devcards").disabled = state.expansion === "bb";
+    save();
   }
 
   function setExpansion(exp) {
@@ -187,7 +192,6 @@ const Settings = (() => {
     state.expansion = exp;
     state.targetPoints = EXP_POINTS[exp];
     render();
-    save();
   }
 
   // ---------- Koppelen ----------
@@ -212,6 +216,7 @@ const Settings = (() => {
     map.addEventListener("input", (e) => {
       if (!e.target.classList.contains("seat-name")) return;
       state.seats[e.target.closest(".seat").dataset.seat].name = e.target.value; // geen render: focus blijft
+      save();
     });
 
     $("timer-mode").addEventListener("click", (e) => {
@@ -226,13 +231,14 @@ const Settings = (() => {
       const b = e.target.closest("[data-exp]");
       if (b) setExpansion(b.dataset.exp);
     });
-    for (const k of DANGERS) $(`${k}-mode`).addEventListener("click", (e) => {
-      const b = e.target.closest("[data-on]");
-      if (!b) return;
-      state[k] = b.dataset.on === "1";
-      render();
-      save();
-    });
+    for (const k of DANGERS) {
+      const set = (on) => { state[k] = on; render(); };
+      $(`${k}-mode`).addEventListener("click", (e) => {
+        const b = e.target.closest("[data-on]");
+        if (b) set(b.dataset.on === "1");
+      });
+      $(`${k}-mode`).closest(".mm-event").querySelector(".mm-ev-pic").addEventListener("click", () => set(!state[k])); // tikken op het plaatje wisselt ook
+    }
     const step = (d) => { state.targetPoints = clamp(state.targetPoints + d, POINTS_MIN, POINTS_MAX); render(); };
     $("points-down").addEventListener("click", () => step(-1));
     $("points-up").addEventListener("click", () => step(1));
@@ -242,10 +248,9 @@ const Settings = (() => {
       if (!b) return;
       state.scale.real = b.dataset.real === "1";
       render();
-      save();
     });
     // Beeldhoogte: per cm, ingedrukt houden loopt steeds sneller door
-    const stepCm = (d) => { state.scale.cm = clamp(state.scale.cm + d, CM_MIN, CM_MAX); render(); save(); };
+    const stepCm = (d) => { state.scale.cm = clamp(state.scale.cm + d, CM_MIN, CM_MAX); render(); };
     for (const [id, d] of [["cm-down", -1], ["cm-up", 1]]) {
       let timer = 0;
       const stop = () => clearTimeout(timer);

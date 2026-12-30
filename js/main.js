@@ -25,15 +25,15 @@ function renderMapChoice() {
   $("btn-map-edit").textContent = playMap ? "Editor" : "Kiezen";
 }
 
-// Klein kaartje naast de kaartnaam in de instellingen: eigen kaart = echte tegels + havens,
-// standaardbord = alleen de vorm (3-4-5-4-3), want dat wordt elke keer willekeurig gelegd
+// De gekozen kaart in het klein, in de instellingen: groot tussen de spelers (#map-board) en op de telefoon ook naast het label
+// (#map-thumb). Eigen kaart = echte tegels + havens, standaardbord = alleen de vorm (3-4-5-4-3), want dat wordt elke keer willekeurig gelegd
 const THUMB_COLORS = {
   hout: "#2f6b3a", wol: "#8fc25a", graan: "#e2b93b", steen: "#c4622d", erts: "#7d7f8c",
   goud: "#f2c94c", woestijn: "#d9c08c", meer: "#4aa3c9", vulkaan: "#6b2a22", dwaalbos: "#8a5a22", reus: "#b75a2f", burcht: "#4a4f58", mist: "#dfe6ea",
 };
 const THUMB_SEA = "#1f5577"; // donkerder dan een meer, zodat zee en meer niet door elkaar lopen
 function renderMapThumb() {
-  const svg = $("map-thumb");
+  const svg = $("map-board"), thumb = $("map-thumb");
   const NS = "http://www.w3.org/2000/svg";
   const add = (name, attrs) => {
     const n = document.createElementNS(NS, name);
@@ -41,6 +41,7 @@ function renderMapThumb() {
     svg.append(n);
   };
   svg.replaceChildren();
+  thumb.replaceChildren();
   const isSea = (t) => t.terrain === "zee" || t.terrain === "kust";
   const tiles = playMap
     ? playMap.tiles.filter((t) => !isSea(t))
@@ -66,8 +67,10 @@ function renderMapThumb() {
   }
   const all = [...pts, ...sea.map((t) => Hex.toPixel(t, 1))];
   const xs = all.map((p) => p.x), ys = all.map((p) => p.y);
-  const x0 = Math.min(...xs) - 1.1, y0 = Math.min(...ys) - 1;
-  svg.setAttribute("viewBox", `${x0} ${y0} ${Math.max(...xs) - x0 + 1.1} ${Math.max(...ys) - y0 + 1}`);
+  const x0 = Math.min(...xs) - 1.1, y0 = Math.min(...ys) - 1.2; // ruimte voor een havenstip op de buitenrand
+  svg.setAttribute("viewBox", `${x0} ${y0} ${Math.max(...xs) - x0 + 1.1} ${Math.max(...ys) - y0 + 1.2}`);
+  thumb.setAttribute("viewBox", svg.getAttribute("viewBox"));
+  thumb.append(...[...svg.children].map((n) => n.cloneNode()));
 }
 
 // ---------- Bord (wordt meteen getekend, maar blijft verborgen tot de start) ----------
@@ -2061,7 +2064,7 @@ function openLobby(resumed = null) {
       $("qr-host").replaceChildren();
       if (typeof QRCode !== "undefined") {
         new QRCode($("qr"), { text: url, width: 512, height: 512, correctLevel: QRCode.CorrectLevel.M });
-        new QRCode($("qr-host"), { text: hostUrl, width: 256, height: 256, correctLevel: QRCode.CorrectLevel.M });
+        new QRCode($("qr-host"), { text: hostUrl, width: 512, height: 512, correctLevel: QRCode.CorrectLevel.M });
         $("qr-host-side").replaceChildren();
         new QRCode($("qr-host-side"), { text: hostUrl, width: 256, height: 256, correctLevel: QRCode.CorrectLevel.M });
         $("qr-dice-side").replaceChildren();
@@ -2149,11 +2152,6 @@ $("btn-start").addEventListener("click", startGame);
 //   "none" = geen dobbeltelefoons: dobbelknop onderin het bord (zoals bij het testbord)
 const DICE_MODE_KEY = "hexbord-dice-mode";
 const DICE_SIDES = { two: ["links", "rechts"], one: ["links"], none: [] };
-const DICE_HINTS = {
-  two: "Eén telefoon links en één rechts van de tafel.",
-  one: "Eén telefoon voor iedereen: geef hem door aan wie aan de beurt is.",
-  none: "Geen dobbeltelefoons: dobbelknop onderin het bord (of spatie).",
-};
 let diceMode = "two";
 try {
   const saved = localStorage.getItem(DICE_MODE_KEY);
@@ -2166,7 +2164,6 @@ function applyDiceMode() {
   const lobby = $("screen-lobby");
   lobby.classList.toggle("dice-one", diceMode === "one");
   lobby.classList.toggle("dice-none", diceMode === "none");
-  $("dice-mode-hint").textContent = DICE_HINTS[diceMode];
   $("slot-links-name").textContent = diceMode === "one" ? "Dobbeltelefoon" : "Links";
   $("lobby-dice-title").textContent = diceMode === "one" ? "Dobbeltelefoon" : "Dobbeltelefoons";
   Lobby.setSides(DICE_SIDES[playDiceMode()]);

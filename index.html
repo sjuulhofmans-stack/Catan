@@ -6,7 +6,7 @@
   <title>De kolonisten van Gennep</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800;900&family=Alegreya+Sans:wght@500;800&display=swap">
-  <link rel="stylesheet" href="css/style.css?v=267">
+  <link rel="stylesheet" href="css/style.css?v=269">
   <link rel="stylesheet" href="css/cards.css?v=134">
   <link rel="stylesheet" href="css/devcards.css?v=134">
   <link rel="stylesheet" href="css/treasures.css?v=191">
@@ -19,9 +19,9 @@
   <link rel="stylesheet" href="css/winner.css?v=224">
   <link rel="stylesheet" href="css/ship-leap.css?v=236">
   <link rel="stylesheet" href="css/boot.css?v=237">
-  <link rel="stylesheet" href="css/tile-info.css?v=265">
+  <link rel="stylesheet" href="css/tile-info.css?v=269">
   <link rel="stylesheet" href="css/test-console.css?v=264">
-  <link rel="stylesheet" href="css/phone.css?v=265">
+  <link rel="stylesheet" href="css/phone.css?v=269">
 </head>
 <body>
   <canvas id="sea" aria-hidden="true"></canvas>
@@ -59,10 +59,10 @@
     </aside>
   </div>
 
-  <!-- Stap 1: spelers en spelregels -->
+  <!-- Stap 1: spelers, spelregels en speciale evenementen (drie kolommen) -->
   <section id="screen-settings" class="screen mm-screen mm-frame hidden">
     <header class="mm-head">
-      <div class="mm-brand"><img class="mm-logo" src="assets/logo.svg?v=134" alt=""><span id="settings-title" class="mm-title">Nieuw spel</span></div>
+      <h1 id="settings-title" class="mm-title">Nieuw spel</h1>
       <!-- Alleen op de telefoon (css/phone.css): spelers en spelregels elk op een eigen tabblad -->
       <div id="settings-tabs" class="mm-seg mm-tabs">
         <button type="button" data-page="spelers" class="selected">Spelers</button>
@@ -84,10 +84,11 @@
             <button type="button" data-count="4">4</button>
           </div>
         </div>
+        <!-- De tafel van boven: spelers op de hoeken, de gekozen kaart ertussen -->
         <div id="seat-map" class="seat-map">
           <div class="seat" data-seat="tl"></div>
-          <div class="seat-board" aria-hidden="true"><svg viewBox="0 0 56 50"><path d="M14 2h28l14 23-14 23H14L0 25z"/></svg></div>
           <div class="seat" data-seat="tr"></div>
+          <svg id="map-board" class="seat-board" aria-hidden="true"></svg>
           <div class="seat" data-seat="bl"></div>
           <div class="seat" data-seat="br"></div>
         </div>
@@ -95,90 +96,106 @@
       </div>
       <div class="mm-divider" aria-hidden="true"></div>
       <div class="mm-rules">
-        <h2>Spelregels</h2>
-        <div class="mm-row">
-          <span class="mm-label mm-label-map">Kaart<svg id="map-thumb" class="mm-thumb" aria-hidden="true"></svg></span>
-          <span id="map-name" class="mm-val"></span>
-          <button id="btn-map-standard" type="button" class="seat-x" aria-label="Terug naar het standaardbord" title="Terug naar het standaardbord" hidden>×</button>
-          <button id="btn-map-edit" type="button" class="mm-btn mm-btn-row">Kiezen</button>
-        </div>
-        <div class="mm-row">
-          <span class="mm-label">Uitbreiding</span>
-          <div id="expansion" class="mm-seg mm-seg-fill">
-            <button type="button" data-exp="basis">Basis</button>
-            <button type="button" data-exp="bb" title="Steden, ridders, Noormannen en zeerovers">Burchten en Barbaren</button>
-          </div>
-        </div>
-        <div class="mm-row">
-          <span class="mm-label">Timer per beurt</span>
-          <div id="timer-mode" class="mm-seg mm-seg-fill">
-            <button type="button" data-sec="0">Uit</button>
-            <button type="button" data-sec="60">1:00</button>
-            <button type="button" data-sec="120">2:00</button>
-            <button type="button" data-sec="180">3:00</button>
-            <button type="button" data-sec="300">5:00</button>
-          </div>
-        </div>
-        <div class="mm-duo">
+        <div class="mm-fields">
+          <h2>Spelregels</h2>
           <div class="mm-row">
-            <span class="mm-label">Punten om te winnen</span>
-            <div class="mm-stepper">
-              <button id="points-down" type="button" aria-label="Minder punten">−</button>
-              <output id="target-points-value"></output>
-              <button id="points-up" type="button" aria-label="Meer punten">+</button>
+            <span class="mm-label">Kaart</span>
+            <div class="mm-pick">
+              <svg id="map-thumb" class="mm-thumb" aria-hidden="true"></svg>
+              <span id="map-name" class="mm-val"></span>
+              <button id="btn-map-standard" type="button" class="seat-x" aria-label="Terug naar het standaardbord" title="Terug naar het standaardbord" hidden>×</button>
+              <button id="btn-map-edit" type="button" class="mm-btn">Kiezen</button>
             </div>
           </div>
-          <div class="mm-trio">
+          <div class="mm-row">
+            <span class="mm-label">Uitbreiding</span>
+            <div id="expansion" class="mm-seg mm-seg-fill">
+              <button type="button" data-exp="basis">Basis</button>
+              <button type="button" data-exp="bb" title="Steden, ridders, Noormannen en zeerovers">Burchten en Barbaren</button>
+            </div>
+          </div>
+          <div class="mm-row">
+            <span class="mm-label">Timer per beurt</span>
+            <div id="timer-mode" class="mm-seg mm-seg-fill">
+              <button type="button" data-sec="0">Uit</button>
+              <button type="button" data-sec="60">1:00</button>
+              <button type="button" data-sec="120">2:00</button>
+              <button type="button" data-sec="180">3:00</button>
+              <button type="button" data-sec="300">5:00</button>
+            </div>
+          </div>
+          <div class="mm-duo">
             <div class="mm-row">
-              <span class="mm-label mm-label-info">Tsunami<button type="button" class="mm-info" data-info="tsunami" aria-label="Hoe werkt de tsunami?" title="Hoe werkt de tsunami?">?</button></span>
-              <div id="tsunami-mode" class="mm-seg mm-seg-fill">
-                <button type="button" data-on="0">Uit</button>
-                <button type="button" data-on="1">Aan</button>
+              <span class="mm-label">Punten om te winnen</span>
+              <div class="mm-stepper">
+                <button id="points-down" type="button" aria-label="Minder punten">−</button>
+                <output id="target-points-value"></output>
+                <button id="points-up" type="button" aria-label="Meer punten">+</button>
               </div>
             </div>
             <div class="mm-row">
-              <span class="mm-label mm-label-info">Supervulkaan<button type="button" class="mm-info" data-info="supervulkaan" aria-label="Hoe werkt de supervulkaan?" title="Hoe werkt de supervulkaan?">?</button></span>
-              <div id="supervulkaan-mode" class="mm-seg mm-seg-fill">
-                <button type="button" data-on="0">Uit</button>
-                <button type="button" data-on="1">Aan</button>
-              </div>
-            </div>
-            <div class="mm-row">
-              <span class="mm-label mm-label-info">Kraken<button type="button" class="mm-info" data-info="kraken" aria-label="Hoe werkt de Kraken?" title="Hoe werkt de Kraken?">?</button></span>
-              <div id="kraken-mode" class="mm-seg mm-seg-fill">
-                <button type="button" data-on="0">Uit</button>
-                <button type="button" data-on="1">Aan</button>
-              </div>
+              <span class="mm-label">Ontwikkelings&shy;kaarten</span>
+              <!-- Bij Burchten en Barbaren grijs: daar komen voortgangskaarten voor in de plaats -->
+              <button id="btn-devcards" type="button" class="mm-btn mm-btn-dev">
+                <span id="dev-short" class="mm-basis-only"></span>
+                <span class="mm-bb-only" title="Bij Burchten en Barbaren komen er voortgangskaarten voor in de plaats">Doen niet mee</span>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19z"/></svg>
+              </button>
             </div>
           </div>
-        </div>
-        <div class="mm-row">
-          <span class="mm-label">Tegelmaat</span>
-          <div id="tile-scale" class="mm-seg mm-seg-fill">
-            <button type="button" data-real="0" title="Het eiland vult de hoogte van het beeld">Passend</button>
-            <button type="button" data-real="1" title="Elke tegel 9 cm breed op tafel">9 cm</button>
+          <div class="mm-row mm-row-scale">
+            <span class="mm-label">Tegelmaat</span>
+            <div id="tile-scale" class="mm-seg mm-seg-fill">
+              <button type="button" data-real="0" title="Het eiland vult de hoogte van het beeld">Passend</button>
+              <button type="button" data-real="1" title="Elke tegel 9 cm breed op tafel">9 cm</button>
+            </div>
+            <div id="scale-stepper" class="mm-stepper mm-stepper-cm" title="Hoogte van het beeld op tafel (fullscreen gemeten)">
+              <button id="cm-down" type="button" aria-label="Beeld lager">−</button>
+              <output id="screen-cm-value"></output>
+              <button id="cm-up" type="button" aria-label="Beeld hoger">+</button>
+            </div>
           </div>
-          <div id="scale-stepper" class="mm-stepper mm-stepper-cm" title="Hoogte van het beeld op tafel (fullscreen gemeten)">
-            <button id="cm-down" type="button" aria-label="Beeld lager">−</button>
-            <output id="screen-cm-value"></output>
-            <button id="cm-up" type="button" aria-label="Beeld hoger">+</button>
-          </div>
-        </div>
-        <div class="mm-row">
-          <span class="mm-label">Ontwikkelings&shy;kaarten</span>
-          <span id="dev-short" class="mm-val mm-basis-only"></span>
-          <span class="mm-val mm-bb-only" title="Bij Burchten en Barbaren komen er voortgangskaarten voor in de plaats">Doen niet mee</span>
-          <button id="btn-devcards" type="button" class="mm-btn mm-btn-row">Aanpassen</button>
-        </div>
-        <div class="mm-row mm-row-dice">
-          <span class="mm-label">Dobbelen met</span>
-          <div id="dice-mode" class="mm-seg mm-seg-fill">
-            <button type="button" data-mode="two">2 telefoons</button>
-            <button type="button" data-mode="one">1 telefoon</button>
-            <button type="button" data-mode="none">Bord</button>
+          <div class="mm-row mm-row-dice">
+            <span class="mm-label">Dobbelen met</span>
+            <div id="dice-mode" class="mm-seg mm-seg-fill">
+              <button type="button" data-mode="two" title="Eén telefoon links en één rechts van de tafel">2 telefoons</button>
+              <button type="button" data-mode="one" title="Eén telefoon voor iedereen: geef hem door aan wie aan de beurt is">1 telefoon</button>
+              <button type="button" data-mode="none" title="Geen dobbeltelefoons: dobbelknop onderin het bord (of spatie)">Bord</button>
+            </div>
           </div>
         </div>
-        <p id="dice-mode-hint" class="mm-hint mm-row-dice"></p>
+        <div class="mm-divider" aria-hidden="true"></div>
+        <!-- Elk evenement: plaatje (grijs als het uit staat), Uit/Aan en uitleg. Een vierde past er zo bij: ook in DANGERS (js/settings.js) -->
+        <div class="mm-events">
+          <h2>Speciale evenementen</h2>
+          <div class="mm-event">
+            <img class="mm-ev-pic" src="assets/tsunami.svg" alt="">
+            <span class="mm-ev-name">Tsunami</span>
+            <div id="tsunami-mode" class="mm-seg" role="group" aria-label="Tsunami">
+              <button type="button" data-on="0">Uit</button>
+              <button type="button" data-on="1">Aan</button>
+            </div>
+            <button type="button" class="mm-info" data-info="tsunami" aria-label="Hoe werkt de tsunami?" title="Hoe werkt de tsunami?">?</button>
+          </div>
+          <div class="mm-event">
+            <img class="mm-ev-pic" src="assets/supervulkaan.svg" alt="">
+            <span class="mm-ev-name">Supervulkaan</span>
+            <div id="supervulkaan-mode" class="mm-seg" role="group" aria-label="Supervulkaan">
+              <button type="button" data-on="0">Uit</button>
+              <button type="button" data-on="1">Aan</button>
+            </div>
+            <button type="button" class="mm-info" data-info="supervulkaan" aria-label="Hoe werkt de supervulkaan?" title="Hoe werkt de supervulkaan?">?</button>
+          </div>
+          <div class="mm-event">
+            <img class="mm-ev-pic" src="assets/kraken.svg" alt="">
+            <span class="mm-ev-name">Kraken</span>
+            <div id="kraken-mode" class="mm-seg" role="group" aria-label="Kraken">
+              <button type="button" data-on="0">Uit</button>
+              <button type="button" data-on="1">Aan</button>
+            </div>
+            <button type="button" class="mm-info" data-info="kraken" aria-label="Hoe werkt de Kraken?" title="Hoe werkt de Kraken?">?</button>
+          </div>
+        </div>
       </div>
     </div>
     <div class="mm-foot">
@@ -192,7 +209,7 @@
   <!-- Stap 2: lobby (telefoons verbinden) -->
   <section id="screen-lobby" class="screen mm-screen mm-frame hidden">
     <header class="mm-head">
-      <div class="mm-brand"><img class="mm-logo" src="assets/logo.svg?v=134" alt=""><span id="lobby-title" class="mm-title">Nieuw spel</span></div>
+      <h1 id="lobby-title" class="mm-title">Nieuw spel</h1>
       <ol class="mm-steps" aria-label="Stappen">
         <li class="done"><span>1</span>Spelers</li>
         <li class="mm-step-line" aria-hidden="true"></li>
@@ -439,8 +456,8 @@
   <script src="js/treasures.js?v=244"></script>
   <script src="js/lobby.js?v=243"></script>
   <script src="js/keep-awake.js?v=243"></script>
-  <script src="js/tile-info.js?v=268"></script>
-  <script src="js/settings.js?v=265"></script>
+  <script src="js/tile-info.js?v=269"></script>
+  <script src="js/settings.js?v=269"></script>
   <script src="js/dice.js?v=245"></script>
   <script src="js/start-fx.js?v=134"></script>
   <script src="js/music.js?v=245"></script>
@@ -459,7 +476,7 @@
   <script src="js/boot.js?v=237"></script>
   <script src="js/rules.js?v=268"></script>
   <script src="js/pieces.js?v=254"></script>
-  <script src="js/main.js?v=268"></script>
+  <script src="js/main.js?v=269"></script>
   <script src="js/winner.js?v=264"></script>
   <script src="js/autosave.js?v=258"></script>
   <script src="js/updates-data.js?v=268"></script>

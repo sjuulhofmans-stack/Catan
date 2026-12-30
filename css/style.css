@@ -1194,6 +1194,7 @@ body.sv-blast :is(#board, #tokens, #seabed, #pieces, #rover, #pirate) * { animat
   padding: calc(24 * var(--m));
 }
 .mm-screen h2 { margin: 0; font-size: calc(24 * var(--m)); font-weight: 700; color: var(--mm-gold); letter-spacing: 0.04em; }
+.mm-hint { margin: 0; min-height: calc(18 * var(--m)); font-size: calc(14 * var(--m)); color: var(--mm-muted); }
 
 /* Paneel: gelakt mahonie met gouden inlegrand (zoals de spelershoeken) */
 .mm-panel {
@@ -1300,75 +1301,61 @@ body.sv-blast :is(#board, #tokens, #seabed, #pieces, #rover, #pirate) * { animat
 .mm-menu { display: flex; flex-direction: column; gap: calc(14 * var(--m)); padding: calc(24 * var(--m)); }
 .mm-menu .mm-btn { width: calc(340 * var(--m)); }
 
-/* Stap 1 en 2: kop met stappen, paneel, knoppenbalk */
-.mm-frame { align-items: stretch; justify-content: flex-start; }
+/* ---------- Stap 1 (instellingen) en stap 2 (lobby) ----------
+   Allebei precies hetzelfde kader: kop (titel, stappen, speaker, fullscreen), paneel en knoppenbalk; alleen de inhoud van het paneel
+   verschilt. Die inhoud moet in het paneel passen: anders krimpt js/fit.js alleen dat scherm en zijn de twee niet meer even groot.
+   Volgorde: wat overal geldt, dan liggend (laptop, beamer), dan staand (tablet, verderop); de telefoon staat in css/phone.css.
+   Indeling: optie 1 uit https://claude.ai/artifact/5r67LP4WYjYgdpXMHqWTyf, met de gekozen kaart groot tussen de spelers. */
+.mm-frame { align-items: stretch; justify-content: flex-start; gap: calc(14 * var(--m)); }
 .mm-frame > :not(.mm-icon) { width: 100%; max-width: calc(1232 * var(--m)); align-self: center; }
-.mm-head {
-  height: calc(64 * var(--m));
-  display: flex; align-items: center; justify-content: space-between;
-  padding-right: calc(136 * var(--m)); /* vrij van de speaker- en fullscreenknop */
-}
-.mm-brand { display: flex; align-items: center; gap: calc(16 * var(--m)); }
-.mm-logo { height: calc(62 * var(--m)); width: auto; }
-.mm-title { font-size: calc(28 * var(--m)); font-weight: 700; letter-spacing: 0.04em; }
+.mm-head { flex: none; display: flex; align-items: center; justify-content: space-between; height: calc(44 * var(--m)); }
+.mm-title { margin: 0; font-size: calc(26 * var(--m)); font-weight: 700; line-height: 1.2; letter-spacing: 0.03em; white-space: nowrap; }
 .mm-steps { list-style: none; margin: 0; padding: 0; display: flex; align-items: center; gap: calc(8 * var(--m)); }
 .mm-steps li:not(.mm-step-line) {
-  display: flex; align-items: center; gap: calc(10 * var(--m));
-  height: calc(40 * var(--m)); padding: 0 calc(16 * var(--m)) 0 calc(6 * var(--m));
+  display: flex; align-items: center; gap: calc(9 * var(--m));
+  height: calc(38 * var(--m)); padding: 0 calc(16 * var(--m)) 0 calc(6 * var(--m));
   border-radius: 999px; border: 1px solid var(--mm-line);
   background: var(--mm-card); color: var(--mm-text);
-  font-size: calc(16 * var(--m)); font-weight: 700; letter-spacing: 0.04em;
+  font-size: calc(15 * var(--m)); font-weight: 700; letter-spacing: 0.03em;
 }
 .mm-steps li span {
-  width: calc(28 * var(--m)); height: calc(28 * var(--m)); border-radius: 50%;
-  display: grid; place-items: center; font-size: calc(14 * var(--m));
+  width: calc(26 * var(--m)); height: calc(26 * var(--m)); border-radius: 50%;
+  display: grid; place-items: center; font-size: calc(13.5 * var(--m));
   background: var(--mm-text); color: var(--mm-card);
 }
 .mm-steps li.on { background: #d9b25a; color: #2a140a; }
 .mm-steps li.on span { background: #2a140a; color: #d9b25a; }
-.mm-step-line { width: calc(32 * var(--m)); height: calc(2 * var(--m)); background: var(--mm-line); }
-.mm-body { flex: 1 0 auto; display: flex; gap: calc(32 * var(--m)); padding: calc(24 * var(--m)); }
-.mm-foot { display: flex; justify-content: space-between; }
+.mm-step-line { width: calc(30 * var(--m)); height: calc(2 * var(--m)); background: var(--mm-line); }
+.mm-body { flex: 1 0 auto; display: flex; gap: calc(22 * var(--m)); padding: calc(22 * var(--m)); }
+.mm-divider { flex: none; width: 1px; background: var(--mm-card-line); }
+.mm-foot { flex: none; display: flex; justify-content: space-between; }
 .mm-foot .mm-btn { width: calc(260 * var(--m)); }
 
-/* Spelers: vier even grote vakken in een vierkant rond het bord */
-.mm-seats { flex: 0 0 calc(540 * var(--m)); display: flex; flex-direction: column; gap: calc(14 * var(--m)); }
-.mm-col-head { display: flex; justify-content: space-between; align-items: center; }
-/* Vakken precies midden in de linkerkolom: evenveel ruimte onder de kop als onder de vakken (de hint hangt in die onderste ruimte);
-   links 8 extra, zodat de afstand tot de paneelrand gelijk is aan die tot de scheidingslijn. Staand en telefoon hebben een eigen indeling */
-@media (min-aspect-ratio: 4/5) and (min-height: 501px) {
-  .mm-seats { display: grid; grid-template: auto 1fr auto 1fr / minmax(0, 1fr); gap: 0; padding-left: calc(8 * var(--m)); }
-  .mm-seats .seat-map { grid-row: 3; }
-  .mm-seats .swatches { gap: calc(6 * var(--m)); } /* anders steekt HOST rechts voorbij het naamveld */
-  #seat-hint { grid-row: 4; align-self: start; margin-top: calc(14 * var(--m)); }
-}
-.seat-map {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) calc(48 * var(--m)) minmax(0, 1fr);
-  grid-template-rows: repeat(2, calc(150 * var(--m)));
-  gap: calc(12 * var(--m));
-}
-.seat[data-seat="tl"] { grid-area: 1 / 1; }
-.seat[data-seat="tr"] { grid-area: 1 / 3; }
-.seat[data-seat="bl"] { grid-area: 2 / 1; }
-.seat[data-seat="br"] { grid-area: 2 / 3; }
-.seat-board { grid-area: 1 / 2 / 3 / 3; display: grid; place-items: center; }
-.seat-board svg { width: calc(44 * var(--m)); fill: none; stroke: var(--mm-muted); stroke-width: 2; stroke-dasharray: 4 4; }
+/* Spelers: de tafel van boven. Op elke hoek een even groot vak, de gekozen kaart ertussen; de hint hangt in de kop, dus er verspringt niets */
+.mm-seats { display: grid; grid-template: var(--mm-h) minmax(0, 1fr) / auto minmax(0, 1fr) auto; gap: calc(8 * var(--m)) calc(12 * var(--m)); }
+.mm-col-head { display: contents; }
+.mm-frame h2 { line-height: var(--mm-h); white-space: nowrap; }
+.mm-seats h2 { grid-area: 1 / 1; }
+#seat-hint { grid-area: 1 / 2; align-self: center; min-height: 0; font-size: calc(12.5 * var(--m)); font-weight: 500; line-height: calc(17 * var(--m)); text-align: right; text-wrap: balance; }
+#player-count { grid-area: 1 / 3; width: calc(150 * var(--m)); }
+.seat-map { grid-area: 2 / 1 / 3 / 4; display: grid; }
+/* Hoogte 0 + min-height: de kaart vult de ruimte die er is, maar duwt het paneel nooit groter */
+.seat-board { width: 100%; height: 0; min-height: calc(100% - 18 * var(--m)); align-self: center; filter: drop-shadow(0 calc(5 * var(--m)) calc(8 * var(--m)) rgba(0, 0, 0, 0.55)); }
 .seat {
   min-width: 0;
   overflow: hidden;
-  display: flex; flex-direction: column; gap: calc(10 * var(--m));
-  padding: calc(12 * var(--m)) calc(14 * var(--m));
+  display: flex; flex-direction: column; justify-content: space-between; gap: calc(6 * var(--m));
+  padding: calc(9 * var(--m)) calc(12 * var(--m)) calc(11 * var(--m));
   background: var(--mm-card);
   border: calc(2 * var(--m)) solid var(--seat-color);
   border-radius: calc(8 * var(--m));
 }
 .seat:not(.active) { border: calc(2 * var(--m)) dashed var(--mm-card-line); }
-.seat-head { height: calc(26 * var(--m)); display: flex; justify-content: space-between; align-items: center; }
+.seat-head { height: calc(22 * var(--m)); display: flex; justify-content: space-between; align-items: center; }
 .seat-pos { font-size: calc(12 * var(--m)); font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--mm-muted); }
 .seat-x {
-  width: calc(26 * var(--m)); height: calc(26 * var(--m)); padding: 0;
-  font: 600 calc(18 * var(--m)) / 1 Cinzel, Georgia, serif;
+  flex: none; width: calc(24 * var(--m)); height: calc(24 * var(--m)); padding: 0;
+  font: 600 calc(17 * var(--m)) / 1 Cinzel, Georgia, serif;
   color: var(--mm-text); background: #4a1f13;
   border: 1px solid var(--mm-line); border-radius: 50%; cursor: pointer;
 }
@@ -1377,7 +1364,7 @@ body.sv-blast :is(#board, #tokens, #seabed, #pieces, #rover, #pirate) * { animat
   width: 100%; min-width: 0;
   height: calc(44 * var(--m));
   padding: 0 calc(12 * var(--m));
-  font: 600 calc(19 * var(--m)) Cinzel, Georgia, serif;
+  font: 600 calc(18 * var(--m)) Cinzel, Georgia, serif;
   color: var(--mm-text);
   background: var(--mm-input);
   border: 1px solid #8f6c2c;
@@ -1385,10 +1372,10 @@ body.sv-blast :is(#board, #tokens, #seabed, #pieces, #rover, #pirate) * { animat
 }
 .seat-name::placeholder { color: #a48c66; }
 .seat-name:focus { outline: none; border-color: var(--seat-color); }
-.seat-foot { display: flex; justify-content: space-between; align-items: center; gap: calc(8 * var(--m)); }
-.swatches { display: flex; gap: calc(10 * var(--m)); padding-left: calc(4 * var(--m)); }
+.seat-foot { min-height: calc(26 * var(--m)); display: flex; justify-content: space-between; align-items: center; gap: calc(6 * var(--m)); }
+.swatches { display: flex; gap: calc(8 * var(--m)); padding-left: calc(5 * var(--m)); }
 .swatch {
-  width: calc(26 * var(--m)); height: calc(26 * var(--m)); padding: 0;
+  width: calc(22 * var(--m)); height: calc(22 * var(--m)); padding: 0;
   border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.4);
   background: var(--c); cursor: pointer;
 }
@@ -1397,83 +1384,61 @@ body.sv-blast :is(#board, #tokens, #seabed, #pieces, #rover, #pirate) * { animat
 .seat-host input { position: absolute; opacity: 0; pointer-events: none; }
 .seat-host span {
   display: block;
-  font-size: calc(12 * var(--m)); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
-  padding: calc(4 * var(--m)) calc(10 * var(--m));
+  font-size: calc(11.5 * var(--m)); font-weight: 700; line-height: calc(14 * var(--m)); letter-spacing: 0.08em; text-transform: uppercase;
+  padding: calc(4 * var(--m)) calc(9 * var(--m));
   border-radius: 999px; border: 1px solid var(--mm-card-line); color: var(--mm-muted);
 }
 .seat-host input:checked + span { background: #d9b25a; border-color: #d9b25a; color: #2a140a; }
 .seat-host input:focus-visible + span { outline: calc(2 * var(--m)) solid #fff3c4; }
-.seat-empty { margin: auto; font-size: calc(17 * var(--m)); color: var(--mm-muted); }
-.seat-sit { margin: auto; width: calc(180 * var(--m)); }
-.mm-hint { margin: 0; min-height: calc(18 * var(--m)); font-size: calc(14 * var(--m)); color: var(--mm-muted); }
+.seat-empty { margin: auto; font-size: calc(16 * var(--m)); color: var(--mm-muted); }
+.seat-sit { margin: auto; width: calc(150 * var(--m)); padding: 0; font-size: calc(15 * var(--m)); }
 
-/* Spelregels: elke regel = label, waarde, bediening */
-.mm-divider { width: 1px; background: var(--mm-card-line); }
-.mm-rules { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: calc(10 * var(--m)); }
-.mm-row {
-  display: flex; align-items: center; gap: calc(14 * var(--m));
-  min-height: var(--mm-h);
-  padding-bottom: calc(8 * var(--m));
-  border-bottom: 1px solid var(--mm-card-line);
-}
-/* Punten, Tsunami, Supervulkaan en Kraken in een blok van twee bij twee: zo kosten ze samen maar twee regels.
-   Staand: Punten op een eigen regel en de andere drie naast elkaar, met het label erboven */
-.mm-duo { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: calc(7 * var(--m)) calc(16 * var(--m)); }
-.mm-trio { display: contents; }
-.mm-trio .mm-seg button { padding: 0; flex: 1 1 0; min-width: 0; }
-@media not all and (max-aspect-ratio: 4/5) {
-  .mm-rules { gap: calc(7 * var(--m)); }
-  .mm-rules .mm-row { padding-bottom: calc(6 * var(--m)); }
-  .mm-duo .mm-stepper button { width: calc(40 * var(--m)); }
-  .mm-duo .mm-stepper output { width: calc(52 * var(--m)); }
-  .mm-trio .mm-row:nth-child(odd) { gap: calc(10 * var(--m)); } /* rechterkolom: Tsunami en Kraken */
-  .mm-trio .mm-row:nth-child(odd) .mm-label { flex-basis: calc(98 * var(--m)); }
-}
-.mm-label { flex: 0 0 calc(195 * var(--m)); margin: 0; font-size: calc(15 * var(--m)); font-weight: 600; color: var(--mm-muted); white-space: nowrap; }
-.mm-val { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(18 * var(--m)); font-weight: 600; }
-.mm-btn-row { width: calc(160 * var(--m)); flex: none; margin-left: auto; }
-/* Kaartje van de gekozen kaart: in de labelkolom rechts naast "Kaart", zodat de naam de volle ruimte houdt */
-.mm-label-map { display: flex; align-items: center; justify-content: space-between; padding-right: calc(10 * var(--m)); }
-.mm-thumb { flex: none; width: calc(76 * var(--m)); height: calc(54 * var(--m)); filter: drop-shadow(0 calc(2 * var(--m)) calc(3 * var(--m)) rgba(0, 0, 0, 0.6)); }
-.mm-row .seat-x { flex: none; }
-/* Vaste hoogte (2 regels): een langere uitleg mag het paneel niet laten groeien, anders verspringt alles (fit.js) */
-#dice-mode-hint { margin-top: calc(-2 * var(--m)); height: calc(2 * 1.35 * 14 * var(--m)); line-height: 1.35; overflow: hidden; }
+/* Spelregels: elk veld is een label met de bediening eronder, alles even hoog */
+.mm-fields .mm-row { display: grid; grid-template: calc(16 * var(--m)) var(--mm-h) / minmax(0, 1fr); gap: calc(5 * var(--m)) calc(12 * var(--m)); }
+.mm-fields .mm-row-scale { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mm-duo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(12 * var(--m)); }
+.mm-label { grid-column: 1 / -1; margin: 0; font-size: calc(13.5 * var(--m)); font-weight: 600; line-height: calc(16 * var(--m)); color: var(--mm-muted); white-space: nowrap; }
+.mm-val { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(15.5 * var(--m)); font-weight: 600; }
+/* Kaart: naam, kruisje (terug naar het standaardbord) en Kiezen in één vak. Het kaartje ervoor is er alleen op de telefoon */
+.mm-thumb { display: none; }
+.mm-pick { display: flex; align-items: center; gap: calc(9 * var(--m)); overflow: hidden; padding-left: calc(12 * var(--m)); border: calc(2 * var(--m)) solid var(--mm-line); border-radius: calc(6 * var(--m)); background: var(--mm-card); }
+.mm-pick .mm-val { flex: 1; }
+.mm-pick .mm-btn { flex: none; width: calc(92 * var(--m)); height: 100%; padding: 0; border: none; border-left: 1px solid var(--mm-line); border-radius: 0; box-shadow: none; font-size: calc(14.5 * var(--m)); }
+/* Ontwikkelingskaarten: het aantal ís de knop */
+.mm-btn-dev { display: flex; align-items: center; justify-content: center; gap: calc(9 * var(--m)); padding: 0 calc(8 * var(--m)); font-size: calc(14.5 * var(--m)); font-weight: 600; letter-spacing: 0.03em; }
+.mm-btn-dev:disabled { color: #b8ada2; } /* grijs, maar "Doen niet mee" moet leesbaar blijven */
+.mm-btn-dev:disabled svg { display: none; }
+.mm-btn-dev svg { flex: none; width: calc(16 * var(--m)); height: calc(16 * var(--m)); fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linejoin: round; }
 .mm-test .mm-row-dice { display: none; }
 /* Uitbreiding Burchten en Barbaren (settings.js zet .exp-bb op het instellingenscherm) */
 #screen-settings .mm-bb-only, #screen-settings.exp-bb .mm-basis-only { display: none; }
 #screen-settings.exp-bb .mm-bb-only { display: block; }
+.mm-frame .mm-stepper output { flex: 1; width: auto; font-size: calc(19 * var(--m)); }
 /* Tegelmaat: beeldhoogte op tafel ("98 cm"), alleen bij 9 cm te bedienen */
-.mm-stepper-cm output { width: calc(78 * var(--m)); font-size: calc(17 * var(--m)); white-space: nowrap; }
-.mm-stepper-cm button { width: calc(var(--mm-h) * 0.8); }
-#tile-scale { min-width: max-content; }
-#tile-scale button { padding: 0 calc(10 * var(--m)); }
+.mm-frame .mm-stepper-cm output { font-size: calc(16 * var(--m)); white-space: nowrap; }
 .mm-stepper-cm.off output { color: var(--mm-muted); }
 
+/* Speciale evenementen: plaatje, naam, Uit/Aan en uitleg; uit = plaatje grijs (settings.js zet .off) */
+.mm-event { display: grid; align-content: center; align-items: center; background: var(--mm-card); border: calc(2 * var(--m)) solid var(--mm-line); border-radius: calc(8 * var(--m)); }
+.mm-event.off { border-color: #5f4520; }
+.mm-ev-pic { display: block; cursor: pointer; }
+.mm-event.off .mm-ev-pic { filter: grayscale(1) brightness(0.62); }
+.mm-ev-name { font-size: calc(17 * var(--m)); font-weight: 700; line-height: calc(20 * var(--m)); white-space: nowrap; }
+.mm-event.off .mm-ev-name { color: #b39d78; }
+
 /* Lobby: dobbeltelefoons, roomcode, hosttelefoon in drie gelijke kolommen */
-.mm-lobby { flex-direction: column; gap: calc(14 * var(--m)); }
-.mm-lobby-cols { flex: 1; display: flex; gap: calc(24 * var(--m)); }
+.mm-lobby { flex-direction: column; gap: calc(12 * var(--m)); }
+.mm-lobby-cols { flex: 1; display: flex; gap: calc(22 * var(--m)); }
 .mm-card {
   flex: 1 1 0; min-width: 0;
-  display: flex; flex-direction: column; align-items: center; gap: calc(14 * var(--m));
-  padding: calc(18 * var(--m));
+  display: flex; flex-direction: column; align-items: center;
   background: var(--mm-card);
   border: 1px solid var(--mm-card-line);
   border-radius: calc(8 * var(--m));
 }
-.mm-card .mm-label { flex: none; font-size: calc(13 * var(--m)); letter-spacing: 0.1em; text-transform: uppercase; }
-.mm-card .qr {
-  width: calc(190 * var(--m)); height: calc(190 * var(--m));
-  padding: calc(12 * var(--m));
-  border: calc(2 * var(--m)) solid var(--mm-line);
-  border-radius: calc(6 * var(--m));
-}
-.mm-card { justify-content: center; }
-.room-code {
-  margin: 0;
-  padding-left: 0.18em;
-  font-size: calc(76 * var(--m)); font-weight: 700; line-height: 1;
-  letter-spacing: 0.18em; color: var(--mm-gold);
-}
+.mm-card .mm-label { font-size: calc(13.5 * var(--m)); letter-spacing: 0.1em; text-transform: uppercase; }
+.mm-card .qr { padding: calc(12 * var(--m)); border: calc(2 * var(--m)) solid var(--mm-line); border-radius: calc(6 * var(--m)); }
+.room-code { margin: 0; font-weight: 700; line-height: 1; letter-spacing: 0.08em; color: var(--mm-gold); }
 /* Roomcode en links elk in een eigen vak met een kopieerknop (copyField in main.js) */
 .mm-copy {
   width: 100%; box-sizing: border-box;
@@ -1483,16 +1448,16 @@ body.sv-blast :is(#board, #tokens, #seabed, #pieces, #rover, #pirate) * { animat
   border: calc(2 * var(--m)) solid var(--mm-card-line);
   border-radius: calc(6 * var(--m));
 }
-.mm-copy .room-code { flex: 1; min-width: 0; text-align: center; font-size: calc(44 * var(--m)); letter-spacing: 0.08em; }
+.mm-copy .room-code { flex: 1; min-width: 0; text-align: center; }
 .mm-copy-text {
   flex: 1; min-width: 0;
   font-family: Consolas, "Courier New", monospace; /* Cinzel heeft alleen hoofdletters: link moet leesbaar kloppen */
-  font-size: calc(14 * var(--m)); line-height: 1.35; color: var(--mm-text);
+  font-size: calc(13.5 * var(--m)); line-height: 1.35; color: var(--mm-text);
   word-break: break-all; user-select: all;
 }
 .mm-copy-btn {
   flex: none; height: calc(40 * var(--m));
-  display: inline-flex; align-items: center; gap: calc(6 * var(--m));
+  display: inline-flex; align-items: center; justify-content: center; gap: calc(6 * var(--m));
   padding: 0 calc(12 * var(--m));
   font-family: "Cinzel", serif; font-size: calc(13 * var(--m)); font-weight: 700;
   color: var(--mm-text); background: #4a1f12;
@@ -1505,8 +1470,7 @@ a.mm-copy-btn { box-sizing: border-box; text-decoration: none; }
 a.mm-copy-btn:not([href]) { background: #4b4643; color: #a39c97; border-color: #6a6460; pointer-events: none; }
 .mm-copy-btn.done { background: #2f5a24; }
 .mm-copy-btn svg { width: calc(18 * var(--m)); height: calc(18 * var(--m)); fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
-.mm-small { margin: 0; font-size: calc(14 * var(--m)); line-height: 1.45; color: var(--mm-muted); text-align: center; }
-.mm-small span { color: var(--mm-text); word-break: break-all; }
+.mm-small { margin: 0; font-size: calc(13.5 * var(--m)); line-height: calc(18 * var(--m)); color: var(--mm-muted); text-align: center; }
 .slots { list-style: none; margin: 0; padding: 0; width: 100%; display: flex; flex-direction: column; gap: calc(8 * var(--m)); }
 .slot {
   height: calc(44 * var(--m));
@@ -1518,15 +1482,67 @@ a.mm-copy-btn:not([href]) { background: #4b4643; color: #a39c97; border-color: #
   border-radius: calc(6 * var(--m));
   transition: border-color 0.4s, background 0.4s;
 }
-.slot-state { font-size: calc(15 * var(--m)); color: var(--mm-muted); }
+.slot-state { font-size: calc(14.5 * var(--m)); color: var(--mm-muted); }
 .slot.joined { border-color: #4f9d72; background: #12261b; }
 .slot.joined .slot-state { color: #6fd99a; }
-.lobby-status { margin: 0; min-height: calc(22 * var(--m)); text-align: center; font-size: calc(17 * var(--m)); color: var(--mm-gold); }
+.lobby-status { margin: 0; height: calc(24 * var(--m)); line-height: calc(24 * var(--m)); text-align: center; font-size: calc(16 * var(--m)); color: var(--mm-gold); }
 #screen-lobby.dice-none .lobby-dice-col,
 #screen-lobby.dice-none .join-dice,
 #screen-lobby.lobby-test .lobby-dice-col,
 #screen-lobby.lobby-test .join-dice,
 #screen-lobby.dice-one #slot-rechts { display: none; }
+
+/* Liggend (laptop, beamer): spelers | spelregels | evenementen. Elke kolom heeft een kop van 42 hoog en begint en eindigt daaronder op
+   dezelfde lijn; op een hoger scherm (4:3) groeien de kaart, de evenementen en de ruimte tussen de regels mee */
+@media (min-aspect-ratio: 801/1000) and (min-height: 501px) { /* 801: precies 4/5 hoort bij staand */
+  .mm-frame { --mm-h: calc(42 * var(--m)); }
+  .mm-frame h2 { font-size: calc(22 * var(--m)); letter-spacing: 0.03em; }
+  .mm-head { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+  .mm-steps { grid-column: 2; }
+  .mm-frame .mm-foot .mm-btn { width: calc(270 * var(--m)); height: calc(52 * var(--m)); font-size: calc(17 * var(--m)); }
+  /* Speaker en fullscreen: gelijk met de rechterrand van het paneel, ook op een heel breed scherm */
+  .mm-frame .mm-icon { --right: max(24 * var(--m), 50% - 616 * var(--m)); right: var(--right); width: calc(44 * var(--m)); height: calc(44 * var(--m)); }
+  .mm-frame .mm-icon.btn-music { right: calc(54 * var(--m) + var(--right)); }
+  .mm-frame .mm-icon svg { width: calc(22 * var(--m)); height: calc(22 * var(--m)); }
+
+  .mm-frame .mm-seg button { flex: 1 1 0; min-width: 0; padding: 0 calc(4 * var(--m)); font-size: calc(14.5 * var(--m)); letter-spacing: 0.02em; }
+  .mm-frame .mm-stepper button { width: calc(44 * var(--m)); font-size: calc(22 * var(--m)); }
+  #player-count button, #screen-settings .mm-seats .mm-seg button { font-size: calc(16 * var(--m)); }
+  #screen-settings #expansion button:last-child { flex-grow: 2.6; }
+  #screen-settings #tile-scale button:first-child, #screen-settings #dice-mode button:nth-child(1) { flex-grow: 1.4; }
+  #screen-settings #dice-mode button:nth-child(2) { flex-grow: 1.3; }
+
+  .mm-seats { flex: 0 0 calc(440 * var(--m)); }
+  .seat-map { grid-template: calc(134 * var(--m)) minmax(0, 1fr) calc(134 * var(--m)) / repeat(2, minmax(0, 1fr)); column-gap: calc(14 * var(--m)); }
+  .seat[data-seat="tl"] { grid-area: 1 / 1; }
+  .seat[data-seat="tr"] { grid-area: 1 / 2; }
+  .seat[data-seat="bl"] { grid-area: 3 / 1; }
+  .seat[data-seat="br"] { grid-area: 3 / 2; }
+  .seat-board { grid-area: 2 / 1 / 3 / 3; }
+
+  .mm-rules { flex: 1; min-width: 0; display: flex; gap: calc(22 * var(--m)); }
+  .mm-frame .mm-rules h2 { margin-bottom: calc(8 * var(--m)); }
+  .mm-fields { flex: 0 0 calc(362 * var(--m)); display: flex; flex-direction: column; }
+  .mm-fields > :not(h2, h2 + *) { margin-top: auto; } /* de ruimte tussen de regels verdeelt zich, ook als er een wegvalt (testbord) */
+
+  .mm-events { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .mm-event { flex: 1 1 0; grid-template: auto auto / calc(106 * var(--m)) calc(102 * var(--m)) auto; justify-content: start; gap: calc(12 * var(--m)) calc(8 * var(--m)); padding: 0 calc(12 * var(--m)); }
+  .mm-event + .mm-event { margin-top: calc(14 * var(--m)); }
+  .mm-ev-pic { grid-row: 1 / 3; width: calc(106 * var(--m)); }
+  .mm-ev-name { grid-column: 2 / 4; margin-left: calc(5 * var(--m)); }
+  .mm-event .mm-seg { height: calc(36 * var(--m)); margin-left: calc(5 * var(--m)); }
+  .mm-frame .mm-event .mm-seg button { font-size: calc(14 * var(--m)); }
+  .mm-event .mm-info { width: calc(28 * var(--m)); height: calc(28 * var(--m)); font-size: calc(17 * var(--m)); }
+
+  /* Lobby: koppen en QR-codes op dezelfde hoogte, onderkanten op één lijn. Is het scherm hoger dan 16:9, dan groeit de QR-code mee */
+  .mm-card { padding: calc(22 * var(--m)); }
+  .mm-card .qr { width: min(100%, calc(264 * var(--m)) + max(0px, 100vh - 56.25vw)); height: auto; aspect-ratio: 1; margin-top: calc(16 * var(--m)); }
+  .mm-card .slots { margin-top: auto; min-height: calc(96 * var(--m)); }
+  .mm-copy-code { flex: 1; min-height: calc(90 * var(--m)); margin-top: calc(16 * var(--m)); }
+  .mm-copy .room-code { font-size: calc(50 * var(--m)); }
+  .mm-small { margin: calc(20 * var(--m)) 0 calc(8 * var(--m)); }
+  #screen-lobby:is(.dice-none, .lobby-test) .room-code { font-size: calc(84 * var(--m)); }
+}
 
 /* Venster met ontwikkelingskaarten boven de instellingen (css/devcards.css doet de kaarten) */
 .mm-overlay { background: rgba(0, 0, 0, 0.7); z-index: 5; }
@@ -1546,71 +1562,63 @@ a.mm-copy-btn:not([href]) { background: #4b4643; color: #a39c97; border-color: #
   #screen-menu .logo { height: calc(330 * var(--m)); }
   .mm-menu .mm-btn { width: calc(300 * var(--m)); }
 
-  /* Kop: alleen de cijfers van de stappen */
-  .mm-head { height: var(--mm-h); padding-right: calc(114 * var(--m)); }
-  .mm-logo { height: calc(48 * var(--m)); }
-  .mm-brand { gap: calc(10 * var(--m)); }
-  .mm-title { font-size: calc(22 * var(--m)); }
-  .mm-steps li:not(.mm-step-line) { font-size: 0; padding: 0 calc(5 * var(--m)); height: calc(36 * var(--m)); }
-  .mm-steps li span { font-size: calc(14 * var(--m)); }
-  .mm-step-line { width: calc(14 * var(--m)); }
-
-  /* Paneel: spelers boven, spelregels eronder */
-  .mm-body { flex-direction: column; gap: calc(14 * var(--m)); padding: calc(16 * var(--m)); }
-  .mm-seats { flex: none; gap: calc(10 * var(--m)); }
-  .mm-divider { width: auto; height: 1px; }
-  .mm-screen h2 { font-size: calc(20 * var(--m)); }
-  #player-count { width: calc(150 * var(--m)); }
-
-  .seat-map { grid-template-columns: minmax(0, 1fr) calc(22 * var(--m)) minmax(0, 1fr); grid-template-rows: repeat(2, calc(150 * var(--m))); gap: calc(8 * var(--m)); }
-  .seat-board svg { width: calc(22 * var(--m)); }
-  .seat { gap: calc(8 * var(--m)); padding: calc(10 * var(--m)); }
-  .seat-name { height: calc(38 * var(--m)); font-size: calc(16 * var(--m)); padding: 0 calc(8 * var(--m)); }
-  .seat-foot { flex-wrap: wrap; row-gap: calc(8 * var(--m)); }
-  .swatches { gap: calc(8 * var(--m)); padding-left: calc(3 * var(--m)); }
-  .swatch { width: calc(24 * var(--m)); height: calc(24 * var(--m)); }
-  .seat-sit { width: 100%; }
-
-  .mm-rules { gap: calc(8 * var(--m)); }
-  .mm-row { gap: calc(10 * var(--m)); padding-bottom: calc(8 * var(--m)); }
-  .mm-duo { display: contents; }
-  .mm-trio { display: grid; grid-template-columns: 1fr 1.3fr 1fr; gap: calc(12 * var(--m)); }
-  .mm-trio .mm-row { flex-wrap: wrap; row-gap: calc(5 * var(--m)); }
-  .mm-label { flex-basis: calc(116 * var(--m)); white-space: normal; line-height: 1.2; }
-  .mm-trio .mm-label { flex-basis: 100%; }
-  .mm-label-map { padding-right: 0; }
-  .mm-thumb { width: calc(56 * var(--m)); height: calc(40 * var(--m)); }
-  .mm-val { font-size: calc(16 * var(--m)); }
-  .mm-btn-row { width: auto; }
   .mm-btn { padding: 0 calc(12 * var(--m)); font-size: calc(16 * var(--m)); }
-  .mm-seg button { padding: 0 calc(6 * var(--m)); font-size: calc(15 * var(--m)); }
-  /* "Dobbelen met": label boven de knoppen, anders past "2 telefoons · 1 telefoon · Bord" niet */
-  .mm-row.mm-row-dice { flex-wrap: wrap; row-gap: calc(6 * var(--m)); }
-  .mm-row-dice .mm-label { flex-basis: 100%; }
+  .mm-screen h2 { font-size: calc(20 * var(--m)); }
 
+  /* Stap 1 en 2 (de telefoon heeft in css/phone.css een eigen indeling): minstens 620 breed en 1040 hoog, dan passen ze allebei zonder krimpen */
+  .mm-frame { --m: calc(min(100vw / 620, 100vh / 1040) * var(--fit, 1)); --m: calc(min(100vw / 620, 100svh / 1040) * var(--fit, 1)); --mm-h: calc(44 * var(--m)); }
+  .mm-head { padding-right: calc(110 * var(--m)); } /* vrij van de speaker- en fullscreenknop */
+  .mm-title { font-size: calc(24 * var(--m)); }
+  .mm-frame .mm-seg button { flex: 1 1 0; min-width: 0; padding: 0 calc(4 * var(--m)); font-size: calc(14.5 * var(--m)); }
+  .mm-frame #expansion button:last-child { flex-grow: 2.6; }
+  .mm-body { flex-direction: column; gap: calc(14 * var(--m)); padding: calc(16 * var(--m)); }
+  .mm-divider { width: auto; height: 1px; }
   .mm-foot { gap: calc(12 * var(--m)); }
-  .mm-foot .mm-btn { width: auto; flex: 1 1 0; }
+
+  /* Spelers: links en rechts twee vakken, de kaart in het midden. Op een hoger scherm groeien ze mee */
+  .mm-seats { flex: 1 0 auto; }
+  .seat-map { grid-template: repeat(2, minmax(calc(134 * var(--m)), 1fr)) / minmax(0, 1fr) minmax(0, 0.7fr) minmax(0, 1fr); gap: calc(10 * var(--m)); }
+  .seat[data-seat="tl"] { grid-area: 1 / 1; }
+  .seat[data-seat="tr"] { grid-area: 1 / 3; }
+  .seat[data-seat="bl"] { grid-area: 2 / 1; }
+  .seat[data-seat="br"] { grid-area: 2 / 3; }
+  .seat-board { grid-area: 1 / 2 / 3 / 3; }
+  .swatches { gap: calc(6 * var(--m)); }
+
+  /* Spelregels in twee kolommen, evenementen naast elkaar (zonder plaatje) */
+  .mm-rules { display: flex; flex-direction: column; gap: calc(14 * var(--m)); }
+  .mm-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(12 * var(--m)) calc(22 * var(--m)); }
+  .mm-rules h2 { line-height: calc(28 * var(--m)); }
+  .mm-fields h2, .mm-row-dice { grid-column: 1 / -1; }
+  .mm-duo { display: contents; }
+  .mm-events { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(8 * var(--m)) calc(12 * var(--m)); }
+  .mm-events h2 { grid-column: 1 / -1; }
+  .mm-event { grid-template: auto calc(36 * var(--m)) / auto minmax(0, 1fr); gap: calc(8 * var(--m)); padding: calc(9 * var(--m)) calc(12 * var(--m)) calc(12 * var(--m)); }
+  .mm-ev-pic { display: none; }
+  .mm-ev-name { font-size: calc(15 * var(--m)); }
+  .mm-event .mm-info { grid-area: 1 / 2; }
+  .mm-event .mm-seg { grid-area: 2 / 1 / 3 / 3; height: 100%; }
 
   /* Lobby: kaarten onder elkaar, QR links en de rest rechts */
-  .mm-lobby-cols { flex-direction: column; justify-content: center; gap: calc(12 * var(--m)); }
+  .mm-lobby-cols { flex-direction: column; justify-content: space-evenly; gap: calc(12 * var(--m)); }
   .mm-card {
     flex: none;
     display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center;
-    gap: calc(10 * var(--m)) calc(14 * var(--m)); padding: calc(14 * var(--m));
+    gap: calc(10 * var(--m)) calc(18 * var(--m)); padding: calc(16 * var(--m));
   }
   .mm-card > * { grid-column: 2; }
-  .mm-card > .qr { grid-column: 1; grid-row: 1 / span 2; width: calc(140 * var(--m)); height: calc(140 * var(--m)); padding: calc(8 * var(--m)); }
+  .mm-card > .qr { grid-column: 1; grid-row: 1 / span 2; width: calc(178 * var(--m)); height: calc(178 * var(--m)); }
   .mm-card:not(.lobby-code-col) .mm-label { align-self: end; }
   .slots { align-self: start; }
   .slot { white-space: nowrap; gap: calc(8 * var(--m)); padding: 0 calc(10 * var(--m)); }
   .slot > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .lobby-code-col { display: flex; }
-  .room-code, .mm-copy .room-code { font-size: calc(44 * var(--m)); }
-  .slot { height: calc(40 * var(--m)); font-size: calc(15 * var(--m)); }
+  .room-code { font-size: calc(48 * var(--m)); }
 
   /* Venster ontwikkelingskaarten */
   .mm-dialog { padding: calc(16 * var(--m)); }
   .mm-dialog .mm-foot { width: 100%; }
+  .mm-dialog .mm-foot .mm-btn { width: auto; flex: 1 1 0; }
   /* (#screen-devcards ervoor: css/devcards.css laadt na dit bestand) Actiekaarten 4 op een rij, punten 5 */
   #screen-devcards .dev-config { gap: calc(14 * var(--m)) calc(6 * var(--m)); }
   #screen-devcards .dev-opt { width: calc(86 * var(--m)); gap: calc(6 * var(--m)); }
