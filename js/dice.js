@@ -176,12 +176,14 @@ const Dice = (() => {
     5: [[A, A], [Z, A], [A, Z], [Z, Z], [M, M]], 6: [[A, A], [A, M], [A, Z], [Z, A], [Z, M], [Z, Z]] };
   const faces = new Map();
 
-  function face(look, v) {
-    const key = look + v;
+  // sharp: zo veel keer fijner getekend (voor een steen die uitvergroot wordt, zie lift)
+  function face(look, v, sharp = 1) {
+    const key = `${look}${v}x${sharp}`;
     if (faces.has(key)) return faces.get(key);
     const L = LOOKS[look], c = document.createElement("canvas");
-    c.width = c.height = TEX;
+    c.width = c.height = TEX * sharp;
     const x = c.getContext("2d", { willReadFrequently: true });
+    x.scale(sharp, sharp);
     x.fillStyle = L.body;
     x.beginPath(); x.roundRect(0, 0, TEX, TEX, TEX * 0.13); x.fill();
     if (L.cracks) { x.save(); x.clip(); cracks(x); x.restore(); }
@@ -304,7 +306,7 @@ const Dice = (() => {
       const C = flat(n[0] * 0.5, n[1] * 0.5, n[2] * 0.5);
       const k = (2 * FACE) / TEX;
       x.setTransform(-U[0] * k, -U[1] * k, W[0] * k, W[1] * k, mid + C[0] + (U[0] - W[0]) * FACE, mid + C[1] + (U[1] - W[1]) * FACE);
-      x.drawImage(face(d.look, d.faces[ax * 2 + (sg > 0 ? 1 : 0)]), 0, 0);
+      x.drawImage(face(d.look, d.faces[ax * 2 + (sg > 0 ? 1 : 0)], T.sharp), 0, 0, TEX, TEX);
       const light = clamp(n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2], 0, 1);
       const dark = 0.55 * (1 - Math.min(1, light / 0.79));
       if (dark > 0.01) { x.fillStyle = `rgba(20,8,4,${dark.toFixed(3)})`; x.beginPath(); x.roundRect(0, 0, TEX, TEX, TEX * 0.13); x.fill(); }
@@ -379,6 +381,22 @@ const Dice = (() => {
     return true;
   }
 
+  // Liggende steen i uit de worp halen, k keer zo groot opnieuw getekend (de rest vervaagt straks gewoon).
+  // -> { el (canvas, nog niet op de pagina), size (px), x, y (midden, px), unit (px per steen) } of null
+  function lift(i, k) {
+    const T = cur, d = T?.landed ? T.dice[i] : null;
+    if (!d) return null;
+    const { p, q } = d.path[d.path.length - 1], size = Math.ceil(T.unit * BOX * k), el = document.createElement("canvas");
+    el.width = el.height = Math.round(size * T.dpr);
+    el.style.width = el.style.height = `${size}px`;
+    cur = { ...T, unit: T.unit * k, sharp: 3 };
+    draw({ ...d, el, ctx: el.getContext("2d", { willReadFrequently: true }), shadow: { style: {} } }, p, q);
+    cur = T;
+    T.dice.splice(i, 1);
+    d.el.width = d.el.height = 0; d.el.remove(); d.shadow.remove();
+    return { el, size, x: T.cx + p[0] * T.unit, y: T.cy + p[2] * T.unit, unit: T.unit };
+  }
+
   // Vervagen en opruimen; daarna onGone (niet als er intussen opnieuw gegooid of opgeruimd is)
   function fade(onGone) {
     const T = cur;
@@ -397,8 +415,9 @@ const Dice = (() => {
   // Vlakken alvast tekenen en de natuurkunde één keer draaien, zodat de eerste worp niet hapert
   function warmup() {
     for (const look of ["rood", "geel", "ivoor"]) for (let v = 1; v <= 6; v++) face(look, v);
+    for (let v = 1; v <= 3; v++) face("ivoor", v, 3); // schip, uitvergroot (js/ship-leap.js)
     for (let i = 0; i < 3; i++) plan(3, { x: -17, z: 10 }, 6);
   }
 
-  return { roll, fade, clear, warmup, get busy() { return Boolean(cur); }, debug: { plan, simulate } };
+  return { roll, fade, clear, lift, warmup, get busy() { return Boolean(cur); }, debug: { plan, simulate } };
 })();

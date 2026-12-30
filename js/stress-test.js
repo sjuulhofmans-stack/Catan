@@ -94,7 +94,7 @@ const StressTest = (() => {
     const landed = await until(() => diceResults > results0, 13000);
     // Burchten en Barbaren: eerst een eventuele aanval van de Noormannen (krachtmeting, plunderen, terugvaren)
     // en de kaartruggen van een poort; pas daarna begint de lichtdans (vandaar ook langer wachten op de dans)
-    if (isBB()) await until(() => !attackBusy && !(Barbarians.busy && Barbarians.pos >= 7), 30000);
+    if (isBB()) await until(() => !shipBusy && !attackBusy && !(Barbarians.busy && Barbarians.pos >= 7), 30000);
     // lichtdans: canvas gaat aan en weer uit (0×0 als hij klaar is)
     await until(() => glow.width > 0, isBB() ? 8000 : 4000);
     await until(() => glow.width === 0, 12000);

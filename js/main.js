@@ -127,6 +127,7 @@ let fortSkip = null;         // tegel die bij deze worp niets geeft omdat hij ka
 let wanderBusy = false;      // het Dwaalbos gaat zo op pad of loopt (sectie "Dwaalbos"): niet bouwen, geen beurt eindigen
 let giantBusy = false;       // derde 7: de Slapende Reus wordt zo wakker of is wakker (sectie "Slapende Reus"): niet bouwen, geen beurt eindigen
 let rollBusy = false;        // van de worp tot en met de kaarten (of de keuze na een 7): dan wordt er niet bewaard (js/autosave.js)
+let shipBusy = false;        // schip gegooid: het vaart van de steen naar het spoor en doet daar zijn stap (js/ship-leap.js)
 let turnNo = 0;              // hoeveelste beurt van het gewone spel (0 = nog in de opbouw)
 let krakenBusy = false;      // de Kraken wordt zo verzet, zwemt of valt aan (sectie "Kraken"): niet bouwen, geen beurt eindigen
 let krakenPick = null;       // { step: "vak", keys, prey } kies een zeevak, of { step: "boot", options, resolve } kies welke boot
@@ -146,6 +147,7 @@ const WAITS = [
   { stops: "build roll end save calm", on: () => winBusy(), text: "er is een winnaar" },
   { stops: "roll end", on: () => metroWait(), text: "host plaatst eerst de metropool" },
   { stops: "build roll end save calm", on: () => attackBusy || (Barbarians.busy && Barbarians.pos >= 7), text: "de Noormannen vallen aan" },
+  { stops: "end save calm", on: () => shipBusy, text: "de Noormannen komen dichterbij" },
   { stops: "build roll end save calm", on: () => volcanoBusy, text: "de vulkaan barst uit" },
   { stops: "build roll end save calm", on: () => wanderBusy, text: "het Dwaalbos gaat op pad" },
   { stops: "build roll end save calm", on: () => giantBusy, text: "de reus is wakker" },
@@ -1915,6 +1917,7 @@ function startGame() {
   MenuSea.fade(); // bootjes en dieren achter het menu vervagen
   $("test-controls").hidden = dicePhoneJoined(); // testbord, of geen dobbeltelefoon verbonden: dobbelknop op het bord
   resetTurns();
+  ShipLeap.stop(); shipBusy = false;
   Barbarians.reset(); // Noormannenschip terug naar het begin van het spoor
   stopAttack(); defenders.clear(); // Noormannenaanval: overlay weg, geen beschermers
   stopVolcano(); // geen uitbarsting meer bezig
@@ -2713,11 +2716,26 @@ function roll() {
     showToast(resultText);
     // Schip op de gebeurtenissteen: de Noormannen varen een plek dichterbij (js/barbarians.js)
     // Bereikt het de poort, dan eerst de aanval (krachtmeting) en pas daarna opbrengst/lichtdans/7
-    const attack = lastRoll.event === "schip" && isBB() ? Barbarians.advance({ onAttack: barbarianAttack }) : null;
-    if (lastRoll.event === "schip" && isBB()) broadcastState();
-    afterRoll(d1 + d2, attack);
+    afterRoll(d1 + d2, lastRoll.event === "schip" && isBB() ? shipComes() : null);
   };
   if (!throwDice(player, ev ? [d1, d2, ev] : [d1, d2], landed)) landed();
+}
+// Schip gegooid: eerst aandacht voor de steen (het schip komt eruit en vaart naar het spoor), dan pas de stap.
+// Klaar als de stap (en een eventuele aanval) voorbij is; daarna begint de lichtdans.
+async function shipComes() {
+  const game = gameSerial;
+  // Vaart het schip nog terug van de vorige aanval, dan komt deze stap er vanzelf achteraan (queued)
+  if (!Barbarians.busy) {
+    shipBusy = true;
+    lockUntil += ShipLeap.MS; // de lichtdans begint later, dus beurt eindigen ook
+    broadcastState();
+    await ShipLeap.play(Dice.lift(2, ShipLeap.BIG)).catch((err) => { console.warn("Schip uit de steen:", err); ShipLeap.stop(); });
+    if (gameSerial !== game || !gameStarted) return;
+  }
+  const attack = Barbarians.advance({ onAttack: barbarianAttack });
+  broadcastState();
+  await (attack ?? new Promise((res) => setTimeout(res, shipBusy ? Barbarians.SAIL_MS : 0)));
+  if (gameSerial === game) shipBusy = false;
 }
 // Gebeurtenissteen (Burchten en Barbaren): wat elk vlak betekent. Schip = de Noormannen een boei dichterbij
 // (stap Noormannenspoor), poort = voortgangskaart in die kleur voor wie ver genoeg is (stap voortgangskaarten).
@@ -3558,6 +3576,7 @@ function goToMainMenu() {
   Treasures.clear();
   treasureRoads = 0;
   gameSerial++;
+  ShipLeap.stop(); shipBusy = false;
   Barbarians.reset();
   stopAttack(); defenders.clear();
   stopVolcano();

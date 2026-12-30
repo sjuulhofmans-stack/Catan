@@ -44,8 +44,9 @@ const Barbarians = (() => {
       `<path d="M52 9H300M60 38H290" class="bb-wave"/>` +
       `<g class="bb-gate">${GATE}<circle cx="${GATE_X}" cy="${MID_Y}" r="22" class="bb-gate-glow"/></g>` +
       holes +
+      `<circle class="bb-next" cy="${MID_Y}" r="12"/>` +
       `<g class="bb-rings">${`<circle cx="${GATE_X + 6}" cy="${MID_Y}" r="13"/>`.repeat(3)}</g>` +
-      `<g class="bb-ship"><g class="bb-ship-bob"><g transform="scale(${SHIP_SCALE})">${SHIP}</g></g></g>` +
+      `<g class="bb-ship"><g class="bb-ship-bob"><g class="bb-ship-size"><g transform="scale(${SHIP_SCALE})">${SHIP}</g></g></g></g>` +
       `</svg>`;
     ship = host.querySelector(".bb-ship");
     render(true);
@@ -67,8 +68,24 @@ const Barbarians = (() => {
     place(xAt(pos), 180, instant ? 0 : SAIL_MS);
   }
 
+  // Tijdens een stap: schip groter en een ring om de volgende plek (css/ship-leap.css)
+  function stepping(on) {
+    if (on && pos < STEPS) root?.querySelector(".bb-next")?.setAttribute("cx", xAt(pos).toFixed(1));
+    root?.classList.toggle("bb-stepping", on);
+    root?.querySelector(".bb-next")?.style.setProperty("display", pos < STEPS ? "" : "none");
+  }
+
+  // Midden van het schip op het scherm en de lengte die het tijdens een stap heeft (voor js/ship-leap.js)
+  function shipOnScreen() {
+    const svg = root?.querySelector(".bb-track"), m = svg?.getScreenCTM();
+    if (!m) return null;
+    const p = new DOMPoint(xAt(pos), MID_Y).matrixTransform(m);
+    return { x: p.x, y: p.y, length: 100 * SHIP_SCALE * 1.7 * Math.hypot(m.a, m.b) };
+  }
+
   function reset() {
     timers.forEach(clearTimeout); timers = [];
+    stepping(false);
     pos = 0; attacks = 0; busy = false; queued = 0; gen++;
     document.getElementById("bb-overview")?.classList.remove("bb-attack");
     render(true);
@@ -88,6 +105,8 @@ const Barbarians = (() => {
     if (busy) { queued++; return null; } // een aanval (of de terugvaart) loopt nog: daarna alsnog
     pos = Math.min(STEPS, pos + 1);
     render(false);
+    stepping(true);
+    later(() => stepping(false), SAIL_MS + 200);
     if (pos < STEPS) return null;
     busy = true;
     return new Promise((res) => later(() => attack(res), SAIL_MS));
@@ -125,6 +144,8 @@ const Barbarians = (() => {
     reset,
     restore,
     advance,
+    shipOnScreen,
+    SAIL_MS,
     get pos() { return pos; },
     get attacks() { return attacks; },
     get busy() { return busy; },
