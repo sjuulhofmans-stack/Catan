@@ -960,8 +960,11 @@ body:has(.rover-hint.show) .test-controls { filter: opacity(0); pointer-events: 
 /* Tsunami (js/tsunami.js): droge zeebodem onder de bootjes, water onder de fiches, golf boven de stukken */
 #tsuzand, #tsuwater, #tsufx { position: absolute; pointer-events: none; }
 #tsuwater { transition: filter 0.35s ease; }
-#tsuwater.dimmed { filter: brightness(0.45) saturate(0.7); }
-#tsuwater.dimmed-deep { filter: brightness(0.32) saturate(0.6); }
+#superlaag { position: absolute; inset: 0; pointer-events: none; }
+#superlaag canvas { position: absolute; transition: filter 0.35s ease; }
+.token.sv-dead .token-inner { filter: grayscale(0.85) brightness(0.68); } /* verwoeste tegel: het getal blijft leesbaar */
+:is(#superlaag canvas, #tsuwater).dimmed { filter: brightness(0.45) saturate(0.7); }
+:is(#superlaag canvas, #tsuwater).dimmed-deep { filter: brightness(0.32) saturate(0.6); }
 .tsu-wet .token-inner { animation: tsu-bob 4.6s ease-in-out infinite; } /* fiche dobbert als een boei */
 @keyframes tsu-bob { 0%, 100% { transform: translate(-0.012px, 0.018px) rotate(-3deg); } 30% { transform: translate(0.01px, -0.022px) rotate(3.5deg); } 65% { transform: translate(0.016px, 0.02px) rotate(-1deg); } }
 .tsu-silt { animation: fade-in 0.5s ease both; }
@@ -1399,13 +1402,13 @@ body:has(.rover-hint.show) .test-controls { filter: opacity(0); pointer-events: 
   padding-bottom: calc(8 * var(--m));
   border-bottom: 1px solid var(--mm-card-line);
 }
-/* Punten en Tsunami naast elkaar op één regel; staand en op de telefoon gewoon twee regels */
+/* Tsunami en Supervulkaan naast elkaar op één regel; staand (en op een staande telefoon) gewoon twee regels */
 .mm-duo { display: flex; gap: calc(16 * var(--m)); }
 .mm-duo .mm-row + .mm-row { flex: 1; min-width: 0; gap: calc(10 * var(--m)); }
 @media not all and (max-aspect-ratio: 4/5) {
-  .mm-duo .mm-stepper button { width: calc(40 * var(--m)); }
-  .mm-duo .mm-stepper output { width: calc(52 * var(--m)); }
-  .mm-duo .mm-seg button { padding: 0 calc(6 * var(--m)); min-width: 0; }
+  .mm-duo .mm-seg button { padding: 0 calc(12 * var(--m)); min-width: 0; }
+  .mm-rules { gap: calc(7 * var(--m)); }
+  .mm-rules .mm-row { padding-bottom: calc(6 * var(--m)); }
 }
 .mm-duo .mm-row + .mm-row .mm-label { flex-basis: auto; }
 .mm-label { flex: 0 0 calc(195 * var(--m)); margin: 0; font-size: calc(15 * var(--m)); font-weight: 600; color: var(--mm-muted); white-space: nowrap; }
@@ -1553,6 +1556,7 @@ a.mm-copy-btn:not([href]) { background: #4b4643; color: #a39c97; border-color: #
   .mm-rules { gap: calc(8 * var(--m)); }
   .mm-row { gap: calc(10 * var(--m)); padding-bottom: calc(8 * var(--m)); }
   .mm-duo { display: contents; }
+  .mm-duo .mm-row + .mm-row { flex: none; }
   .mm-label { flex-basis: calc(116 * var(--m)); white-space: normal; line-height: 1.2; }
   .mm-duo .mm-row + .mm-row .mm-label { flex-basis: calc(116 * var(--m)); }
   .mm-label-map { padding-right: 0; }
@@ -1600,7 +1604,8 @@ a.mm-copy-btn:not([href]) { background: #4b4643; color: #a39c97; border-color: #
 }
 
 /* ---------- Vulkaan: steentjes met de cijfers 1-6 op de hoeken (js/volcano.js) ---------- */
-#volcanofx { z-index: 6; } /* boven de stenen, onder de spelershoeken */
+#volcanofx, #superfx { z-index: 6; }
+#superfx { left: -60px; top: -60px; width: calc(100% + 120px); height: calc(100% + 120px); } /* groter dan het scherm: het schudt mee */ /* boven de stenen, onder de spelershoeken */
 .vc-stone { pointer-events: none; }
 .vc-shadow { fill: #000; opacity: 0.45; }
 .vc-rock { stroke: #0d0807; stroke-width: 0.008px; }

@@ -5,12 +5,12 @@
 // Het versienummer rekent updates.js zelf uit (onderste blok = versie 1).
 // Geschreven voor de vrienden die meespelen: gewone taal, geen techniek.
 window.UPDATES = [
-  { d: "2026-12-30", t: "De tsunami en de laars", w: "Pas op voor de zee, en voor wat er tussen de vissen zit.", p: [
+  { d: "2026-12-30", t: "Tsunami, supervulkaan en de laars", w: "Pas op voor de zee, voor de vulkaan en voor wat er tussen de vissen zit.", p: [
     "De tsunami: af en toe trekt de zee zich terug, en een beurt later spoelen vier kusttegels onder. Niets gaat stuk, maar ze geven een ronde lang niets",
-    "Als het water weg is, ligt er op een van die tegels slib met schelpen en parels: de eerste keer dat zijn getal valt geeft hij dubbel. Tsunami's kun je uitzetten bij de spelregels",
-    "Trek je de laars uit de visstapel, dan tikt de host dat aan en heb je 1 punt meer nodig om te winnen",
-    "In je eigen beurt mag je hem doorgeven aan iemand met evenveel of meer punten",
-    "Komen de Noormannen dichterbij, dan springt hun schip uit de dobbelsteen en vaart het over het bord naar zijn plek",
+    "Als het water weg is, ligt er op een van die tegels slib met schelpen en parels: de eerste keer dat zijn getal valt geeft hij dubbel",
+    "De supervulkaan: elke derde uitbarsting van een vulkaan volgt er een gigantische knal met drie enorme blokken. Twee tegels krijgen gouden aderen: de volgende keer krijgt elk dorp daar 2 kaarten. Eén tegel wordt een krater en geeft de volgende keer niets",
+    "Tsunami en supervulkaan zet je aan of uit bij de spelregels",
+    "Trek je de laars uit de visstapel, dan heb je 1 punt meer nodig om te winnen. In je eigen beurt mag je hem doorgeven aan iemand met evenveel of meer punten",
     "De host kan het getal van een tegel veranderen, voor en tijdens het spel: via het tandwiel, een 6 en 8 blijven uit elkaars buurt"] },
   { d: "2026-12-29", t: "Een winnaar, statistieken en monsterkaarten", w: "Het bord kroont de winnaar, telt alles mee en er zijn twaalf nieuwe kaarten.", p: [
     "Genoeg punten? Dan win je zodra je in je eigen beurt gedobbeld hebt: het bord telt je punten en zet je de kroon op",

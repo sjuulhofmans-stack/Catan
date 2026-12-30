@@ -140,6 +140,7 @@ function onMessage(msg) {
       renderVolcano();
       wander = Boolean(msg.wander);
       flood = msg.flood || null;   // tsunami: { step, tiles, left, silt, busy }
+      fury = msg.fury || null;     // supervulkaan: { n: { vulkaan: uitbarstingen }, marks: [{ tile, kind }] }
       renderFlood();
       buildWait = msg.wait?.build ?? null;
       fort = msg.fort || null;     // Piratenburcht: { id, n, hit, broken, busy }
@@ -199,6 +200,7 @@ let barbarians = null;     // Burchten en Barbaren: Noormannenspoor { pos, attac
 let giants = null;         // Slapende Reus: hoe onrustig hij slaapt, en of hij wakker is
 let fort = null;           // Piratenburcht: getallen op de torens, wat al viel, de kapotte tegel
 let buildWait = null;      // waarom het bord nu geen stukken aanneemt (busyReason in main.js): tekst of null
+let fury = null;           // supervulkaan: hoe vaak elke vulkaan al uitbarstte, vruchtbare tegels en krater
 let flood = null;          // tsunami: tegels waar hij komt of die onder water staan, en de tegel met slib
 let wander = false;        // het Dwaalbos loopt naar een andere plek
 let volcano = null;        // vulkaan barst uit: { busy, tile, n } (null = niets aan de hand)
@@ -826,10 +828,11 @@ function renderFort() {
   }
 }
 
+// Supervulkaan (zelfde vlakken): goud = dorpen krijgen de volgende keer 2 kaarten, puin = de volgende keer niets, vulkaan = 1/3 of 2/3
 // Tsunami: voorteken = blauwe streepjesrand, onder water = blauw vlak met "nog n" (beurten), slib = gouden rand met 2×
 function renderFlood() {
   document.querySelectorAll("#h-tokens .h-flood").forEach((g) => g.remove());
-  if (!flood || !board) return;
+  if (!board) return;
   const s = board.size || 1, hex = (r) => [0, 1, 2, 3, 4, 5].map((i) => `${Math.cos(i * Math.PI / 3) * r},${Math.sin(i * Math.PI / 3) * r}`).join(" ");
   const add = (id, cls, text) => {
     const t = tileOf(id);
@@ -839,6 +842,9 @@ function renderFlood() {
     if (text) { const n = el("text", { transform: `rotate(${rotated ? 180 : 0})`, y: 0.52 }); n.textContent = text; g.append(n); }
     $("h-tokens").prepend(g);
   };
+  for (const m of fury?.marks ?? []) add(m.tile, m.kind, m.kind === "goud" ? "dorp 2×" : "niets");
+  for (const [id, n] of Object.entries(fury?.n ?? {})) if (n) add(id, n > 1 ? "vol hot" : "vol", `${n}/3`);
+  if (!flood) return;
   for (const id of flood.tiles) add(id, flood.step === "nat" ? "wet" : "soon", flood.step === "nat" ? `nog ${flood.left}` : "");
   if (flood.silt) add(flood.silt, "silt", "2×");
 }
@@ -1398,7 +1404,7 @@ function renderTurn() {
     } else if (flood?.busy) {
       sub = "De tsunami komt! Even wachten met dobbelen…";
     } else if (volcano?.busy) {
-      sub = volcano.n ? `De vulkaan barst uit: de rots valt op hoek ${volcano.n}` : "De vulkaan barst uit! De lavasteen rolt…";
+      sub = volcano.big ? "SUPERUITBARSTING! Drie enorme blokken vliegen over het eiland…" : volcano.n ? `De vulkaan barst uit: de rots valt op hoek ${volcano.n}` : "De vulkaan barst uit! De lavasteen rolt…";
     } else if (giants?.busy) {
       sub = "De reus is wakker! Hij husselt de cijfers…";
     } else if (fort?.busy) {

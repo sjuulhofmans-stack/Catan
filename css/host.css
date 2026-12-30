@@ -564,5 +564,9 @@ button:disabled { opacity: 1; background: var(--btn-disabled-bg) !important; col
 .h-flood.soon polygon { stroke: #7fdcff; stroke-dasharray: 0.16 0.12; }
 .h-flood.wet polygon { fill: rgba(10, 96, 150, 0.72); stroke: #7fdcff; }
 .h-flood.silt polygon { stroke: #ffd35a; }
+.h-flood.goud polygon { stroke: #ffb61e; }
+.h-flood.puin polygon { fill: rgba(24, 12, 8, 0.72); stroke: #ff6a2a; }
+.h-flood.vol polygon { stroke: none; }
+.h-flood.vol.hot polygon { stroke: #ff6a2a; }
 .h-flood text { font: 800 0.24px Cinzel, Georgia, serif; fill: #fff; stroke: #062c44; stroke-width: 0.05px; paint-order: stroke; text-anchor: middle; dominant-baseline: central; }
-.h-flood.silt text { fill: #ffd35a; stroke: #3a1f08; }
+.h-flood:is(.silt, .goud) text { fill: #ffd35a; stroke: #3a1f08; }

@@ -51,17 +51,18 @@ const Cards = (() => {
 
   // Wat krijgt wie? -> [{ seat, type, tileId }] in de volgorde van de tegels
   // commodities: true = steden leveren handelsgoederen (Burchten en Barbaren); broken = kapotte tegel (Piratenburcht);
-  // wet = tegels onder water, rich = tegel met slib: geeft dubbel (Tsunami)
-  function gains(model, builds, sum, blockedTile, { commodities = false, broken = null, wet = [], rich = null } = {}) {
+  // wet = tegels die niets geven (onder water, krater), rich = tegel met slib: geeft dubbel (Tsunami);
+  // gold = tegels met gouden aderen: een dorp krijgt 2 kaarten, een stad niets extra (Supervulkaan)
+  function gains(model, builds, sum, blockedTile, { commodities = false, broken = null, wet = [], rich = null, gold = [] } = {}) {
     const out = [];
     for (const t of model.tiles) {
       const type = yieldOf(t, sum);
       if (!type || t.id === blockedTile || t.id === broken || wet.includes(t.id)) continue;
       for (let times = t.id === rich ? 2 : 1; times--;) for (const vid of t.vertexIds) {
         const b = builds.get(vid);
-        const n = b && PER_BUILD[b.kind];
+        const n = b && (b.kind === "dorp" && gold.includes(t.id) ? 2 : PER_BUILD[b.kind]);
         for (let i = 0; i < (n || 0); i++) {
-          const goods = commodities && i === 1 && COMMODITY_OF[type];
+          const goods = commodities && b.kind === "stad" && i === 1 && COMMODITY_OF[type];
           out.push({ seat: b.seat, type: goods || type, tileId: t.id });
         }
       }

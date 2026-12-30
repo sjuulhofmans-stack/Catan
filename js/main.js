@@ -86,6 +86,7 @@ let lastRoll = null;   // laatste worp: { red, yellow, sum, event ("schip"|"blau
 let gameConfig = null; // spelconfig uit de instellingen (applyConfig)
 // Uitbreiding Burchten en Barbaren (instelling in stap 1): opbouw met een stad, geen ontwikkelingskaarten
 const isBB = () => gameConfig?.expansion === "bb";
+const superOn = () => Boolean(gameConfig?.supervulkaan); // spelregel Supervulkaan (sectie "Supervulkaan")
 let sleepTurn = -1;    // turnSerial van de beurt met een 7 terwijl de rovers nog slapen (Burchten en Barbaren): de host zegt waarom er niets gebeurt
 let pirateTurn = -1;   // turnSerial van de beurt waarin de zeerover verzet is: host toont van wie gestolen mag worden
 // Ridders (Burchten en Barbaren, sectie "Ridders"): hoekpunt-id -> { seat, l (1-3), a (actief), turn, act, prom }
@@ -121,6 +122,7 @@ let fortBusy = "";           // Piratenburcht: "herstel" = kapotte tegel wordt h
 let fortSkip = null;         // tegel die bij deze worp niets geeft omdat hij kapot was
 let flood = null;            // tsunami (sectie "Tsunami"): { next, step: ""|"voor"|"nat", tiles, left, silt, last }
 let floodBusy = false;       // de golf komt: niet dobbelen
+let fury = null;             // supervulkaan (sectie "Supervulkaan"): { n, last, marks, skip }
 let wanderBusy = false;      // het Dwaalbos gaat zo op pad of loopt (sectie "Dwaalbos"): niet bouwen, geen beurt eindigen
 let giantBusy = false;       // derde 7: de Slapende Reus wordt zo wakker of is wakker (sectie "Slapende Reus"): niet bouwen, geen beurt eindigen
 let rollBusy = false;        // van de worp tot en met de kaarten (of de keuze na een 7): dan wordt er niet bewaard (js/autosave.js)
@@ -1611,7 +1613,7 @@ function newBoard(saved = null) {
   Object.assign(model, Board.createModel({ radius: 2, size: 1, map: boardMap }));
   // Gebalanceerd bord (js/mapgen.js); een kaart uit de editor houdt zijn terrein en krijgt alleen eerlijke fiches
   if (saved) Autosave.layTiles(model, saved);
-  else if (playMap) MapGen.numbers(model, { bb: isBB() });
+  else if (playMap) MapGen.numbers(model, { bb: isBB(), mild: superOn() });
   else MapGen.generate(model, { bb: isBB() }); // Burchten en Barbaren: hout/wol/erts (handelsgoederen) wegen zwaarder
   if (!saved) FishGrounds.build(model, playMap); // visgronden (js/fishgrounds.js): na de havens en de mapgenerator
   Volcano.setup(model); // vulkaan: hoeknummers 1-6 vanaf een willekeurige hoek (js/volcano.js)
@@ -1832,7 +1834,8 @@ Pirate.init($("pirate"), $("board"), model);
 Tsunami.init({ board: $("board"), tokens: $("tokens"), sand: $("tsuzand"), water: $("tsuwater"), fx: $("tsufx"), table: $("table"), onWet: () => Rover.float() });
 Kraken.init({ board: $("board"), low: $("krakenlaag"), fx: $("krakenfx"), dim: $("krakendim"), pick: $("krakenkies"), table: $("table"), model });
 Weather.init($("weather"), $("board"), model);
-TileLife.init($("life"), $("board"), model, { skipTile: (id) => id === Rover.tile || Dwaalbos.hides(id) || Tsunami.hides(id) });
+TileLife.init($("life"), $("board"), model, { skipTile: (id) => id === Rover.tile || Dwaalbos.hides(id) || Tsunami.hides(id) || SuperVulkaan.hides(id) });
+SuperVulkaan.init({ board: $("board"), tokens: $("tokens"), layer: $("superlaag"), fx: $("superfx"), table: $("table") });
 Mist.init($("mist"), $("board"), model);
 
 // ---------- Spelinstellingen ----------
@@ -1938,6 +1941,7 @@ function startGame() {
   fortBusy = ""; fortSkip = null;
   Burcht.start(model); // Piratenburcht: twee nieuwe getallen, kanon onder de vloer
   resetFlood(); // nog geen tsunami in aantocht
+  resetFury();  // supervulkaan: alle vulkanen beginnen weer bij nul
   Progress.stop(); Progress.renderMerchant(model, null); // voortgangskaarten: geen vliegende kaarten, geen koopman
   setTimeout(Dice.warmup, 1200); // tijdens de overgang van menu naar bord
   DevCards.newGame(model, { enabled: !isBB() }); // stapel ontwikkelingskaarten volgens het menu (niet bij Burchten en Barbaren)
@@ -1964,7 +1968,7 @@ function startGame() {
     Weather.start();    // wolkenschaduwen, buien, mist
     TileLife.start();   // rook, kringen, glinsteringen, schapen, vogels
     Mist.start();       // mistbank boven de verborgen tegels (fadet in met de tegels mee)
-    later(() => { Rover.reset(saved?.rover); Pirate.reset(saved?.pirate); if (saved?.kraken) Kraken.reset(saved.kraken); if (saved) Tsunami.restore(model, flood, gameConfig.players.length); broadcastState(); }, 2400); // rover verschijnt op de woestijn (de zeerover vaart pas bij de eerste keer verzetten aan)
+    later(() => { Rover.reset(saved?.rover); Pirate.reset(saved?.pirate); if (saved?.kraken) Kraken.reset(saved.kraken); if (saved) { Tsunami.restore(model, flood, gameConfig.players.length); furyShow(true); } broadcastState(); }, 2400); // rover verschijnt op de woestijn (de zeerover vaart pas bij de eerste keer verzetten aan)
   }, 800);
   // Eerste speler aankondigen zodra de spelersvakken zichtbaar zijn
   later(() => { announceTurn(null); if (saved) Autosave.layCards(saved); }, 4200);
@@ -2380,7 +2384,8 @@ function broadcastState() {
     // Voortgangskaarten: wie na de poort van deze beurt mag trekken; Goudmaker gespeeld (worp ligt vast)
     progress: isBB() ? { draw: progDraw?.turn === turnSerial ? progDraw : null, alchemist: alchemist?.turn === turnSerial ? alchemist : null } : null,
     // Vulkaan barst uit: busy = niets bouwen; tile + n (hoek, zodra de lavasteen ligt) om het steentje te laten gloeien
-    volcano: volcanoBusy ? { busy: true, tile: volcanoNow?.tile ?? null, n: volcanoNow?.n ?? null } : null,
+    volcano: volcanoBusy ? { busy: true, tile: volcanoNow?.tile ?? null, n: volcanoNow?.n ?? null, big: Boolean(volcanoNow?.big) } : null,
+    fury: superOn() && fury ? { n: fury.n, marks: fury.marks.map((m) => ({ tile: m.tile, kind: m.kind })) } : null, // supervulkaan
     wander: wanderBusy, // het Dwaalbos loopt: niets bouwen
     flood: flood && (flood.step || flood.silt) ? { step: flood.step, tiles: flood.tiles, left: flood.left, silt: flood.silt, busy: floodBusy } : null, // tsunami
     fort: Burcht.id ? { ...Burcht.state, busy: fortBusy } : null, // Piratenburcht: getallen, wat al viel, kapotte tegel
@@ -2910,10 +2915,11 @@ function giveResources(sum) {
   rollBusy = false;
   // Piratenburcht: een kapotte tegel met dit getal geeft deze keer niets
   fortSkip = model.tiles.find((t) => t.id === Burcht.broken && t.number === sum)?.id ?? null;
+  furyRoll(sum); // supervulkaan: een verwoeste tegel met dit getal ook niet
   Board.setRolled($("tokens"), model, model.tiles.filter((t) => Board.hits(t, sum) && pays(t.id)).map((t) => t.id), sum);
   FishGrounds.setRolled($("tokens"), model, sum);
-  // Tsunami: overspoelde tegels geven niets, en de tegel met slib geeft de eerste keer dubbel
-  const special = { broken: fortSkip, wet: wetTiles(), rich: flood?.silt ?? null };
+  // Tsunami: overspoelde tegels geven niets, en de tegel met slib geeft de eerste keer dubbel. Supervulkaan: gold = dorpen krijgen er 2
+  const special = { broken: fortSkip, wet: [...wetTiles(), ...fury.skip], rich: flood?.silt ?? null, gold: fury.marks.filter((m) => m.kind === "goud").map((m) => m.tile) };
   // Grondstof-, vis- en (Burchten en Barbaren) handelskaarten vliegen naar de spelers (js/cards.js)
   const list = Cards.gains(model, builds, sum, Rover.tile, { commodities: isBB(), ...special });
   if (isBB()) list.push(...aqueductGains(list));
@@ -2921,6 +2927,7 @@ function giveResources(sum) {
   if (Rover.tile) Stats.missed(Cards.gains(model, builds, sum, null, special).filter((c) => c.tileId === Rover.tile)); // wat de struikrover tegenhield
   Cards.show(model, list);
   useSilt(sum);
+  useFury(sum);
   if (list.length) lockUntil = Math.max(lockUntil, Date.now() + Cards.flightMs(list.length)); // beurt eindigen haalt de kaarten weg: eerst laten landen
   // Vulkaan met dit getal (zonder struikrover): eerst vliegen de kaarten, dan de lavasteen en de uitbarsting
   if (eruptingVolcanoes(sum).length) {
@@ -2969,6 +2976,8 @@ async function eruptVolcanoes(sum) {
     await within(12000, () => Volcano.erupt({ tile: { ...t, size: model.size }, vertex: vertexById(vid), shield, onImpact: () => { if (alive()) volcanoHit(vid, shield); } }), Volcano.stop);
     if (!alive()) return;
     Volcano.mark(null);
+    if (superOn()) await countEruption(t, alive);
+    if (!alive()) return;
   }
   volcanoNow = null;
   volcanoBusy = false;
@@ -3012,6 +3021,7 @@ function stopVolcano() {
   volcanoBusy = false;
   volcanoNow = null;
   Volcano.stop();
+  SuperVulkaan.skip();
 }
 
 // ---------- Dwaalbos (js/dwaalbos.js) ----------
@@ -3072,6 +3082,80 @@ function stopWander() {
   Dwaalbos.stop();
 }
 
+// ---------- Supervulkaan (js/supervulkaan.js) ----------
+// Aan of uit bij de spelregels, alleen op kaarten met een vulkaan. Elke vulkaan telt zijn eigen uitbarstingen. De eerste twee
+// zijn gewoon; bij de derde volgt na de gewone rots een gigantische knal met drie enorme blokken, op tegels waar gebouwd is:
+//  - twee vruchtbare tegels ("goud"): de eerste keer dat hun getal iets geeft, krijgt elk dorp 2 kaarten (een stad niets extra)
+//  - één verwoeste tegel ("puin"): de eerste keer dat zijn getal valt geeft hij niets, daarna doet hij weer mee
+// Stukken blijven staan. Bij de volgende superuitbarsting van dezelfde vulkaan worden zijn oude tegels weer gewoon en raakt hij
+// drie andere. Daarna telt hij weer vanaf nul. Een struikrover of het water van een tsunami laat goud en krater liggen.
+// fury = { n: {vulkaan: aantal}, last: {vulkaan: [tegels van de vorige keer]}, marks: [{ tile, kind, from }], skip: [tegels die deze worp niets geven] }
+const FURY_LAND = new Set(["hout", "wol", "graan", "steen", "erts", "goud"]);
+const furyMark = (id) => fury?.marks.find((m) => m.tile === id);
+const furyShow = (now = false) => SuperVulkaan.show(model, fury, now);
+
+function resetFury() {
+  fury = { n: {}, last: {}, marks: [], skip: [] };
+  SuperVulkaan.stop();
+}
+
+// Vóór de opbrengst: welke kraters geven deze worp niets?
+const furyHits = (sum) => fury.marks.filter((m) => model.tiles.find((t) => t.id === m.tile)?.number === sum && m.tile !== Rover.tile && m.tile !== fortSkip && !isWet(m.tile));
+function furyRoll(sum) {
+  fury.skip = furyHits(sum).filter((m) => m.kind === "puin").map((m) => m.tile);
+}
+// Na de opbrengst: gebruikt goud en gebruikte kraters worden weer een gewone tegel
+function useFury(sum) {
+  const used = furyHits(sum);
+  if (!used.length) return;
+  fury.marks = fury.marks.filter((m) => !used.includes(m));
+  later(() => furyShow(), 2500); // de kaarten zijn dan weg
+}
+
+// De drie tegels: twee met een dorp eraan, dan één met een dorp of stad. Liever niet die van de vorige keer, niet onder de
+// struikrover en niet naast elkaar. Is er te weinig gebouwd, dan zijn het minder blokken.
+function furyTargets(volcano) {
+  const has = (t, kinds) => t.vertexIds.some((v) => kinds.includes(builds.get(v)?.kind));
+  const old = fury.last[volcano.id] ?? [], picks = [];
+  const pool = model.tiles.filter((t) => FURY_LAND.has(t.terrain) && t.number != null && has(t, ["dorp", "stad"]) &&
+    t.id !== Burcht.broken && !flood.tiles.includes(t.id) && flood.silt !== t.id && !furyMark(t.id));
+  const fresh = (t) => !old.includes(t.id) && t.id !== Rover.tile;
+  for (const dead of [false, false, true]) {
+    const free = pool.filter((t) => !picks.some((p) => p.tile === t));
+    const want = (t) => dead || has(t, ["dorp"]), apart = (t) => picks.every((p) => Hex.distance(p.tile, t) > 1);
+    const list = [(t) => fresh(t) && want(t) && apart(t), (t) => fresh(t) && want(t), fresh, want, () => true].map((f) => free.filter(f)).find((l) => l.length);
+    if (list) picks.push({ tile: list[Math.floor(Math.random() * list.length)], dead });
+  }
+  return picks;
+}
+
+// Na elke gewone uitbarsting van vulkaan t
+async function countEruption(t, alive) {
+  const n = (fury.n[t.id] ?? 0) + 1;
+  if (n < 3 && !SuperVulkaan.debug.always) {
+    fury.n[t.id] = n;
+    furyShow();
+    broadcastState();
+    return;
+  }
+  volcanoNow = { tile: t.id, n: null, big: true };
+  fury.marks = fury.marks.filter((m) => m.from !== t.id); // de tegels van de vorige keer zijn weer gewoon
+  furyShow();
+  const hits = furyTargets(t), done = new Set();
+  fury.n[t.id] = 0;
+  fury.last[t.id] = hits.map((h) => h.tile.id);
+  broadcastState();
+  const land = (i) => {
+    if (!alive() || done.has(i)) return;
+    done.add(i);
+    fury.marks.push({ tile: hits[i].tile.id, kind: hits[i].dead ? "puin" : "goud", from: t.id });
+    furyShow();
+    broadcastState();
+  };
+  await within(15000, () => SuperVulkaan.blast({ tile: t, hits, onBang: () => { if (alive()) furyShow(); }, onHit: land }), SuperVulkaan.skip);
+  hits.forEach((_, i) => land(i)); // animatie afgebroken: de tegels zijn wel geraakt
+}
+
 // ---------- Tsunami (js/tsunami.js) ----------
 // Aan of uit bij de spelregels. Eén beurt vooraf trekt de zee zich terug langs (meestal) vier kusttegels naast elkaar;
 // aan het begin van de volgende beurt, vóór het dobbelen, slaat de golf eroverheen. Die tegels geven een hele ronde
@@ -3082,8 +3166,8 @@ const between = ([a, b]) => a + Math.floor(Math.random() * (b - a + 1));
 
 const wetTiles = () => (flood?.step === "nat" ? flood.tiles : []);
 const isWet = (id) => wetTiles().includes(id);
-const pays = (id) => id !== fortSkip && !isWet(id); // geeft deze tegel iets als zijn getal valt?
-const floodMarks = (id) => isWet(id) || flood?.silt === id; // Dwaalbos en reus blijven er af
+const pays = (id) => id !== fortSkip && !isWet(id) && !fury?.skip.includes(id); // geeft deze tegel iets als zijn getal valt?
+const floodMarks = (id) => isWet(id) || flood?.silt === id || Boolean(furyMark(id)); // Dwaalbos en reus blijven er af (ook van goud en krater)
 
 function resetFlood() {
   flood = { next: 2 * gameConfig.players.length + between(FLOOD_FIRST), step: "", tiles: [], left: 0, silt: null, last: [] };
@@ -3127,7 +3211,7 @@ async function floodStrike() {
 
 // Het water is weg: slib op een van de tegels met een getal (er ligt er nooit meer dan één)
 function floodEnd() {
-  const list = model.tiles.filter((t) => flood.tiles.includes(t.id) && t.number != null && t.id !== Burcht.broken);
+  const list = model.tiles.filter((t) => flood.tiles.includes(t.id) && t.number != null && t.id !== Burcht.broken && !furyMark(t.id));
   Object.assign(flood, { step: "", tiles: [], left: 0 });
   Tsunami.drain();
   if (!list.length) return;
@@ -3168,7 +3252,7 @@ async function fortTurn(sum) {
   await pause(900);
   while (alive() && (volcanoBusy || wanderBusy || DevCards.busy || Treasures.busy || Rover.busy)) await pause(200);
   if (!alive()) return;
-  await within(30000, () => Burcht.strike(i, () => model.tiles.filter((t) => t.number != null && !flood.tiles.includes(t.id) && t.vertexIds.some((v) => ["dorp", "stad"].includes(builds.get(v)?.kind))), broadcastState), Burcht.skip);
+  await within(30000, () => Burcht.strike(i, () => model.tiles.filter((t) => t.number != null && !flood.tiles.includes(t.id) && !furyMark(t.id) && t.vertexIds.some((v) => ["dorp", "stad"].includes(builds.get(v)?.kind))), broadcastState), Burcht.skip);
   if (!alive()) return;
   fortBusy = "";
   broadcastState();
@@ -3229,6 +3313,7 @@ async function wakeGiants() {
     // Mag deze verdeling? Geen 6 of 8 naast een andere 6 of 8 (ook niet naast tegels die niet meedoen)
     const fine = (out) => {
       const all = model.tiles.filter((o) => hot(nb.includes(o) ? out[nb.indexOf(o)] : o.number));
+      if (superOn() && nb.some((o, i) => o.terrain === "vulkaan" && (out[i] < 4 || out[i] > 10))) return false; // een supervulkaan houdt een getal van 4 t/m 10
       return all.every((a) => all.every((b) => a === b || Hex.distance(a, b) > 1));
     };
     const to = Reus.shuffle(nums, fine);
@@ -3679,7 +3764,7 @@ function goToMainMenu() {
   fortBusy = "";
   floodBusy = false;
   Progress.stop();
-  setTimeout(() => { if (!gameStarted) { Reus.stop(); Burcht.stop(); Tsunami.stop(); } }, 1000); // na het uitfaden van het bord
+  setTimeout(() => { if (!gameStarted) { Reus.stop(); Burcht.stop(); Tsunami.stop(); SuperVulkaan.stop(); } }, 1000); // na het uitfaden van het bord
   setTimeout(() => { if (!gameStarted) { Boats.stop(); SeaLife.stop(); Ambush.stop(); } }, 1000); // na het uitfaden van het bord
   Lobby.close();
   KeepAwake.off(); // in het menu mag het scherm weer uit

@@ -154,9 +154,11 @@
   .mm-row:has(#expansion) { grid-area: 1 / 2; }
   .mm-row:has(#tile-scale) { grid-area: 2 / 2; }
   .mm-row.mm-row-dice { grid-area: 3 / 2; }
-  .mm-row:has(#tsunami-mode) { grid-area: 4 / 2; }
-  .mm-duo { display: contents; }
-  .mm-label, .mm-duo .mm-row + .mm-row .mm-label { flex-basis: calc(82 * var(--m)); font-size: calc(12 * var(--m)); line-height: 1.2; white-space: normal; }
+  .mm-duo { grid-area: 4 / 2; display: flex; align-items: center; gap: calc(12 * var(--m)); }
+  .mm-duo .mm-row, .mm-duo .mm-row + .mm-row { flex: 1 1 0; min-width: 0; gap: calc(6 * var(--m)); }
+  .mm-label { flex-basis: calc(82 * var(--m)); font-size: calc(12 * var(--m)); line-height: 1.2; white-space: normal; }
+  .mm-duo .mm-row .mm-label, .mm-duo .mm-row + .mm-row .mm-label { flex-basis: auto; font-size: calc(11.5 * var(--m)); }
+  .mm-duo .mm-seg button { padding: 0 calc(4 * var(--m)); min-width: 0; font-size: calc(13 * var(--m)); }
   .mm-label-map { padding-right: 0; }
   .mm-thumb { width: calc(42 * var(--m)); height: calc(32 * var(--m)); }
   .mm-val { font-size: calc(14 * var(--m)); }

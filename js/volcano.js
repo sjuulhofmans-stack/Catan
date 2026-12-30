@@ -548,6 +548,7 @@ const Volcano = (() => {
     return `hoek ${n}`;
   }
 
-  const api = { setup, render, mark, vertexOf, touches, erupt, hiss, stop, test, debug, sound: true, get busy() { return busy; } };
+  const api = { setup, render, mark, vertexOf, touches, erupt, hiss, stop, test, debug, fx: { boom, rumble, whoosh, shakeTable, rumbleTile }, // fx: ook voor de supervulkaan
+    sound: true, get busy() { return busy; } };
   return api;
 })();

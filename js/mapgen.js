@@ -42,7 +42,8 @@ const MapGen = (() => {
   // ---------- Opbouw: buren, hoekpunten, kwadranten ----------
   const GOODS = ["hout", "wol", "erts"]; // leveren handelsgoederen (Burchten en Barbaren)
 
-  function prepare(model, { bb = false } = {}) {
+  // mild: vulkanen krijgen een getal van 4 t/m 10 (supervulkaan: anders komt hij er nooit)
+  function prepare(model, { bb = false, mild = false } = {}) {
     const tiles = model.tiles;
     const index = new Map(tiles.map((t, i) => [t.id, i]));
     const pairs = [];
@@ -59,7 +60,7 @@ const MapGen = (() => {
       return out;
     });
     const harbors = (model.harbors || []).map((h) => ({ h, tile: index.get(h.tileId) })).filter((x) => x.tile !== undefined);
-    return { tiles, pairs, corners, quads, harbors, bb };
+    return { tiles, pairs, corners, quads, harbors, bb, mild };
   }
 
   // ---------- Score (lager = eerlijker) ----------
@@ -94,6 +95,8 @@ const MapGen = (() => {
       add("grondstof uit balans", W.resource * d * d);
       if (resHot[r] > 1) add("6 en 8 op één grondstof", W.hotSameRes * (resHot[r] - 1));
     }
+
+    if (ctx.mild) terrain.forEach((r, i) => { if (r === "vulkaan" && number[i] && (number[i] < 4 || number[i] > 10)) add("vulkaan niet op 4 t/m 10", W.hotPair); });
 
     // Zelfde getal vaker op dezelfde grondstof
     const seen = {};
@@ -282,8 +285,8 @@ const MapGen = (() => {
   }
 
   // Standaardbord: terrein, fiches en haventypen
-  function generate(model, { mix = MIX, bb = false } = {}) {
-    const ctx = prepare(model, { bb });
+  function generate(model, { mix = MIX, bb = false, mild = false } = {}) {
+    const ctx = prepare(model, { bb, mild });
     const bag = shuffle(Object.entries(mix).flatMap(([type, n]) => Array(n).fill(type)));
     const terrain = model.tiles.map((_, i) => bag[i % bag.length]);
     const harborTypes = ctx.harbors.map(({ h }) => h.type);
@@ -299,8 +302,8 @@ const MapGen = (() => {
   }
 
   // Kaart uit de editor: terrein en havens liggen vast, alleen de fiches verdelen
-  function numbers(model, { bb = false } = {}) {
-    const ctx = prepare(model, { bb });
+  function numbers(model, { bb = false, mild = false } = {}) {
+    const ctx = prepare(model, { bb, mild });
     const terrain = model.tiles.map(kindOf);
     const best = pickFairest(model, () =>
       anneal(ctx, [...terrain], startNumbers(terrain), null, { freeTerrain: false }), { bb });

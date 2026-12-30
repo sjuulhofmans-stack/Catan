@@ -40,6 +40,7 @@ const Settings = (() => {
       targetPoints: POINTS_MIN,
       scale: { real: false, cm: CM_DEFAULT },
       tsunami: true, // af en toe spoelt een golf vier kusttegels over (js/tsunami.js)
+      supervulkaan: true, // elke derde uitbarsting van een vulkaan is een superuitbarsting (js/supervulkaan.js)
       expansion: "basis", // "basis" of "bb" (Burchten en Barbaren: steden, ridders, Noormannen)
     };
   }
@@ -74,6 +75,7 @@ const Settings = (() => {
         fixScale(s);
         s.expansion = s.expansion === "bb" ? "bb" : "basis";
         s.tsunami = s.tsunami !== false;
+        s.supervulkaan = s.supervulkaan !== false;
         return s;
       }
     } catch { /* geen of kapotte opslag */ }
@@ -174,7 +176,7 @@ const Settings = (() => {
     $("scale-stepper").classList.toggle("off", !state.scale.real);
     // Uitbreiding: bij Burchten en Barbaren doen de ontwikkelingskaarten niet mee
     document.querySelectorAll("#expansion button").forEach((b) => b.classList.toggle("selected", b.dataset.exp === state.expansion));
-    document.querySelectorAll("#tsunami-mode button").forEach((b) => b.classList.toggle("selected", (b.dataset.on === "1") === state.tsunami));
+    for (const k of ["tsunami", "supervulkaan"]) document.querySelectorAll(`#${k}-mode button`).forEach((b) => b.classList.toggle("selected", (b.dataset.on === "1") === state[k]));
     $("screen-settings").classList.toggle("exp-bb", state.expansion === "bb");
     $("btn-devcards").disabled = state.expansion === "bb";
   }
@@ -223,10 +225,10 @@ const Settings = (() => {
       const b = e.target.closest("[data-exp]");
       if (b) setExpansion(b.dataset.exp);
     });
-    $("tsunami-mode").addEventListener("click", (e) => {
+    for (const k of ["tsunami", "supervulkaan"]) $(`${k}-mode`).addEventListener("click", (e) => {
       const b = e.target.closest("[data-on]");
       if (!b) return;
-      state.tsunami = b.dataset.on === "1";
+      state[k] = b.dataset.on === "1";
       render();
       save();
     });
@@ -275,6 +277,7 @@ const Settings = (() => {
       targetPoints: clamp(state.targetPoints, POINTS_MIN, POINTS_MAX),
       expansion: state.expansion,
       tsunami: state.tsunami,
+      supervulkaan: state.supervulkaan,
     };
   }
 
