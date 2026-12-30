@@ -112,8 +112,17 @@ const SeaLife = (() => {
     }
   }
 
+  // Testconsole: nu laten zien. Eerst zoals altijd (een vrije kant, geen bootje in aantocht); lukt dat niet, dan ook aan een kant
+  // waar al iets zwemt en met een bootje in de verte. false = er is geen open zee genoeg in beeld
+  let force = false;
+  function showNow(kind, variant) {
+    if (spawn(kind, variant)) return true;
+    force = true;
+    try { return spawn(kind, variant); } finally { force = false; }
+  }
+
   function spawn(kind, variant) {
-    const free = [-1, 1].filter((s) => !groups.some((g) => g.side === s));
+    const free = [-1, 1].filter((s) => force || !groups.some((g) => g.side === s));
     if (!free.length) return false;
     // meestal om en om links en rechts
     free.sort((a, b) => (a === lastSide) - (b === lastSide));
@@ -195,7 +204,7 @@ const SeaLife = (() => {
       const c = { x: side * rand(z.inner, z.outer), y: rand(z.b.y0, z.b.y1) };
       const pts = [-0.5, -0.25, 0, 0.25, 0.5].map((f) => ({ x: c.x + Math.cos(h) * len * f, y: c.y + Math.sin(h) * len * f }));
       if (pts.some((p) => p.x * side < z.inner || p.x * side > z.outer || !clear(z, p, m, obs))) continue;
-      if (secs && pts.some((p) => boatComing(p, m + 0.4, secs))) continue;
+      if (secs && pts.some((p) => boatComing(p, m + 0.4, force ? 4 : secs))) continue;
       return { x: pts[0].x, y: pts[0].y, h, len };
     }
     return null;
@@ -872,7 +881,7 @@ const SeaLife = (() => {
   // Testen in de console: SeaLife.show("walvis", "spuit" | "staart" | "wit"), SeaLife.show("dolfijnen" | "vissen"),
   // SeaLife.show("kraken", "raak" | "mis") (alleen in het menu), SeaLife.show("vogels", "meeuw" | "gans" | "zwaan" | "aalscholver" | "ooievaar")
   return {
-    init, start, stop, near, show: spawn,
+    init, start, stop, near, show: spawn, showNow,
     get blocks() { return groups.filter((g) => g.kind === "kraken").map((g) => ({ x: g.x, y: g.y, r: 0.9 })); }, // daar varen de bootjes omheen
     debug: { groups: () => groups, step, draw, info: () => ({ awake, groups: groups.map((g) => g.kind), rings: rings.length, puffs: puffs.length, drops: drops.length }) },
   };

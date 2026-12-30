@@ -57,6 +57,8 @@ const Glow = (() => {
   ];
   const recentSevens = []; // indexen van de laatste twee gespeelde 7-dansen
   function pickSeven() {
+    const forced = SEVENS.find((s) => s.name === debug.seven);
+    if (forced) return forced;
     const free = SEVENS.map((_, i) => i).filter((i) => !recentSevens.includes(i));
     const i = pick(free);
     recentSevens.push(i);
@@ -1060,7 +1062,7 @@ const Glow = (() => {
   const NORMAL = ["golf", "spoor", "spiraal", "bliksem", ...Object.keys(EXTRA)];
   const RECENT_MAX = 8;
   const recentDances = [];
-  const debug = { force: null }; // bijv. Glow.debug.force = "lava"
+  const debug = { force: null, seven: null }; // bijv. Glow.debug.force = "lava", Glow.debug.seven = "Strop"
   function pickDance() {
     if (debug.force && DANCES[debug.force]) return debug.force;
     const free = NORMAL.filter((k) => !recentDances.includes(k));

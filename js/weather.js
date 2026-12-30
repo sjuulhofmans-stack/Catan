@@ -20,6 +20,7 @@ const Weather = (() => {
   let running = false, raf = 0, last = 0, clock = 0;
   let wind = { a: 0, x: 1, y: 0 };
   let state = "helder", nextChange = 0;
+  let quick = 0; // tot dit moment (clock) gaan de overgangen 12x zo snel (debug.now)
   let fogLevel = 0, shadeLevel = 0.16;
   let clouds = [], fogs = [], drops = [];
   let islandR = 4;
@@ -142,6 +143,7 @@ const Weather = (() => {
     clouds = [];
     fogs = [];
     drops = [];
+    quick = 0;
     setState("helder");
     shadeLevel = STATES.helder.shade;
     fogLevel = 0;
@@ -161,38 +163,38 @@ const Weather = (() => {
   function update(dt) {
     clock += dt;
     if (clock >= nextChange) setState(pickState());
-    const want = STATES[state];
+    const want = STATES[state], fast = clock < quick ? 12 : 1;
 
     // Wind draait heel langzaam naar zijn nieuwe richting
     wind.a += (wind.target - wind.a) * Math.min(1, dt * 0.02);
     wind.x = Math.cos(wind.a);
     wind.y = Math.sin(wind.a);
 
-    shadeLevel += (want.shade - shadeLevel) * Math.min(1, dt * 0.05);
-    fogLevel += (want.fog - fogLevel) * Math.min(1, dt * 0.04);
+    shadeLevel += (want.shade - shadeLevel) * Math.min(1, dt * 0.05 * fast);
+    fogLevel += (want.fog - fogLevel) * Math.min(1, dt * 0.04 * fast);
 
     // Wolken: aanvullen tot het gewenste aantal, overtollige laten uitfaden
     const normal = clouds.filter((c) => !c.rain && !c.dying);
-    if (normal.length < want.clouds && Math.random() < dt * 0.15) clouds.push(newCloud(upwind(4)));
-    if (normal.length > want.clouds && Math.random() < dt * 0.05) normal[0].dying = true;
+    if (normal.length < want.clouds && Math.random() < dt * 0.15 * fast) clouds.push(newCloud(fast > 1 ? inView() : upwind(4)));
+    if (normal.length > want.clouds && Math.random() < dt * 0.05 * fast) normal[0].dying = true;
     if (!want.rain) clouds.filter((c) => c.rain).forEach((c) => (c.dying = true));
 
     for (const c of clouds) {
       c.x += wind.x * WIND_SPEED * c.speed * dt;
       c.y += wind.y * WIND_SPEED * c.speed * dt;
-      c.fade = c.dying ? Math.max(0, c.fade - dt / 12) : Math.min(1, c.fade + dt / 10);
+      c.fade = c.dying ? Math.max(0, c.fade - (dt / 12) * fast) : Math.min(1, c.fade + (dt / 10) * fast);
     }
     clouds = clouds.filter((c) => !(c.dying && c.fade <= 0) && !outOfView(c, c.size));
 
     // Mist: slierten die nog trager drijven
     const wantFogs = fogLevel > 0.02 ? 16 : 0;
     const liveFogs = fogs.filter((f) => !f.dying);
-    if (liveFogs.length < wantFogs && Math.random() < dt * 0.8) fogs.push(newFog(fogs.length < 8 ? inView() : upwind(5)));
+    if (liveFogs.length < wantFogs && Math.random() < dt * 0.8 * fast) fogs.push(newFog(fogs.length < 8 || fast > 1 ? inView() : upwind(5)));
     if (liveFogs.length > wantFogs) liveFogs.forEach((f) => (f.dying = true));
     for (const f of fogs) {
       f.x += wind.x * WIND_SPEED * f.speed * dt;
       f.y += wind.y * WIND_SPEED * f.speed * dt;
-      f.fade = f.dying ? Math.max(0, f.fade - dt / 15) : Math.min(1, f.fade + dt / 12);
+      f.fade = f.dying ? Math.max(0, f.fade - (dt / 15) * fast) : Math.min(1, f.fade + (dt / 12) * fast);
     }
     fogs = fogs.filter((f) => !(f.dying && f.fade <= 0) && !outOfView(f, f.size));
 
@@ -272,6 +274,13 @@ const Weather = (() => {
     get state() { return state; },
     debug: {
       set: (s) => STATES[s] && setState(s),
+      // Testconsole: binnen een paar tellen helemaal dit weer; een bui begint boven het eiland. Daarna wisselt het weer gewoon verder
+      now(s) {
+        if (!STATES[s]) return;
+        setState(s);
+        quick = clock + 8;
+        for (const c of clouds) if (c.rain && !c.dying) Object.assign(c, { x: -wind.x * 2, y: -wind.y * 2, fade: 0 });
+      },
       // meteen een bui boven het bord (zonder te wachten tot hij binnendrijft)
       rainHere: () => { setState("bui"); clouds.forEach((c) => { if (c.rain) { c.x = -wind.x * 2; c.y = -wind.y * 2; c.fade = 1; } }); },
       info: () => ({ state, clouds: clouds.length, fogs: fogs.length, drops: drops.length, shadeLevel, fogLevel }) },
