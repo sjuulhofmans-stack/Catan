@@ -6,14 +6,14 @@ Een webapp die een speelbord van zeshoeken via een **beamer op een tafel project
 ## Platform
 - Pure **HTML/CSS/JavaScript**, zonder build-stap, gehost als **openbare GitHub Pages-site**.
 - Scripts als gewone `<script>`-tags (geen ES-modules), zodat `index.html` ook lokaal via dubbelklik werkt.
-- Pagina's: `index.html` (het bord: laptop aan beamer, fullscreen), `controller.html` (dobbeltelefoon), `host.html` (hosttelefoon of computer waarop gebouwd wordt), `editor.html` (kaarteditor) en `tests.html` (tests van de bouwregels). Joinen via QR-code of roomcode.
+- Pagina's: `index.html` (het bord: laptop aan beamer, fullscreen), `controller.html` (dobbeltelefoon), `host.html` (hosttelefoon of computer waarop gebouwd wordt), `editor.html` (kaarteditor), `uitleg.html` (bordje in het uitlegvenster van een tegel) en `tests.html` (tests van de bouwregels). Joinen via QR-code of roomcode.
 - Verbinding bord en telefoons: **WebRTC via PeerJS** (geen eigen server nodig). Firebase als alternatief als dat hapert.
 
 ## Werkwijze
 - Kleine stappen (vibecoden); na elke stap test de gebruiker en geeft feedback.
 - De gebruiker heeft redelijk wat ervaring: geen basisuitleg, wel kort wat er waarom gebouwd is.
 - Communiceer in het **Nederlands**.
-- **Cache-busting:** lokale CSS/JS worden geladen met `?v=N` in `index.html`, `controller.html`, `host.html` en `editor.html`. Bij elke push die CSS/JS wijzigt: N ophogen bij de gewijzigde bestanden, op elke pagina die ze laadt (GitHub Pages cachet 10 min).
+- **Cache-busting:** lokale CSS/JS worden geladen met `?v=N` in `index.html`, `controller.html`, `host.html`, `editor.html` en `uitleg.html`. Bij elke push die CSS/JS wijzigt: N ophogen bij de gewijzigde bestanden, op elke pagina die ze laadt (GitHub Pages cachet 10 min).
 - **Updatemenu bijhouden, maar rustig** (gebruikerswens 2026-12-27, aangescherpt 2026-12-28: "niet iedere poep en scheet", meer bundelen): **hoogstens één blok per dag** in `js/updates-data.js` (`d` datum, `t` titel, `w` kort wat er gebeurd is, `p` hoogstens 6 punten). Alleen nieuwe tegels, regels, monsters, schermen of iets anders wat vrienden echt merken; kleine verbeteringen, uiterlijk en opgeloste fouten **niet** noemen. Is er vandaag al een blok, werk dat dan bij (samenvoegen, het minst belangrijke eruit) in plaats van een nieuw blok. Bij twijfel: niet opnemen. Gewone taal, geen techniek. Alleen als het bestand wijzigt `?v=N` ervan ophogen. Het versienummer telt vanzelf (onderste blok = versie 1; staat los van de cacheversie).
 - **Geen tekstmeldingen op het bord** (gebruikerswens 2026-12-15: dubbelop met de animaties): `showToast()` in main.js doet niets en `#toast` is weg uit index.html. Geen nieuwe meldingen toevoegen; wat gebeurt laat het bord zien met animaties (de editor houdt zijn eigen meldingen).
 - **Knoppen zijn nooit doorzichtig**, ook niet uitgeschakeld (massief grijs i.p.v. `opacity`). Zie het blok onderaan `css/style.css` en `css/controller.css`.
@@ -35,7 +35,7 @@ De uitleg per onderdeel (keuzes van de gebruiker, maten, hoe te testen, links na
 | [docs/kaarten.md](docs/kaarten.md) | grondstofkaarten, vis, visgronden, ontwikkelingskaarten, speciale kaarten, schatten (`cards` `fishgrounds` `devcards` `treasures`) |
 | [docs/telefoons.md](docs/telefoons.md) | verbinding, berichten, dobbeltelefoon, host op telefoon en computer, spookstuk (`lobby` `phone-link` `keep-awake` `controller` `host` `host-ghost`) |
 | [docs/menu.md](docs/menu.md) | menuschermen, menu op de telefoon, instellingen, muziek, updatemenu, logo (`settings` `music` `updates` `fit`) |
-| [docs/editor.md](docs/editor.md) | kaarteditor, scenario's, online kaarten (`editor` `scenarios` `online-maps`) |
+| [docs/editor.md](docs/editor.md) | kaarteditor, scenario's, online kaarten (`editor` `scenarios` `online-maps`), uitleg van tegels (`tile-info` `uitleg-demo`) |
 
 **Bijhouden:** nieuwe uitleg komt in het bestand in `docs/`, niet hier. Verandert iets, pas dan de bestaande tekst aan in plaats van er een stuk onder te zetten. In CLAUDE.md alleen wat bij élk onderdeel geldt.
 
@@ -44,6 +44,7 @@ Deze dingen gingen eerder mis of raken bestanden waar je niet aan denkt. Uitleg 
 - **Bouwregel** erbij of anders: alleen in `js/rules.js`, met een test in `js/rules-test.js`; `tests.html` moet groen zijn vóór de push. Nieuwe gegevens voor een regel in `rulesView()` van main.js én host.js (potje.md).
 - **Iets legt het spel even stil:** één regel in `WAITS` in main.js, nergens anders (potje.md).
 - **Nieuwe spelstand** (tegel, kaart, stuk, monster): in `snapshot()` én `restore()` van autosave.js (potje.md).
+- **Nieuwe bijzondere tegel, of een regel ervan anders:** uitleg in js/tile-info.js én demo in js/uitleg-demo.js (editor.md).
 - **Nieuwe punten:** in `pointsOf` én in `pointsList()` van winner.js. Puntendoel altijd via `goalOf(seat)` (potje.md).
 - **Nieuw stuk op het bord:** moet verdwijnen bij `body.hide-pieces`; op de host met donkere rand en `turnHalo()` (telefoons.md).
 - **Nieuwe hostknop:** een plek in `css/host-phone.css` én `css/host-desk.css` (telefoons.md).

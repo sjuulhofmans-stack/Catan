@@ -1,0 +1,237 @@
+// Demobord bij de uitleg van een tegel (uitleg.html?tegel=<id>, in een iframe van js/tile-info.js). Speelt op een klein
+// eiland de échte animaties van het spel af (dwaalbos.js, reus.js, burcht.js, mist.js), stap voor stap, steeds opnieuw.
+//
+// Nieuwe tegel? Zet hier een demo in DEMOS (en de tekst in js/tile-info.js):
+//   tiles   [q, r, terrein, getal]; "zee" = water waar een boot over kan
+//   steps   aantal bolletjes onder de tekst
+//   start   (mag weg) wat de module nodig heeft als het bordje klaarligt
+//   play(d) het verhaal; d = de hulpjes hieronder: await d.step("tekst", ms), d.roll(4, 5), d.cards(...), d.piece(...)
+//           Gebruik altijd die hulpjes om te wachten: ze stoppen vanzelf als het bordje opnieuw begint.
+const UitlegDemo = (() => {
+  const $ = (id) => document.getElementById(id);
+  const RED = "#c8322b", BLUE = "#2d63c8";
+  const NAMES = { hout: "hout", wol: "wol", graan: "graan", steen: "steen", erts: "erts", goud: "goud" };
+  const model = {};
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  const tile = (id) => model.tiles.find((t) => t.id === id);
+  const near = (t) => { // buurtegels met de klok mee
+    const ang = (o) => Math.atan2(o.center.y - t.center.y, o.center.x - t.center.x);
+    return model.tiles.filter((o) => Hex.distance(o, t) === 1).sort((a, b) => ang(a) - ang(b));
+  };
+
+  // ---------- Het bordje ----------
+  const TOP = ["board", "tokens", "pieces"];
+  // Het eiland staat rechts van de tekst: de viewBox krijgt links ruimte bij (tekst = 37 % van de breedte)
+  function frame() {
+    const b = model.bounds, p = 0.3, h = b.maxY - b.minY + 2 * p, w = b.maxX - b.minX + 2 * p, ratio = innerWidth / Math.max(1, innerHeight);
+    const H = Math.max(h, w / (0.63 * ratio)), W = H * ratio;
+    const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
+    for (const id of TOP) $(id).setAttribute("viewBox", `${cx - W * 0.685} ${cy - H / 2} ${W} ${H}`);
+  }
+  function lay(demo) {
+    const nums = new Map(demo.tiles.map(([q, r, , n]) => [`${q},${r}`, n ?? null]));
+    for (const k of Object.keys(model)) delete model[k];
+    Object.assign(model, Board.createModel({ map: { tiles: demo.tiles.map(([q, r, terrain], i) => ({ q, r, terrain, variant: 1 + (i % 6) })), harbors: [] } }));
+    model.tiles.forEach((t) => { t.number = nums.get(t.id); });
+    Board.render($("board"), model, { tokenSvg: $("tokens") });
+    $("pieces").innerHTML = `<defs>${PIECE_DEFS}</defs>`;
+    $("demo-cards").replaceChildren();
+    frame();
+  }
+
+  // ---------- Hulpjes voor een demo ----------
+  const STOP = Symbol("gestopt");
+  function helpers(demo, alive) {
+    let n = 0;
+    const check = () => { if (!alive()) throw STOP; };
+    const d = {
+      model, tile, near, RED, BLUE, NAMES,
+      async wait(ms) { await pause(ms); check(); },
+      async done(promise) { const r = await promise; check(); return r; }, // wachten op een animatie
+      say(html) {
+        $("demo-text").innerHTML = html;
+        $("demo-text").animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 350, easing: "ease-out" });
+        $("demo-dots").replaceChildren(...Array.from({ length: demo.steps }, (_, i) => { const o = document.createElement("i"); o.className = i === n ? "on" : ""; return o; }));
+        n++;
+      },
+      async step(html, ms = 4500) { d.say(html); await d.wait(ms); },
+      // Stenen gooien; de tegels met dat getal lichten op (skip = tegels die niets geven)
+      async roll(a, b, skip = []) {
+        const sum = a + b;
+        $("demo-dice").innerHTML = die(a, "#b3261e", "#fff") + die(b, "#e9b92f", "#3a2408") + `<span>= ${sum}</span>`;
+        $("demo-dice").querySelectorAll("svg").forEach((s, i) => s.animate([{ transform: `translateY(-40px) rotate(${i ? 300 : -300}deg)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 650, easing: "cubic-bezier(.2,.8,.3,1.2)" }));
+        d.mark(model.tiles.filter((t) => t.number === sum && !skip.includes(t.id)).map((t) => t.id), sum);
+        await d.wait(900);
+      },
+      mark(ids, sum) { Board.setRolled($("tokens"), model, ids, sum); },
+      clearRoll() { $("demo-dice").replaceChildren(); d.mark([], 0); },
+      // Hoek i (0 = rechts, dan met de klok mee) van een tegel, of de rand van hoek i naar i + 1
+      corner: (id, i) => tile(id).vertexIds[i],
+      edge(a, b) { return [...model.edges, ...model.seaEdges].find((e) => (e.a === a && e.b === b) || (e.a === b && e.b === a)); },
+      at: (vid) => [...model.vertices, ...model.seaVertices].find((v) => v.id === vid),
+      piece(kind, color, a, b = null) { // b = tweede hoek, voor een straat of boot
+        const p = d.at(a), q = b && d.at(b), x = q ? (p.x + q.x) / 2 : p.x, y = q ? (p.y + q.y) / 2 : p.y;
+        const rot = q ? (Math.atan2(q.y - p.y, q.x - p.x) * 180) / Math.PI : 0;
+        const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+        g.setAttribute("transform", `translate(${x} ${y}) rotate(${rot})`);
+        g.innerHTML = `<g class="piece-pop"><use href="#pc-${kind}" color="${color}"${kind === "boot" ? ' transform="scale(0.85)"' : ' transform="scale(1.15)"'}/></g>`;
+        $("pieces").append(g);
+      },
+      // Kaart van een tegel naar een dorp
+      card(kind, from, vid) {
+        const m = $("board").getScreenCTM(), v = d.at(vid), a = tile(from).center, img = new Image();
+        img.src = `assets/cards/${kind === "goud" ? "achterkant" : kind}.webp`;
+        img.className = "demo-card";
+        $("demo-cards").append(img);
+        const pos = (p, s) => `translate(${p.x * m.a + m.e}px, ${p.y * m.d + m.f}px) translate(-50%, -50%) scale(${s})`;
+        const up = { x: v.x, y: v.y - 0.25 };
+        img.animate([{ transform: pos(a, 0.2), opacity: 0 }, { transform: pos(a, 1.25), opacity: 1, offset: 0.2 }, { transform: pos(up, 1), opacity: 1, offset: 0.5 }, { transform: pos(up, 1), opacity: 1, offset: 0.9 }, { transform: pos(up, 0.8), opacity: 0 }],
+          { duration: 3200, easing: "ease-in-out", fill: "both" }).onfinish = () => img.remove();
+      },
+      refresh(...tiles) { for (const t of tiles) Board.refreshTile($("board"), $("tokens"), t); },
+    };
+    return d;
+  }
+  const PIPS = { 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]] };
+  const die = (n, bg, dot) => `<svg viewBox="-10 -10 20 20"><rect x="-9.5" y="-9.5" width="19" height="19" rx="4" fill="${bg}" stroke="#0006"/>${PIPS[n].map(([x, y]) => `<circle cx="${x * 5}" cy="${y * 5}" r="1.9" fill="${dot}"/>`).join("")}</svg>`;
+
+  // ---------- De demo's ----------
+  const DEMOS = {
+    dwaalbos: {
+      steps: 6,
+      tiles: [[0, 0, "dwaalbos", 9], [0, -1, "graan", 5], [1, -1, "wol", 4], [1, 0, "erts", 8], [0, 1, "steen", 10], [-1, 1, "graan", 3], [-1, 0, "wol", 11]],
+      async play(d) {
+        const red = d.corner("0,0", 0), blue = d.corner("0,0", 3);
+        d.piece("dorp", d.RED, red); d.piece("dorp", d.BLUE, blue);
+        const walk = async (from, to) => {
+          const a = d.tile(from), b = d.tile(to), cands = d.near(a);
+          if (!await d.done(Dwaalbos.wander({ from: a, to: b, cands }))) return;
+          for (const k of ["terrain", "variant", "number"]) [a[k], b[k]] = [b[k], a[k]];
+          d.refresh(a, b);
+        };
+        await d.step("Dit is het <b>Dwaalbos</b>. Het heeft een gewoon getal, hier een <b>9</b>. Rood en blauw hebben er een dorp aan.", 6000);
+        d.say("Er wordt <b>9</b> gegooid. Iedereen aan het bos krijgt eerst gewoon <b>hout</b>.");
+        await d.roll(4, 5);
+        d.card("hout", "0,0", red); d.card("hout", "0,0", blue);
+        await d.wait(3800);
+        d.clearRoll();
+        d.say("Daarna gaat het bos <b>op pad</b>. Het ruilt van plek met een willekeurige buurtegel, met getal en al.");
+        await walk("0,0", "1,0");
+        await d.step("De dorpen blijven staan. Rood zit nog aan het bos, maar blauw heeft nu <b>erts met een 8</b>.", 5500);
+        d.say("Weer een <b>9</b>: nu krijgt alleen rood hout.");
+        await d.roll(3, 6);
+        d.card("hout", "1,0", red);
+        await d.wait(3800);
+        d.clearRoll();
+        d.say("En het bos loopt weer verder. Je weet nooit waar het naartoe gaat.");
+        await walk("1,0", "0,0");
+        await d.wait(1500);
+      },
+    },
+
+    burcht: {
+      steps: 7,
+      tiles: [[1, 0, "burcht"], [0, 0, "graan", 10], [1, -1, "hout", 8], [0, 1, "erts", 6], [0, -1, "wol", 3], [-1, 1, "steen", 11], [-1, 0, "woestijn"]],
+      start() { Burcht.debug.numbers = [5, 9]; Burcht.debug.target = "0,0"; Burcht.start(model); },
+      async play(d) {
+        const red = d.corner("0,0", 3);
+        d.piece("dorp", d.RED, red);
+        const hit = async (sum) => { const i = Burcht.which(sum); if (i >= 0) await d.done(Burcht.strike(i, () => [d.tile("0,0")])); };
+        await d.step("Dit is de <b>Piratenburcht</b>. Hij ligt aan zee en geeft zelf niets. Op de twee kleine torens staat elk een getal: hier <b>5</b> en <b>9</b>.", 7500);
+        d.say("Er valt een <b>5</b>. Dat getal wordt zwart en het <b>kanon</b> komt omhoog. Er gebeurt nog niets.");
+        await d.roll(2, 3); await hit(5); await d.wait(2000);
+        d.say("Valt ook de <b>9</b>, dan schiet het kanon op een tegel waar een dorp of stad aan staat.");
+        Burcht.debug.numbers = [4, 8];
+        await d.roll(4, 5); await hit(9);
+        d.clearRoll();
+        await d.step("Je dorp blijft staan, maar de <b>tegel is kapot</b>. Op de torens liggen meteen twee nieuwe getallen.", 5500);
+        d.say("Er valt een <b>10</b>, het getal van de kapotte tegel: hij geeft deze keer <b>niets</b>.");
+        await d.roll(4, 6, ["0,0"]); await d.wait(3000);
+        d.say("Daarna wordt hij weer <b>heel</b>.");
+        await d.done(Burcht.repair()); await d.wait(1200);
+        d.clearRoll();
+        d.say("De volgende keer dat er <b>10</b> valt, krijgt rood weer gewoon graan.");
+        await d.roll(5, 5); d.card("graan", "0,0", red); await d.wait(4200);
+      },
+    },
+
+    reus: {
+      steps: 7,
+      tiles: [[0, 0, "reus", 9], [0, -1, "graan", 5], [1, -1, "hout", 3], [1, 0, "erts", 8], [0, 1, "wol", 4], [-1, 1, "graan", 10], [-1, 0, "hout", 6]],
+      start() { Reus.start(model); },
+      async play(d) {
+        const red = d.corner("0,0", 0), hot = (n) => n === 6 || n === 8;
+        d.piece("dorp", d.RED, red);
+        await d.step("Dit is de <b>Slapende Reus</b>. Hij ligt op een gewoon getal en slaapt.", 5500);
+        d.say("Valt zijn getal, dan geeft hij <b>steen</b>.");
+        await d.roll(4, 5); d.card("steen", "0,0", red); await d.wait(3800);
+        d.say("Er valt een <b>7</b>, van wie dan ook. De reus wordt onrustig: er gaat <b>een oog open</b>.");
+        await d.roll(3, 4); Reus.seven(); await d.wait(4500);
+        d.say("De tweede <b>7</b>: nu komt er <b>een arm los</b>. Nog één keer…");
+        await d.roll(1, 6); Reus.seven(); await d.wait(4500);
+        d.say("De derde <b>7</b>: hij wordt <b>wakker</b> en husselt de getallen van alle tegels om hem heen!");
+        await d.roll(5, 2); Reus.seven(); await d.wait(700);
+        const t = d.tile("0,0"), nb = d.near(t), nums = nb.map((o) => o.number);
+        const fine = (out) => nb.every((a, i) => nb.every((b, j) => i === j || !hot(out[i]) || !hot(out[j]) || Hex.distance(a, b) > 1));
+        const to = Reus.shuffle(nums, fine);
+        if (await d.done(Reus.wake({ tile: t, nb, to }))) {
+          to.forEach((k, i) => { nb[k].number = nums[i]; });
+          d.refresh(...nb);
+        }
+        d.clearRoll();
+        await d.step("Alle buurtegels hebben nu een <b>ander getal</b>. Zijn eigen getal blijft hetzelfde.", 5500);
+        await d.step("Hij slaapt weer in, en het tellen van de zevens begint <b>opnieuw</b>.", 4500);
+      },
+    },
+
+    mist: {
+      steps: 6,
+      tiles: [[0, 0, "graan", 9], [0, 1, "hout", 4], [-1, 1, "wol", 10], [1, -1, "zee"], [1, 0, "zee"], [2, -1, "mist"], [2, 0, "mist"], [3, -1, "mist"]],
+      start() { Mist.start(); },
+      async play(d) {
+        const home = d.corner("0,0", 0), w = d.corner("2,-1", 3), sw = d.corner("2,-1", 2), se = d.corner("2,-1", 1);
+        const reveal = (id) => { const t = Board.revealMist($("board"), $("tokens"), model, id); Mist.lift(id); return t; };
+        d.piece("dorp", d.RED, home);
+        await d.step("In zee hangt <b>mist</b>. Eronder ligt land, maar niemand weet wat. Tot die tijd telt de mist als zee.", 6500);
+        d.say("Rood bouwt een <b>boot</b> richting de mist.");
+        await d.wait(1200); d.piece("boot", d.RED, home, w); await d.wait(2800);
+        d.say("De volgende boot ligt <b>langs een misttegel</b>. Daarmee is hij ontdekt!");
+        await d.wait(1200); d.piece("boot", d.RED, w, sw); await d.wait(700);
+        const a = reveal("2,-1"); await d.wait(4200);
+        await d.step(`De mist trekt op: het is <b>${d.NAMES[a.terrain]} met een ${a.number}</b>. Terrein en getal zijn elke keer een verrassing.`, 5000);
+        d.say("Vaar je verder, dan komt ook de <b>volgende tegel</b> tevoorschijn.");
+        await d.wait(1000); d.piece("boot", d.RED, sw, se); await d.wait(700);
+        reveal("2,0"); await d.wait(4500);
+        d.say("Op het nieuwe land kun je <b>bouwen</b>. Vanaf nu doen de tegels gewoon mee.");
+        await d.wait(1000); d.piece("dorp", d.RED, se); await d.wait(4500);
+      },
+    },
+  };
+
+  // ---------- Afspelen, steeds opnieuw ----------
+  async function run(id) {
+    const demo = DEMOS[id];
+    if (!demo) return;
+    for (const m of [Dwaalbos, Reus, Burcht]) m.sound = false; // rustig lezen: geen geluid
+    lay(demo);
+    Dwaalbos.init($("dwaalfx"), $("board"));
+    Burcht.init({ svg: $("board"), tokenSvg: $("tokens"), canvas: $("burcht"), wreck: $("burchtkapot"), fx: $("burchtfx") });
+    Reus.init({ svg: $("board"), tokenSvg: $("tokens"), napBox: $("reusnap"), armBox: $("reusarm"), fx: $("reusfx"), low: $("reuslaag") });
+    Mist.init($("mist"), $("board"), model);
+    window.addEventListener("resize", frame);
+    document.body.classList.add("game-started");
+    for (let first = true; ; first = false) {
+      if (!first) lay(demo);
+      demo.start?.();
+      $("table").classList.remove("off");
+      const d = helpers(demo, () => true);
+      try { await d.wait(300); await demo.play(d); } catch (err) { if (err !== STOP) { console.error(err); await pause(3000); } }
+      $("table").classList.add("off");
+      await pause(700);
+      d.clearRoll();
+      Reus.stop(); Burcht.stop(); Dwaalbos.stop();
+    }
+  }
+  run(new URLSearchParams(location.search).get("tegel"));
+  return { model, has: (id) => id in DEMOS };
+})();

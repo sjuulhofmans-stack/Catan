@@ -1,0 +1,33 @@
+/* Uitlegvenster van een tegel (js/tile-info.js): midden op het scherm, de rest donker. Mahonie en goud.
+   Alles in --t (1 px van een scherm van 1160 × 900), dus het past altijd zonder scrollen. */
+.ti-back {
+  --t: min(100vw / 1160, 100vh / 900);
+  position: fixed; inset: 0; z-index: 60; display: grid; place-items: center;
+  background: rgba(4, 3, 3, 0.8); opacity: 0; transition: opacity 0.3s ease;
+}
+.ti-back.on { opacity: 1; }
+.ti-box {
+  box-sizing: border-box; display: flex; flex-direction: column; gap: calc(14 * var(--t));
+  width: calc(1080 * var(--t)); height: calc(860 * var(--t)); padding: calc(26 * var(--t)) calc(32 * var(--t)) calc(28 * var(--t));
+  border: calc(3 * var(--t)) solid #c9a24a; border-radius: calc(16 * var(--t));
+  background: linear-gradient(160deg, #57261a, #3a170e 60%); color: #f3e3c0;
+  box-shadow: 0 calc(16 * var(--t)) calc(60 * var(--t)) rgba(0, 0, 0, 0.8);
+  font: 500 calc(17.5 * var(--t)) / 1.32 "Alegreya Sans", "Segoe UI", sans-serif;
+  transform: scale(0.94); transition: transform 0.3s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.ti-back.on .ti-box { transform: none; }
+.ti-head { display: flex; align-items: center; gap: calc(18 * var(--t)); }
+.ti-head img { width: calc(92 * var(--t)); }
+.ti-head > div { flex: 1; min-width: 0; }
+.ti-head h2 { margin: 0; font: 800 calc(32 * var(--t)) / 1.1 Cinzel, Georgia, serif; color: #f3d27a; }
+.ti-head p { margin: calc(4 * var(--t)) 0 0; font-size: calc(20 * var(--t)); line-height: 1.25; }
+body .ti-close {
+  flex: none; align-self: flex-start; display: grid; place-items: center; width: calc(48 * var(--t)); height: calc(48 * var(--t)); padding: 0;
+  border: calc(2 * var(--t)) solid #c9a24a; border-radius: calc(9 * var(--t)); background: #4a1f13; color: #f3d27a; cursor: pointer;
+}
+body .ti-close:hover { background: #6b2f1e; }
+.ti-close svg { width: 60%; height: 60%; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; }
+.ti-list { display: grid; grid-template-columns: 1fr 1fr; gap: calc(9 * var(--t)) calc(28 * var(--t)); margin: 0; }
+.ti-list dt { font-weight: 800; color: #f3d27a; }
+.ti-list dd { margin: 0; }
+.ti-demo { flex: 1; min-height: 0; width: 100%; display: block; border: calc(2 * var(--t)) solid #c9a24a; border-radius: calc(10 * var(--t)); background: #0d4465; pointer-events: none; }
