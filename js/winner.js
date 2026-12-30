@@ -83,9 +83,11 @@ const Winner = (() => {
     stopTimer();
     setSideMenu(false);
     show();
-    WinFx.play({ name: p.name, color: p.color, top: p.seat[0] === "t", where: () => where(p.seat),
-      onScore: () => panelOf(p.seat)?.querySelector(".pc-hex")?.animate([{ transform: "none" }, { transform: "scale(1.35)", offset: 0.35 }, { transform: "none" }], { duration: 500, easing: "ease-out" }),
-      onDone: () => step("kroon") });
+    try {
+      WinFx.play({ name: p.name, color: p.color, top: p.seat[0] === "t", where: () => where(p.seat),
+        onScore: () => panelOf(p.seat)?.querySelector(".pc-hex")?.animate([{ transform: "none" }, { transform: "scale(1.35)", offset: 0.35 }, { transform: "none" }], { duration: 500, easing: "ease-out" }),
+        onDone: () => step("kroon") });
+    } catch (err) { console.warn("Winnaarsanimatie overgeslagen:", err); WinFx.stop(); step("kroon"); } // het spel ligt stil tot "kroon": nooit blijven hangen
   }
 
   // ---------- Knoppen (bord en hosttelefoon) ----------

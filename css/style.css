@@ -906,8 +906,8 @@ body.game-started .player-panel.turn-arrive .pc-hex { animation: turn-arrive 0.9
   --u: 1vmin;
   position: absolute;
   z-index: 6;
-  right: var(--gutter);
-  top: 50%;
+  right: var(--ctl-right, var(--gutter)); /* brede kaart: vrijste plek langs de rand (placeControls in main.js) */
+  top: var(--ctl-top, 50%);
   box-sizing: border-box;
   width: calc(28 * var(--u));
   padding: calc(2 * var(--u)) calc(1.8 * var(--u));
@@ -959,9 +959,9 @@ body:has(.rover-hint.show) .test-controls { filter: opacity(0); pointer-events: 
 .test-controls {
   --u: 1vmin;
   position: absolute;
-  right: var(--gutter);
-  top: 50%;
-  transform: translateY(-50%); /* rechts in het midden, tussen de twee spelersvakken: vrij van het bord */
+  right: var(--ctl-right, var(--gutter));
+  top: var(--ctl-top, 50%);
+  transform: translateY(-50%); /* rechts in het midden, tussen de twee spelersvakken: vrij van het bord; anders placeControls in main.js */
   box-sizing: border-box;
   width: calc(28 * var(--u));
   padding: calc(1.7 * var(--u));

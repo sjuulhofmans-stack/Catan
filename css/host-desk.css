@@ -26,7 +26,7 @@
 .turn-chip, .turn-text { display: none; }
 .turn-sub {
   position: absolute; z-index: 3; top: calc(16 * var(--u)); left: calc((100vw - var(--menu)) / 2); transform: translateX(-50%);
-  max-width: calc(100vw - var(--menu) - 24px); padding: calc(10 * var(--u)) calc(22 * var(--u));
+  width: max-content; max-width: calc(100vw - var(--menu) - 24px); padding: calc(10 * var(--u)) calc(22 * var(--u)); white-space: normal; text-align: center;
   border: calc(2 * var(--u)) solid var(--line); border-radius: calc(9 * var(--u));
   background: #3a170e; color: #f3d27a; font-family: Cinzel, Georgia, serif; font-size: calc(21 * var(--u)); font-weight: 800;
   box-shadow: 0 6px 18px #0008;

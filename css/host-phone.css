@@ -20,11 +20,15 @@
   background: linear-gradient(180deg, #57261a, #3a170e);
 }
 .turn-chip { box-shadow: 0 0 0 2px var(--dark), 0 0 0 3px var(--line); }
-.turn-text { font-size: 17px; line-height: 1.15; }
+/* Naam + "is aan de beurt": past dat laatste niet, dan springt het naar een tweede regel die niet te zien is */
+.turn-text { display: flex; flex-wrap: wrap; column-gap: 0.3em; height: 1.15em; font-size: 17px; line-height: 1.15; }
+.turn-text span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .turn-sub {
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal;
   font: 500 14px/1.05 "Alegreya Sans", system-ui, sans-serif; color: var(--ink);
 }
+.turn-bar.long .turn-text { display: none; } /* host.js fitSub() */
+.turn-bar.long .turn-sub { -webkit-line-clamp: 3; }
 .icon-btn, .zoom-btns button { width: 40px; height: 40px; padding: 0; border: 2px solid var(--line); border-radius: 8px; background: #4a1f13; color: #f3d27a; }
 .host-msg { width: max-content; max-width: calc(100% - 24px); padding: 7px 14px; border: 2px solid var(--line); background: #3a170e; font-weight: 700; line-height: 1.15; text-align: center; white-space: normal; }
 .board-wrap { padding: 4px; }
@@ -128,6 +132,9 @@ body.exp-bb.tab-ridders #btn-undo { order: 21; }
   .turn-text { font-size: 15px; }
   .turn-sub { font-size: 13px; }
   .icon-btn { width: 38px; height: 38px; }
+  /* Draaiknop bij de zoomknoppen: anders blijft er in de smalle kolom te weinig over voor de aanwijzing */
+  #btn-rotate { position: absolute; z-index: 3; left: max(8px, env(safe-area-inset-left)); bottom: max(8px, env(safe-area-inset-bottom)); width: 40px; height: 40px; }
+  .zoom-btns { left: max(8px, env(safe-area-inset-left)); bottom: calc(max(8px, env(safe-area-inset-bottom)) + 46px); }
   .controls { overflow: hidden; gap: 6px; padding: 6px max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) 8px; border-top: none; border-left: 3px solid var(--line); }
   .players { height: 38px; grid-template: 1fr / repeat(var(--n, 4), minmax(0, 1fr)); }
   .players-slide { top: 0; bottom: 0; height: auto; left: calc(var(--i, 0) * 100% / var(--n, 4)); width: calc(100% / var(--n, 4)); }
@@ -139,6 +146,7 @@ body.exp-bb.tab-ridders #btn-undo { order: 21; }
   /* Paneel vult de rest; de rijen krimpen mee op een lage telefoon */
   .tools, body.exp-bb .tools { flex: 0 1 calc(2 * var(--row) + 6px); min-height: 0; grid-auto-rows: minmax(0, 1fr); }
   .tool, body.exp-bb .tool { font-size: 13px; }
+  .tool[data-tool="promoveer"], body.exp-bb .tool[data-tool="promoveer"] { font-size: 12px; letter-spacing: -0.02em; } /* langste woord */
   .dev-panel, .prog-panel { flex: 1; min-height: 0; gap: 5px; }
   .dev-grid, .prog-grid { flex: 0 1 calc(3 * var(--row) * 0.7); min-height: 0; grid-template-rows: repeat(3, minmax(0, 1fr)); grid-auto-rows: auto; gap: 4px; }
   .has-pick .dev-grid, .has-pick .prog-grid { flex: none; }
@@ -153,14 +161,22 @@ body.exp-bb.tab-ridders #btn-undo { order: 21; }
   .prog-pick { height: 32px; }
   .prog-opts:has(.prog-row + .prog-row) .prog-help { display: none; } /* Goudmaker: de stenen wijzen zichzelf */
 }
+/* Heel laag (kleine telefoon liggend, met de balken van de browser erbij) */
+@media (orientation: landscape) and (max-height: 330px) {
+  .prog-opts:has(.prog-row + .prog-row) .prog-pick { height: 27px; }
+  .dev-cancel, .dev-play, .prog-panel .dev-cancel, .prog-panel .dev-play { height: 33px; }
+}
+@media (orientation: landscape) and (max-height: 312px) { .controls, .settings-box { zoom: 0.84; } } /* nog lager: alles in de kolom en de vensters kleiner */
 /* Smalle kolom (kleine telefoon liggend) */
 @media (orientation: landscape) and (max-width: 740px) {
   .turn-chip { display: none; } /* kleur staat al in de rand eronder */
-  .turn-text { font-size: 12.5px; letter-spacing: 0; }
+  .turn-text { font-size: 14px; letter-spacing: 0; }
   .prog-cells { gap: 2px; }
   .tool, body.exp-bb .tool { padding: 2px 0; font-size: 11.5px; letter-spacing: -0.03em; }
+  .tool[data-tool="promoveer"], body.exp-bb .tool[data-tool="promoveer"] { font-size: 10.5px; }
   .dev-play, .prog-panel .dev-play { padding: 0 4px; font-size: 12px; letter-spacing: 0; }
   .info-card { padding: 0 1px 0 7px; box-shadow: inset 4px 0 0 var(--c); }
   .info-card b { font-size: 12px; letter-spacing: -0.02em; }
   .card-left { font-size: 11px; }
+  .win-tab { font-size: 10.5px; letter-spacing: -0.03em; }
 }

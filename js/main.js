@@ -362,7 +362,7 @@ function sendBuilds() {
   Lobby.send("host", { type: "builds", builds: buildList(), points, canUndo: canUndo(), turn: turnSerial, max: BUILD_MAX, shipMoved: shipMoveTurn === turnSerial, treasures: Treasures.found(),
     hiddenTreasures: Treasures.list.filter((t) => !t.found).map((t) => ({ id: t.id, x: t.x, y: t.y })),
     knights: [...knights].map(([id, k]) => ({ id, ...k })), knightPerLevel: KNIGHT_PER_LEVEL,
-    knightPending: knightPending && { seat: knightPending.seat, options: knightPending.options },
+    knightPending: knightPending && { seat: knightPending.seat, options: knightPending.options, k: knightPending.k },
     // Burchten en Barbaren: niveaus van de stadsverbeteringen, koopman, gespeelde puntenkaarten
     boot: hasFish() ? { seat: laars } : null, // de laars; null = geen vis op deze kaart
     improvements: Object.fromEntries(improvements), merchant, progUsed: [...progUsed],
@@ -1590,21 +1590,25 @@ function newBoard(saved = null) {
   Volcano.setup(model); // vulkaan: hoeknummers 1-6 vanaf een willekeurige hoek (js/volcano.js)
   Board.render($("board"), model, { tokenSvg: $("tokens") });
   applyTileScale();
+  freeCorners(); // brede kaart: niets onder de spelersvakken
   FishGrounds.render($("tokens"), model, $("board"));
   Volcano.render($("tokens"), model);
   // Verborgen schatten in zee (js/treasures.js), alleen in het zichtbare stuk zee: het bord (viewBox) past
   // precies in het scherm, op een breed scherm is links en rechts nog zee te zien
-  const [vx, vy, vw, vh] = ($("board").getAttribute("viewBox") || "").split(/[\s,]+/).map(Number);
+  const [vx, vy, vw, vh] = boardView();
   let view = null;
   if (Number.isFinite(vw)) {
-    const k = Math.min(innerWidth / vw, innerHeight / vh); // px per bordeenheid
-    const w = innerWidth / k, h = innerHeight / k;
+    // Wat het venster laat zien én wat het hele scherm laat zien: wie pas na het leggen fullscreen gaat, moet ze ook nog zien
+    const sees = (W, H) => { const k = Math.min(W / vw, H / vh); return [W / k, H / k]; }; // k = px per bordeenheid
+    const [w1, h1] = sees(innerWidth, innerHeight), [w2, h2] = sees(screen.width || innerWidth, screen.height || innerHeight);
+    const w = Math.min(w1, w2), h = Math.min(h1, h2);
     view = { x: vx + vw / 2 - w / 2, y: vy + vh / 2 - h / 2, w, h };
   }
   if (saved) Treasures.restore(saved.treasures);
-  else Treasures.build(model, view, playMap); // editorkaart met gelegde schatten: precies die plekken
+  else Treasures.build(model, view, playMap, underCorner); // editorkaart met gelegde schatten: precies die plekken
   Treasures.renderSunk(); // verzonken kisten zichtbaar onder water (fonkelen zachtjes)
   updateSeaShore();
+  placeControls(); // dobbelknop en aanwijzing: niet over een getal
   Glow.setModel(model);
   resetBuilds();
   sendBoardToHost();
@@ -1624,22 +1628,129 @@ function applyTileScale() {
   const pad = 0.15 * model.size;
   const h = Math.max(sc.cm / TILE_UNIT_CM * model.size, maxY - minY + 2 * pad, (maxX - minX + 2 * pad) / aspect);
   const w = h * 0.5;
-  const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
-  const vb = `${cx - w / 2} ${cy - h / 2} ${w} ${h}`;
-  $("board").setAttribute("viewBox", vb);
-  $("tokens").setAttribute("viewBox", vb);
+  setBoardView((minX + maxX) / 2, (minY + maxY) / 2, w, h);
 }
+
+const boardView = () => ($("board").getAttribute("viewBox") || "").split(/[\s,]+/).map(Number);
+function setBoardView(cx, cy, w, h) {
+  for (const id of ["board", "tokens"]) $(id).setAttribute("viewBox", `${cx - w / 2} ${cy - h / 2} ${w} ${h}`);
+}
+
+// ---------- Vrije hoeken ----------
+// Op een brede kaart komt een tegel soms tot in een hoek van het scherm: dan ligt zijn getal (of een haven of
+// visgrond) onder het vak van een speler, onder de kaarten ernaast of onder de planken links. Het beeld gaat dan
+// net ver genoeg uit om alles vrij te krijgen, hoogstens 15 %. Lukt dat niet, dan de beste stand: wat altijd ligt
+// (weight 10) telt zwaarder dan de blijvende kaarten (3) en de kaarten van deze beurt (2), en verder uitzoomen kost
+// ook punten. Het standaardbord blijft ver van de hoeken en verandert dus nooit.
+// Een vak is een rechthoek in vmin vanaf een vast punt van het scherm (ax, ay: 0 = links/boven, 1 = rechts/onder);
+// de vakken groeien met vmin mee, dus zo klopt het ook voor het hele scherm als er nu nog een kleiner venster open is.
+let cornerZoom = 1;     // zoveel verder uit dan passend
+let underCorner = null; // (x, y, r) → ligt deze plek onder zo'n vak? (Treasures.build legt daar niets)
+
+function cornerZones() {
+  const W = innerWidth, H = innerHeight, vm = Math.min(W, H) / 100, out = [];
+  const add = (ax, ay, weight, l, r, t, b) => out.push({ ax, ay, weight, l: (l - ax * W) / vm, r: (r - ax * W) / vm, t: (t - ay * H) / vm, b: (b - ay * H) / vm });
+  for (const panel of document.querySelectorAll(".player-panel")) {
+    const hex = panel.hidden ? null : panel.querySelector(".pc-hex");
+    if (!hex) continue; // geen speler in deze hoek, of nog geen instellingen (het eerste bord, bij het laden)
+    const left = panel.dataset.seat[1] === "l", top = panel.dataset.seat[0] === "t", ax = left ? 0 : 1, ay = top ? 0 : 1;
+    const [h, bar, a] = [hex, panel.querySelector(".pc-bar"), panel.querySelector(".pc-hand-anchor")].map((n) => n.getBoundingClientRect());
+    // De zeshoek als drie rechthoeken: zo blijft de zee langs de schuine kanten vrij
+    for (const [x, y] of [[0.25, 0], [0.12, 0.22], [0, 0.44]]) add(ax, ay, 10, h.left + x * h.width, h.right - x * h.width, h.top + y * h.height, h.bottom - y * h.height);
+    add(ax, ay, 10, bar.left, bar.right, bar.top, bar.bottom);
+    // Naast de zeshoek: de eerste blijvende kaart (devcards.js) en drie kaarten van deze beurt op hun kleinst (cards.js);
+    // op volle grootte (0.01) telt alleen voor de schatten: voor een tegel worden de kaarten vanzelf kleiner
+    for (const [w, hgt, weight] of [[7.6, 10.6, 3], [8.4, 7.6, 2], [18.2, 9.7, 0.01]]) {
+      add(ax, ay, weight, left ? a.left : a.left - w * vm, left ? a.left + w * vm : a.left, top ? a.top : a.top - hgt * vm, top ? a.top + hgt * vm : a.top);
+    }
+  }
+  const o = $("bb-overview").getBoundingClientRect(); // verborgen in het basisspel: dan is hij 0 breed
+  if (o.width) add(0, 0.5, 10, o.left, o.right, o.top, o.bottom);
+  return out;
+}
+
+// Zo'n vak op een scherm van W x H, in px; en hoe ver een punt ervandaan ligt (0 = erin)
+function zoneBox(z, W, H) {
+  const vm = Math.min(W, H) / 100, x = z.ax * W, y = z.ay * H;
+  return { weight: z.weight, l: x + z.l * vm, r: x + z.r * vm, t: y + z.t * vm, b: y + z.b * vm };
+}
+const gapTo = (b, x, y) => Math.hypot(Math.max(b.l - x, 0, x - b.r), Math.max(b.t - y, 0, y - b.b));
+
+// Wat iedereen moet kunnen zien: getallen, meren en de burcht, mist (daar komt een getal), havens en visgronden
+function cornerSpots() {
+  const s = model.size;
+  return [
+    ...model.tiles.filter((t) => t.number != null || ["meer", "burcht", Board.MIST].includes(t.terrain)).map((t) => [t.center.x, t.center.y, (t.number == null && t.terrain !== Board.MIST ? 0.45 : 0.32) * s]),
+    ...model.harbors.map((h) => [h.x + 0.03 * h.nx * s, h.y + 0.03 * h.ny * s, 0.19 * s]),
+    ...(model.fishgrounds ?? []).map((f) => [f.token.x, f.token.y, 0.19 * s]),
+  ];
+}
+
+function freeCorners() {
+  cornerZoom = 1; underCorner = null;
+  const zones = cornerZones(), [vx, vy, vw, vh] = boardView();
+  if (!zones.length || !Number.isFinite(vh)) return;
+  const cx = vx + vw / 2, cy = vy + vh / 2;
+  // Het venster van nu én het hele scherm: wie pas na het leggen fullscreen gaat, moet ook alles zien
+  const views = [[innerWidth, innerHeight], [screen.width, screen.height]].filter(([W, H]) => W > 0 && H > 0)
+    .map(([W, H]) => ({ W, H, boxes: zones.map((z) => zoneBox(z, W, H)) }));
+  const covers = ([x, y, r], f) => {
+    let n = 0;
+    for (const { W, H, boxes } of views) {
+      const k = Math.min(W / vw, H / vh) / f, px = W / 2 + (x - cx) * k, py = H / 2 + (y - cy) * k; // k = px per bordeenheid
+      n += Math.max(0, ...boxes.filter((b) => gapTo(b, px, py) < r * k).map((b) => b.weight));
+    }
+    return n;
+  };
+  const spots = cornerSpots();
+  let best = Infinity;
+  for (let i = 0; i <= 15; i++) {
+    const f = 1 + i / 100, covered = spots.reduce((n, s) => n + covers(s, f), 0), score = covered + 30 * (f - 1);
+    if (score < best - 1e-9) { best = score; cornerZoom = f; }
+    if (!covered) break;
+  }
+  if (cornerZoom > 1) setBoardView(cx, cy, vw * cornerZoom, vh * cornerZoom);
+  underCorner = (x, y, r) => covers([x, y, r], cornerZoom) > 0;
+}
+
+// De dobbelknop op het bord en de aanwijzing bij rover, zeerover en Kraken staan rechts in het midden. Op een brede
+// kaart ligt daar soms een getal, haven of bouwplek: dan de vrijste plek, zo dicht mogelijk bij de gewone en liefst langs
+// de rechter-, onder- of bovenrand. Op een staand scherm regelt css/phone.css de plek.
+function placeControls() {
+  const W = innerWidth, H = innerHeight, vm = Math.min(W, H) / 100, m = $("board").getScreenCTM(), hint = $("rover-hint"), css = $("table").style;
+  for (const v of ["--ctl-right", "--ctl-top"]) css.removeProperty(v);
+  if (!m?.a || !hint.offsetWidth || W < H) return;
+  const w = hint.offsetWidth, h = Math.max(hint.offsetHeight, 0.68 * w), edge = 2 * vm; // 0,68: de knop is iets hoger dan de aanwijzing
+  const s = model.size;
+  const things = [...cornerSpots().map((q) => [q, 10]), ...model.vertices.map((v) => [[v.x, v.y, 0.2 * s], 2]), ...Treasures.list.filter((t) => !t.found).map((t) => [[t.x, t.y, 0.25 * s], 4])]
+    .map(([[x, y, r], weight]) => ({ x: x * m.a + m.e, y: y * m.d + m.f, r: r * m.a, weight }));
+  const boxes = cornerZones().map((z) => zoneBox(z, W, H)), home = { x: W - edge - w, y: (H - h) / 2 };
+  const cost = (x, y) => {
+    const me = { l: x, r: x + w, t: y, b: y + h };
+    return things.reduce((n, o) => n + o.weight * Math.max(0, 1 - gapTo(me, o.x, o.y) / o.r), 0) // een randje eronder telt licht
+      + boxes.reduce((n, b) => n + (me.l < b.r && me.r > b.l && me.t < b.b && me.b > b.t ? 5 + 10 * b.weight : 0), 0)
+      + Math.hypot(x - home.x, y - home.y) / vm / 50;
+  };
+  let best = home, low = cost(home.x, home.y);
+  const look = (x, y, extra = 0) => { const c = cost(x, y) + extra; if (c < low - 1e-6) { low = c; best = { x, y }; } };
+  for (let y = edge; y <= H - edge - h; y += 2 * vm) look(home.x, y);
+  for (let x = edge; x <= home.x; x += 2 * vm) { look(x, edge); look(x, H - edge - h); }
+  if (low > 4) for (let y = edge; y <= H - edge - h; y += 3 * vm) for (let x = edge; x <= home.x; x += 3 * vm) look(x, y, 3); // ook tussen de eilanden
+  if (best === home) return;
+  css.setProperty("--ctl-right", `${W - best.x - w}px`);
+  css.setProperty("--ctl-top", `${best.y + h / 2}px`);
+}
+addEventListener("resize", placeControls);
 
 // De kust (lagune + branding) volgt alleen echt land: onder de mist ligt nog open zee
 function updateSeaShore() {
-  // Tegelmaat 9 cm: er is meer zee in beeld, dus tot de schermhoeken exact rekenen (anders een ronde naad)
+  // Tegelmaat 9 cm of verder uitgezoomd voor de hoeken: er is meer zee in beeld, dus tot de schermhoeken exact
+  // rekenen (anders een ronde naad)
   let opts;
-  if (Settings.tileScale().real) {
-    const [vx, vy, , vh] = ($("board").getAttribute("viewBox") || "").split(/[\s,]+/).map(Number);
-    if (Number.isFinite(vh)) {
-      const vw = vh * innerWidth / Math.max(1, innerHeight);
-      opts = { exactRange: Math.ceil(Math.hypot(vw, vh) / 2 + Math.hypot(vx + vh * 0.25, vy + vh / 2)) };
-    }
+  const [vx, vy, vw, vh] = boardView();
+  if ((Settings.tileScale().real || cornerZoom > 1) && Number.isFinite(vh)) {
+    const k = Math.min(innerWidth / vw, innerHeight / vh); // px per bordeenheid
+    opts = { exactRange: Math.ceil(Math.hypot(innerWidth, innerHeight) / k / 2 + Math.hypot(vx + vw / 2, vy + vh / 2)) };
   }
   Sea.setBoard($("board"), { size: model.size, tiles: model.tiles.filter((t) => t.terrain !== Board.MIST), fishgrounds: model.fishgrounds }, opts);
 }

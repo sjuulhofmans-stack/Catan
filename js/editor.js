@@ -2064,9 +2064,10 @@ const Editor = (() => {
       for (const [hkey] of [...harbors]) removeHarbor(hkey);
       for (const [fkey] of [...fishgrounds]) removeFish(fkey);
       for (const [k] of [...treasures]) removeTreasure(k);
-      const keys = [...placed.keys()];
-      keys.forEach((key, i) => setTimeout(() => erase(key), i * 18));
-      setTimeout(() => { mapName = ""; dirty = false; save(); renderMapName(); }, keys.length * 18 + 20);
+      // Eén voor één; intussen een andere kaart geopend of een nieuwe tegel gelegd: die blijft liggen
+      const old = placed, tiles = [...placed];
+      tiles.forEach(([key, t], i) => setTimeout(() => { if (placed === old && placed.get(key) === t) erase(key); }, i * 18));
+      setTimeout(() => { if (placed !== old) return; mapName = ""; dirty = false; save(); renderMapName(); }, tiles.length * 18 + 20);
     });
     function disarm() {
       clearTimeout(clearArmed);

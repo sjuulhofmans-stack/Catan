@@ -129,7 +129,8 @@ const Cards = (() => {
       w = Math.max(4 * vmin, (avail - dTot) / (1 + MIN_STEP * (G - 1)));
       avail = freeWidth(w);
       w = Math.max(4 * vmin, Math.min(w, (avail - dTot) / (1 + MIN_STEP * (G - 1))));
-      step = G > 1 ? Math.min(w + 0.8 * vmin, (avail - w - dTot) / (G - 1)) : 0;
+      // Nooit minder dan MIN_STEP: tegen een tegel aan schoven de kaarten anders de verkeerde kant op, over het vak zelf
+      step = G > 1 ? Math.max(MIN_STEP * w, Math.min(w + 0.8 * vmin, (avail - w - dTot) / (G - 1))) : 0;
     }
     const h = w * 1.4;
     const width = need(w, step), height = h + dTot;
@@ -187,6 +188,7 @@ const Cards = (() => {
 
   // Een lijst kaarten [{ seat, type, tileId }] laten vliegen en bij de spelers neerleggen
   function show(model, list) {
+    table = model;
     // Kaartruggen van voortgangskaarten (keep) blijven liggen: ze komen meteen weer in de hand, zonder vlucht
     const kept = current.filter((g) => g.keep && g.landed && !g.dropped).map((g) => ({ seat: g.seat, type: g.type, keep: true, stay: true }));
     clear(true);
@@ -231,6 +233,7 @@ const Cards = (() => {
   // roept daarna land(g) aan (js/progress.js: grote kaartrug vanuit het midden).
   function add(model, list, from, { fly: flyIn = true } = {}) {
     if (!list.length) return list;
+    table = model;
     ensureLayer();
     const ctm = $("board").getScreenCTM();
     const boxes = tileBoxes(model, ctm);
@@ -301,6 +304,15 @@ const Cards = (() => {
     clear(true);
     for (const g of add(model, list.map((x) => ({ ...x })), null, { fly: false })) land(g, false);
   }
+
+  // Ander schermformaat (bijv. alsnog fullscreen): plek en maat komen uit het scherm, dus de handen opnieuw neerleggen
+  let table = null, again = 0; // table = het bord van de laatste kaarten
+  function relayout() {
+    if (!current.length) return;
+    if (current.some((g) => !g.landed)) again = setTimeout(relayout, 500); // eerst laten landen
+    else restore(table, save());
+  }
+  addEventListener("resize", () => { clearTimeout(again); again = setTimeout(relayout, 300); });
 
   // Kaart ligt in de hand: zichtbaar maken en het getal ophogen (pop = even oplichten)
   function land(g, pop = true) {

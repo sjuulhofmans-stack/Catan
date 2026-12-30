@@ -23,8 +23,9 @@ const Treasures = (() => {
   // (max. 2 randen); gespreid met verste-punt-keuze, nooit twee schatten naast elkaar.
   // view = zichtbaar stuk in bordeenheden ({x, y, w, h}, de viewBox van #board): schatten daarbuiten zou
   // niemand zien (het bord vult de hoogte van het scherm), dus alleen kruisingen ruim binnen dat vlak.
+  // covered(x, y, r) = ligt die plek onder een spelersvak of de kaarten ernaast? (freeCorners in main.js): daar ook niets
   // map.treasures = [{ q, r, c }] uit de editor (hoek c van vak q,r): dan precies die plekken
-  function build(model, view = null, map = null) {
+  function build(model, view = null, map = null, covered = null) {
     list = [];
     bag = [];
     clearStage();
@@ -59,7 +60,8 @@ const Treasures = (() => {
       front = next;
     }
     const M = 0.35; // marge: het kistje moet helemaal in beeld liggen
-    const inView = (v) => !view || (v.x > view.x + M && v.x < view.x + view.w - M && v.y > view.y + M && v.y < view.y + view.h - M);
+    const inView = (v) => (!view || (v.x > view.x + M && v.x < view.x + view.w - M && v.y > view.y + M && v.y < view.y + view.h - M))
+      && !covered?.(v.x, v.y, 0.25);
     const cands = sea.filter((v) => { const d = dist.get(v.id); return d >= 1 && d <= 2 && inView(v); });
     if (!cands.length) return list;
     const landTiles = model.tiles.filter((t) => Board.LAND.has(t.terrain)).length;

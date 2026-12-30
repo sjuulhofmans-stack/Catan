@@ -232,8 +232,9 @@ const MapGen = (() => {
     const tileIx = new Map(model.tiles.map((t, i) => [t.id, i]));
     const spotIx = new Map(model.vertices.map((v, i) => [v.id, i]));
     const near = model.vertices.map(() => []);
-    for (const e of model.edges) {
+    for (const e of [...model.edges, ...(model.seaEdges ?? [])]) { // de afstandsregel geldt ook over zee
       const a = spotIx.get(e.a), b = spotIx.get(e.b);
+      if (a === undefined || b === undefined) continue; // hoekpunt in open zee
       near[a].push(b);
       near[b].push(a);
     }

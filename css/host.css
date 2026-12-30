@@ -273,7 +273,7 @@ button { font: inherit; cursor: pointer; border: none; }
 .player .pname {
   max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-family: Cinzel, Georgia, serif; font-weight: 800; font-size: 14px;
-  transition: color 0.4s ease, font-size 0.4s ease;
+  transition: color 0.4s ease; /* niet font-size: dan meet fitNames() in host.js de oude maat */
 }
 .player .ppoints { display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 800; transition: color 0.4s ease; }
 .player .ppoints::before {

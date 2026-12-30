@@ -71,7 +71,8 @@ function onMessage(msg) {
       vById = new Map(board.vertices.map((v) => [v.id, v]));
       eById = new Map(board.edges.map((e) => [e.id, e]));
       if (rotated === null) {
-        const saved = localStorage.getItem(ROT_KEY);
+        let saved = null;
+        try { saved = localStorage.getItem(ROT_KEY); } catch { /* opslag geblokkeerd */ }
         rotated = saved !== null ? saved === "1" : msg.host === "tl" || msg.host === "tr";
       }
       if (!board.players.some((p) => p.seat === buildSeat)) buildSeat = current?.seat ?? board.players[0]?.seat ?? null;
@@ -296,6 +297,7 @@ function renderDev() {
   const pick = devCards.find((c) => c.id === devPick);
   $("btn-dev-play").disabled = !pick || devBusy;
   $("btn-dev-play").textContent = devBusy ? "Even wachten…" : pick ? `${pick.name} spelen` : WIDE.matches ? "Kies een kaart" : "Spelen";
+  fitText([$("btn-dev-play")]);
   $("dev-help").textContent = devUsed ? "Deze beurt is al een kaart gespeeld" : canPlayDev() && !pick && !devBusy ? "Klik een kaart aan om hem te spelen" : "";
 }
 
@@ -472,6 +474,7 @@ function renderProg() {
   }
   $("btn-prog-play").disabled = !progReady() || devBusy;
   $("btn-prog-play").textContent = devBusy ? "Even wachten…" : c ? `${c.name} spelen` : WIDE.matches ? "Kies een kaart" : "Spelen";
+  fitText([$("btn-prog-play"), ...document.querySelectorAll(".prog-pick")]); // spelersnamen bij Drukpers en Handvest
 }
 
 // Markeringen op het bord voor de gekozen kaart
@@ -979,6 +982,7 @@ function stealPanel() {
     });
     return b;
   }));
+  fitNames();
 }
 
 // Tik: dichtstbijzijnde landtegel (struikrover) of, als de zeerover ook mag, zeevak
@@ -1353,16 +1357,16 @@ function renderTurn() {
   const bar = $("turn-bar");
   if (current) {
     bar.style.setProperty("--c", current.color);
-    let text = `${current.name} is aan de beurt`, sub = "";
-    if (phase === "startroll" || phase === "busy") { text = `${current.name} gooit`; sub = "Wie begint? Hoogste worp"; }
+    let text = current.name, rest = "is aan de beurt", sub = ""; // rest valt weg als hij er niet bij past (css/host-phone.css)
+    if (phase === "startroll" || phase === "busy") { rest = "gooit"; sub = "Wie begint? Hoogste worp"; }
     else if (setup) {
       const n = setup.need, nd = setup.needDorp ?? n, ns = setup.needStad ?? 0, st = setup.stad ?? 0;
-      text = `Opbouw: ${current.name}`;
+      text = `Opbouw: ${current.name}`; rest = "";
       sub = setup.dorp >= nd && st >= ns && setup.straat >= n
         ? "Klaar: speler eindigt de beurt"
         : [nd && `Dorp ${Math.min(setup.dorp, nd)}/${nd}`, ns && `stad ${Math.min(st, ns)}/${ns}`, `straat/boot ${Math.min(setup.straat, n)}/${n}`].filter(Boolean).join(" · ").replace(/^./, (c) => c.toUpperCase());
     } else if (winner) {
-      text = winner.step === "anim" ? "Het laatste punt!" : `${winner.name} wint!`;
+      text = winner.step === "anim" ? "Het laatste punt!" : `${winner.name} wint!`; rest = "";
     } else if (volcano?.busy) {
       sub = volcano.n ? `De vulkaan barst uit: de rots valt op hoek ${volcano.n}` : "De vulkaan barst uit! De lavasteen rolt…";
     } else if (giants?.busy) {
@@ -1399,11 +1403,11 @@ function renderTurn() {
     } else if (progress?.draw) {
       const d = progress.draw, names = d.seats.map((s) => board?.players.find((p) => p.seat === s)?.name ?? "?");
       const track = { geel: "Handel", blauw: "Politiek", groen: "Wetenschap" }[d.color];
-      sub = `${track} (rood ${d.red}): ${names.length ? `${names.join(" en ")} ${names.length > 1 ? "pakken" : "pakt"} een kaart` : "niemand pakt een kaart"}`;
+      sub = `${track} (rood ${d.red}): ${names.length ? `${names.join(", ").replace(/, ([^,]*)$/, " en $1")} ${names.length > 1 ? "pakken" : "pakt"} een kaart` : "niemand pakt een kaart"}`;
     } else if (barbarians && phase !== "setup") {
       sub = barbarians.attacking || barbarians.pos >= 7 ? "De Noormannen vallen aan!" : `Noormannen ${barbarians.pos} / 7`;
     }
-    $("turn-text").textContent = text;
+    $("turn-text").replaceChildren(...[text, rest].filter(Boolean).map((t) => { const s = document.createElement("span"); s.textContent = t; return s; }));
     $("turn-sub").textContent = sub;
     $("turn-sub").hidden = !sub;
     // Computer: alleen aanwijzingen boven het bord, niet de stand van het Noormannenspoor
@@ -1413,6 +1417,19 @@ function renderTurn() {
     bar.style.setProperty("--c", "#2b302e");
     $("turn-text").textContent = started ? "" : "Het spel begint zo";
   }
+  fitSub();
+}
+
+// Aanwijzing langer dan twee regels (smalle telefoon, lange namen): de naam erboven maakt plaats voor een derde regel
+// (wie aan de beurt is staat ook bij de spelers), en is het dan nog te veel, dan krimpt de letter
+function fitSub() {
+  const n = $("turn-sub"), bar = $("turn-bar"), over = () => n.scrollHeight > n.clientHeight + 6; // 6: minder dan een halve regel
+  bar.classList.remove("long");
+  n.style.fontSize = "";
+  if (WIDE.matches || n.hidden || !over()) return;
+  bar.classList.add("long");
+  let size = parseFloat(getComputedStyle(n).fontSize);
+  while (over() && size > 10) n.style.fontSize = `${(size -= 0.5)}px`;
 }
 
 function renderPlayers() {
@@ -1448,16 +1465,26 @@ function renderPlayers() {
   fitNames();
 }
 
-// Een lange naam krimpt tot hij in zijn vak past
-function fitNames() {
-  for (const n of document.querySelectorAll("#players .pname")) {
+// Een lange naam (of kaartnaam in de knop) krimpt tot hij in zijn vak past. Precies gemeten: scrollWidth is afgerond,
+// en dan staat er soms toch "…"
+function tooWide(n) {
+  const r = document.createRange(), s = getComputedStyle(n);
+  r.selectNodeContents(n);
+  return r.getBoundingClientRect().width > n.getBoundingClientRect().width - [s.paddingLeft, s.paddingRight, s.borderLeftWidth, s.borderRightWidth].reduce((a, v) => a + parseFloat(v), 0) + 0.05;
+}
+function fitNames() { fitText(document.querySelectorAll("#players .pname, .steal-btn, .dev-play")); }
+function fitText(nodes) {
+  for (const n of nodes) {
     n.style.fontSize = "";
+    if (!n.getClientRects().length) continue; // niet in beeld: daar valt niets te meten
     let size = parseFloat(getComputedStyle(n).fontSize);
-    while (n.scrollWidth > n.clientWidth && size > 9) n.style.fontSize = `${(size -= 0.5)}px`;
+    while (tooWide(n) && size > 8) n.style.fontSize = `${(size -= 0.5)}px`;
   }
 }
-window.addEventListener("resize", fitNames);
-document.fonts?.addEventListener("loadingdone", fitNames);
+for (const f of [fitNames, fitSub]) {
+  window.addEventListener("resize", f);
+  document.fonts?.addEventListener("loadingdone", f);
+}
 // Venster smaller of breder gemaakt: wisselen tussen telefoon- en computermenu
 WIDE.addEventListener("change", () => { devOpen = false; devPick = null; closeProg(); renderPlayers(); renderDev(); renderProg(); });
 
@@ -1489,8 +1516,9 @@ function renderBoot() {
     return b;
   }));
   $("btn-boot-back").hidden = !owner;
+  fitNames();
 }
-$("btn-boot").addEventListener("click", () => { renderBoot(); $("boot").hidden = false; });
+$("btn-boot").addEventListener("click", () => { renderBoot(); $("boot").hidden = false; fitNames(); });
 $("btn-boot-close").addEventListener("click", () => { $("boot").hidden = true; });
 $("btn-boot-back").addEventListener("click", () => { if (send({ type: "boot", back: true })) $("boot").hidden = true; });
 $("boot").addEventListener("click", (e) => { if (e.target === e.currentTarget) $("boot").hidden = true; });
@@ -1558,7 +1586,7 @@ function onTap(e) {
   if (progTap(p)) return; // voortgangskaart met een plek op het bord
   const built = (id) => builds.find((b) => b.id === id);
   if (cardsOpen() && !knightPending) { flash(progPick ? "Deze kaart hoeft geen plek op het bord" : "Kies een kaart, of ga naar Bouwen"); return; }
-  if (tool !== "weg" && knightTap(p)) return; // ook een weggeduwde ridder neerzetten, zonder gereedschap
+  if ((tool !== "weg" || knightPending) && knightTap(p)) return; // een weggeduwde ridder neerzetten: met elk gereedschap
   if (!tool) { flash("Kies eerst wat je wilt bouwen"); return; }
 
   if (tool === "weg") {
