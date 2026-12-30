@@ -7,7 +7,7 @@
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800;900&display=swap">
   <link rel="stylesheet" href="css/style.css?v=244">
-  <link rel="stylesheet" href="css/editor.css?v=184">
+  <link rel="stylesheet" href="css/editor.css?v=245">
 </head>
 <body class="editor">
   <canvas id="sea" aria-hidden="true"></canvas>
@@ -69,6 +69,8 @@
         <button type="button" class="ed-scen-tab" data-tab="own" role="tab">Eigen</button>
         <button type="button" class="ed-scen-tab" data-tab="online" role="tab">Online</button>
       </div>
+      <!-- Niveaus (klassiek, monsters, makkelijk …): gevuld door editor.js, alleen bij Kant-en-klaar -->
+      <div id="ed-levels" class="ed-levels" role="group" aria-label="Niveau"></div>
       <!-- Zoeken in de online kaarten (naam of maker); alleen bij de tab Online -->
       <label class="ed-online-search" hidden>
         <input id="ed-online-q" type="search" placeholder="Zoek op naam of maker" autocomplete="off" maxlength="40">
@@ -130,7 +132,7 @@
   <script src="js/scenarios.js?v=232"></script>
   <script src="js/firebase-config.js?v=147"></script>
   <script src="js/online-maps.js?v=146"></script>
-  <script src="js/editor.js?v=244"></script>
+  <script src="js/editor.js?v=245"></script>
   <script src="js/fit.js?v=209"></script>
 </body>
 </html>

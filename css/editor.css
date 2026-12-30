@@ -817,23 +817,38 @@ body.editor .ed-empty { font-size: calc(14 * var(--u)); }
 .ed-view-scenarios > .ed-head,
 .ed-scen-tabs { flex-shrink: 0; }
 .ed-list[hidden] { display: none; }
-/* Tussenkopjes per niveau in de lijst kant-en-klaar */
+/* Niveauknoppen bij kant-en-klaar: twee rijen van drie, elk niveau zijn eigen kleur */
+.ed-levels { flex-shrink: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(5 * var(--u)); }
+.ed-levels[hidden], .ed-level-list[hidden] { display: none; }
+/* Twee kaartjes naast elkaar: zo past elk niveau (hoogstens 14) zonder scrollen */
+.ed-level-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(6 * var(--u)); }
+body.editor .ed-level-list .ed-card-main { height: 100%; gap: calc(6 * var(--u)); padding: calc(6 * var(--u)) calc(4 * var(--u)); }
+body.editor .ed-level-list .ed-card-name { font-size: calc(13.5 * var(--u)); line-height: 1.15; white-space: normal; }
+body.editor .ed-level-list .ed-card-meta { font-size: calc(10.5 * var(--u)); letter-spacing: -0.01em; white-space: nowrap; }
+body.editor .ed-level-list .ed-card-body { padding-right: 0; }
 body.editor .ed-level {
-  margin: calc(8 * var(--u)) 0 calc(1 * var(--u));
+  height: calc(var(--ed-btn-h) * 0.85);
+  padding: 0 calc(4 * var(--u));
   font-family: "Cinzel", Georgia, serif;
-  font-size: calc(13 * var(--u));
+  font-size: calc(12 * var(--u));
   font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  white-space: nowrap;
   color: #e2c06c;
-  border-bottom: 1px solid #7a5a26;
-  padding-bottom: calc(3 * var(--u));
+  background: #2a0f08;
+  border: 1px solid #7a5a26;
+  border-radius: calc(5 * var(--u));
+  cursor: pointer;
+  transition: background 0.15s;
 }
-body.editor .ed-level:first-child { margin-top: 0; }
+body.editor .ed-level:hover { background: #4a1f13; }
+body.editor .ed-level-monsters { color: #7fcfc4; }
 body.editor .ed-level-makkelijk { color: #9fd38a; }
 body.editor .ed-level-gevorderd { color: #e8c35a; }
 body.editor .ed-level-extreem { color: #f08a6c; }
 body.editor .ed-level-gek { color: #c9a0f0; }
+/* Gekozen: gevuld met de eigen kleur */
+body.editor .ed-level.active { background: currentColor; border-color: currentColor; cursor: default; }
+body.editor .ed-level.active { -webkit-text-fill-color: #2a140a; }
 body.editor .ed-scen-tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
