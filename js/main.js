@@ -1468,7 +1468,7 @@ function updatePoints() {
 }
 
 // ---------- Overzicht links tussen de spelers (Burchten en Barbaren) ----------
-// Steden op het bord, inactieve en actieve ridders en of het eiland veilig is tegen de Noormannen:
+// Steden op het bord, de sterkte (sterren) van de inactieve en van de actieve ridders, en of het eiland veilig is tegen de Noormannen:
 // veilig = actieve riddersterkte (som van de niveaus) >= aantal steden. Anders "niet veilig voor" de spelers
 // met minstens één stad die de minste actieve riddersterkte hebben (wie geen stad heeft, loopt geen gevaar).
 // Ontwerp: twee planken, even diep als die van de spelers (icoon boven getal, oordeel rechts; past het oordeel niet, dan krimpt het: fitOverview).
@@ -1488,8 +1488,8 @@ function buildOverview() {
   // Twee latten: eerst (= op het scherm onderaan) het Noormannenspoor (js/barbarians.js), dan de getallen + oordeel
   el.innerHTML = `<div class="ov-track"></div><div class="ov-cols">` +
     col("steden", OV_ICON.stad, "Steden") +
-    col("inact", OV_ICON.shield("#77716a", "#2a2522", "#cfc8bb"), "Inactieve ridders") +
-    col("act", OV_ICON.shield("#d9a93f", "#4a2a08", "#fff3c4"), "Actieve ridders") +
+    col("inact", OV_ICON.shield("#77716a", "#2a2522", "#cfc8bb"), "Sterkte inactieve ridders") +
+    col("act", OV_ICON.shield("#d9a93f", "#4a2a08", "#fff3c4"), "Sterkte actieve ridders") +
     `<i class="ov-sep"></i><div class="ov-verdict"></div></div>`;
   Barbarians.mount(el.querySelector(".ov-track"));
   updateOverview();
@@ -1503,10 +1503,9 @@ function updateOverview() {
   const n = { steden: 0, inact: 0, act: 0 };
   // r.steden = steden die geplunderd kunnen worden (een metropool niet); de Noormannen tellen alle steden
   for (const [id, b] of builds) if (b.kind === "stad") { n.steden++; const r = per.get(b.seat); if (r && !metros.includes(id)) r.steden++; }
-  let kracht = 0;
   for (const k of knights.values()) {
-    if (!k.a) { n.inact++; continue; }
-    n.act++; kracht += k.l;
+    if (!k.a) { n.inact += k.l; continue; } // een ridder met 2 sterren telt als 2 (gebruikerswens)
+    n.act += k.l;
     const r = per.get(k.seat); if (r) r.kracht += k.l;
   }
   for (const s of el.querySelectorAll(".ov-n")) {
@@ -1515,7 +1514,7 @@ function updateOverview() {
     s.textContent = v;
     s.classList.remove("ov-pop"); void s.offsetWidth; s.classList.add("ov-pop");
   }
-  const safe = kracht >= n.steden;
+  const safe = n.act >= n.steden;
   const atRisk = [...per.values()].filter((r) => r.steden > 0);
   const min = Math.min(...atRisk.map((r) => r.kracht));
   const risk = safe ? [] : atRisk.filter((r) => r.kracht === min).map((r) => r.p);
