@@ -363,7 +363,7 @@ const Dice = (() => {
       if (T.landed || cur !== T) return;
       T.landed = true;
       cancelAnimationFrame(T.raf); clearTimeout(T.timer);
-      show(secs);
+      try { show(secs); } catch (err) { console.warn("Dobbelsteen tekenen mislukt:", err); } // de uitslag telt altijd
       window.dispatchEvent(new CustomEvent("dice-result", { detail: { values: o.values, ms: Math.round(secs * 1000) } }));
       o.onLanded?.();
     };

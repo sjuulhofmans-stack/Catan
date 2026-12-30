@@ -24,9 +24,9 @@ const Autosave = (() => {
   // ---------- Opslag ----------
   function list() {
     const out = [];
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (!k.startsWith(KEY)) continue;
+    let keys = [];
+    try { keys = Object.keys(localStorage).filter((k) => k.startsWith(KEY)); } catch { /* opslag geblokkeerd */ }
+    for (const k of keys) {
       try { const g = JSON.parse(localStorage.getItem(k)); if (g?.v === VERSION && g.now) out.push(g); } catch { /* kapot: overslaan */ }
     }
     return out.sort((a, b) => b.savedAt - a.savedAt);

@@ -12,7 +12,8 @@ const Music = (() => {
   audio.volume = 0;
 
   let wanted = false; // hoort er nu muziek te spelen (menu)?
-  let muted = localStorage.getItem(KEY) === "0";
+  let muted = false;
+  try { muted = localStorage.getItem(KEY) === "0"; } catch { /* opslag geblokkeerd */ }
   let fadeTimer = 0;
 
   // setInterval i.p.v. rAF: loopt ook door (trager) als het tabblad verborgen is
@@ -62,7 +63,7 @@ const Music = (() => {
 
   function setMuted(on) {
     muted = on;
-    localStorage.setItem(KEY, on ? "0" : "1");
+    try { localStorage.setItem(KEY, on ? "0" : "1"); } catch { /* opslag geblokkeerd */ }
     updateButtons();
     if (on) { removeUnlock(); fadeOut(); }
     else tryPlay();

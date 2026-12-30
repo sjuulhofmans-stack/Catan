@@ -189,6 +189,11 @@ setInterval(watchBusy, 250);
 
 // ---------- Vangnet: een animatie mag het spel nooit laten hangen ----------
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+// Straks doen, maar alleen als dit potje dan nog loopt (anders komt het bord bijv. over het hoofdmenu heen)
+function later(fn, ms) {
+  const game = gameSerial;
+  return setTimeout(() => { if (gameStarted && gameSerial === game) fn(); }, ms);
+}
 
 // Wacht op de animatie die start() begint (Promise). Komt hij niet klaar (fout bij het tekenen, plaatje dat niet laadt), dan
 // maakt skip() hem na `ms` in een keer af en gaat het spel door. Geeft terug wat de animatie gaf, of true als hij is overgeslagen.
@@ -222,7 +227,8 @@ async function safely(part, off) {
 let turnSerial = 0;    // telt elke beurtwissel; ongedaan maken en weghalen alleen binnen de huidige beurt (staat hier: sendBuilds gebruikt hem al bij het laden)
 // Hostinstelling "stukken tonen" (zie sendHostSettings; staat hier: sendBoardToHost draait al bij het laden)
 const SHOW_PIECES_KEY = "hexbord-stukken-tonen";
-let showPieces = localStorage.getItem(SHOW_PIECES_KEY) !== "0";
+let showPieces = true;
+try { showPieces = localStorage.getItem(SHOW_PIECES_KEY) !== "0"; } catch { /* opslag geblokkeerd */ }
 document.body.classList.toggle("hide-pieces", !showPieces);
 
 function resetBuilds() {
@@ -1772,8 +1778,7 @@ function explore(tileIds, player = null) {
   buildHistory.push({ barrier: true, turn: -1 }); // niets meer terugdraaien voorbij de ontdekking
   sendBuilds(); // canUndo is veranderd
   const NAMES = { hout: "Hout", wol: "Wol", graan: "Graan", steen: "Steen", erts: "Erts", goud: "Goud" };
-  setTimeout(() => {
-    if (!gameStarted) return;
+  later(() => {
     updateSeaShore();     // nu pas kust rond de nieuwe tegel
     Glow.setModel(model); // lichtdans kent het nieuwe terrein + getal
     TileLife.refresh();   // schaapjes, vogels, glinstering op de nieuwe tegel
@@ -1923,12 +1928,11 @@ function startGame() {
   broadcastState();
   KeepAwake.on(); // alles gaat via de telefoons: de laptop krijgt een heel potje geen muis of toets
   showScreen(null, true); // menu/lobby faden uit
-  setTimeout(() => {
+  later(() => {
     $("table").classList.remove("hidden");
     document.body.classList.add("game-started"); // start de tegel-animaties
     // Alles staat: opkomst-animaties afsluiten, anders houdt elke tegel, elk fiche en elke haven een eigen GPU-laag
-    const game = gameSerial;
-    setTimeout(() => { if (gameStarted && gameSerial === game) document.body.classList.add("board-settled"); }, 7000);
+    later(() => document.body.classList.add("board-settled"), 7000);
     Sea.resize();
     Sea.setShore(true); // ondiep water + branding rond het eiland
     Boats.start();      // bootjes varen af en aan naar de havens
@@ -1937,10 +1941,10 @@ function startGame() {
     Weather.start();    // wolkenschaduwen, buien, mist
     TileLife.start();   // rook, kringen, glinsteringen, schapen, vogels
     Mist.start();       // mistbank boven de verborgen tegels (fadet in met de tegels mee)
-    setTimeout(() => { if (gameStarted) { Rover.reset(saved?.rover); Pirate.reset(saved?.pirate); if (saved?.kraken) Kraken.reset(saved.kraken); broadcastState(); } }, 2400); // rover verschijnt op de woestijn (de zeerover vaart pas bij de eerste keer verzetten aan)
+    later(() => { Rover.reset(saved?.rover); Pirate.reset(saved?.pirate); if (saved?.kraken) Kraken.reset(saved.kraken); broadcastState(); }, 2400); // rover verschijnt op de woestijn (de zeerover vaart pas bij de eerste keer verzetten aan)
   }, 800);
   // Eerste speler aankondigen zodra de spelersvakken zichtbaar zijn
-  setTimeout(() => { if (gameStarted) { announceTurn(null); if (saved) Autosave.layCards(saved); } }, 4200);
+  later(() => { announceTurn(null); if (saved) Autosave.layCards(saved); }, 4200);
 }
 
 // ---------- Menu ----------
@@ -2484,7 +2488,7 @@ function startRoll() {
     startRolls[player.seat] = d1 + d2;
     renderStartRolls();
     showToast(`${player.name} gooit ${d1} + ${d2} = ${d1 + d2}`);
-    setTimeout(() => { if (gameStarted && phase === "busy") afterStartRoll(); }, 1400);
+    later(() => { if (phase === "busy") afterStartRoll(); }, 1400);
   };
   if (throwDice(player, [d1, d2], () => { landed(); clearDiceSoon(); })) return;
   landed();
@@ -2513,7 +2517,7 @@ function afterStartRoll() {
     startContenders = winners;
     startIdx = 0;
     // phase blijft "busy" tot de toast gelezen is
-    setTimeout(() => { if (gameStarted && phase === "busy") { phase = "startroll"; nextTurn(prevSeat); } }, 1800);
+    later(() => { if (phase === "busy") { phase = "startroll"; nextTurn(prevSeat); } }, 1800);
     return;
   }
   // Startspeler gevonden: volgorde vanaf hem met de klok mee; opbouw heen en (tegen de klok in) terug
@@ -2529,8 +2533,8 @@ function afterStartRoll() {
     ...turnOrder.slice(0, -1).reverse().map((seat) => ({ seat, n: 1 })),
   ];
   setupPos = 0;
-  setTimeout(() => {
-    if (!gameStarted || phase !== "busy") return;
+  later(() => {
+    if (phase !== "busy") return;
     phase = "setup";
     nextTurn(prevSeat);
     showToast(`Opbouw: ${name(first)} zet een dorp en een straat`);
@@ -2601,8 +2605,7 @@ function quickStart() {
   sendBuilds();
   broadcastState();
   // Na de aankondiging van de eerste speler (spelersvakken staan dan op hun plek)
-  setTimeout(() => {
-    if (!gameStarted) return;
+  later(() => {
     showToast("Testbord: startposities en startgrondstoffen staan klaar, er kan gedobbeld worden");
     giveStartResources();
   }, 4200);
@@ -3543,6 +3546,7 @@ $("btn-confirm-home").addEventListener("click", () => {
 function goToMainMenu() {
   Autosave.end(); // nog één keer bewaren, dan staat het potje klaar onder "Verder spelen"
   gameStarted = false;
+  rollBusy = false; // de worp die nog liep is van tafel
   Winner.reset();
   Stats.setOpen(false);
   resetTurns();

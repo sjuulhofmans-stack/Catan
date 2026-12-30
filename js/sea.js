@@ -269,8 +269,9 @@ const Sea = (() => {
     // Standaard de lichte zee (geen WebGL). Schakelaar: Sea.setMode("lite"/"live"/"video") of ?zee=lite / live / video
     // in de adresbalk; onthouden in localStorage. Videozee alleen op het bord (de editor wijzigt de kust voortdurend).
     const q = new URLSearchParams(location.search).get("zee");
-    if (q === "lite" || q === "live" || q === "video") localStorage.setItem(MODE_KEY, q);
-    const want = localStorage.getItem(MODE_KEY) || "lite";
+    let want = q === "lite" || q === "live" || q === "video" ? q : "";
+    try { if (want) localStorage.setItem(MODE_KEY, want); else want = localStorage.getItem(MODE_KEY); } catch { /* opslag geblokkeerd */ }
+    want = want || "lite";
     if (want === "lite") mode = "lite";
     else if (want === "video" && opts.video && window.MediaRecorder && canvas.captureStream) mode = "video";
     if (mode === "lite") { buildLite(); return; }
