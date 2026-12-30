@@ -89,6 +89,7 @@ const StressTest = (() => {
     const results0 = diceResults;
     const glow = $("glow");
     const attacks0 = isBB() ? Barbarians.attacks : 0;
+    await until(() => !busyReason("roll"), 20000); // tsunami: de golf komt vóór het dobbelen
     roll();
     // stenen landen (dice-result) of het vangnet in js/dice.js
     const landed = await until(() => diceResults > results0, 13000);

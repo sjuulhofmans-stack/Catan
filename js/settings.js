@@ -39,6 +39,7 @@ const Settings = (() => {
       timer: { enabled: false, seconds: 120 },
       targetPoints: POINTS_MIN,
       scale: { real: false, cm: CM_DEFAULT },
+      tsunami: true, // af en toe spoelt een golf vier kusttegels over (js/tsunami.js)
       expansion: "basis", // "basis" of "bb" (Burchten en Barbaren: steden, ridders, Noormannen)
     };
   }
@@ -72,6 +73,7 @@ const Settings = (() => {
         fixHost(s);
         fixScale(s);
         s.expansion = s.expansion === "bb" ? "bb" : "basis";
+        s.tsunami = s.tsunami !== false;
         return s;
       }
     } catch { /* geen of kapotte opslag */ }
@@ -172,6 +174,7 @@ const Settings = (() => {
     $("scale-stepper").classList.toggle("off", !state.scale.real);
     // Uitbreiding: bij Burchten en Barbaren doen de ontwikkelingskaarten niet mee
     document.querySelectorAll("#expansion button").forEach((b) => b.classList.toggle("selected", b.dataset.exp === state.expansion));
+    document.querySelectorAll("#tsunami-mode button").forEach((b) => b.classList.toggle("selected", (b.dataset.on === "1") === state.tsunami));
     $("screen-settings").classList.toggle("exp-bb", state.expansion === "bb");
     $("btn-devcards").disabled = state.expansion === "bb";
   }
@@ -220,6 +223,13 @@ const Settings = (() => {
       const b = e.target.closest("[data-exp]");
       if (b) setExpansion(b.dataset.exp);
     });
+    $("tsunami-mode").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-on]");
+      if (!b) return;
+      state.tsunami = b.dataset.on === "1";
+      render();
+      save();
+    });
     const step = (d) => { state.targetPoints = clamp(state.targetPoints + d, POINTS_MIN, POINTS_MAX); render(); };
     $("points-down").addEventListener("click", () => step(-1));
     $("points-up").addEventListener("click", () => step(1));
@@ -264,6 +274,7 @@ const Settings = (() => {
       timer: { ...state.timer },
       targetPoints: clamp(state.targetPoints, POINTS_MIN, POINTS_MAX),
       expansion: state.expansion,
+      tsunami: state.tsunami,
     };
   }
 

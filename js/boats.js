@@ -553,11 +553,13 @@ const Boats = (() => {
   // ---------- Zeerover en Kraken: daar vaart niemand overheen ----------
   // Hun zeevakken tellen als land (landGap), dus routes gaan eromheen, havens aan zo'n vak zijn dicht en de harde regel
   // in allowed() houdt elke romp erbuiten. Verhuist er een, dan krijgen de bootjes die erlangs moesten een nieuwe route.
+  // Ook de kust waar de zee zich terugtrekt of de tsunami komt (Tsunami.dry) telt zolang als land.
   const keyOf = (list) => list.map((b) => `${b.x.toFixed(2)},${b.y.toFixed(2)}`).join("|");
   function blocksNow() {
     if (menu) return typeof SeaLife !== "undefined" ? SeaLife.blocks : [];
     const keys = [typeof Pirate !== "undefined" && Pirate.hex, typeof Kraken !== "undefined" && Kraken.hex].filter(Boolean);
-    return keys.map((k) => model.seaHexes?.find((h) => `${h.q},${h.r}` === k)).filter(Boolean).map((h) => ({ x: h.center.x, y: h.center.y, r: model.size || 1 }));
+    return keys.map((k) => model.seaHexes?.find((h) => `${h.q},${h.r}` === k)).filter(Boolean).map((h) => ({ x: h.center.x, y: h.center.y, r: model.size || 1 }))
+      .concat(typeof Tsunami !== "undefined" ? Tsunami.dry.map((c) => ({ ...c, r: model.size || 1 })) : []);
   }
   const vanish = (boat) => { boat.fading ||= 0.001; boat.fadeRate = 1.7; }; // ligt er middenin: snel weg
 

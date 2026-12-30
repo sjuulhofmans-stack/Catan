@@ -5,7 +5,9 @@
 // Het versienummer rekent updates.js zelf uit (onderste blok = versie 1).
 // Geschreven voor de vrienden die meespelen: gewone taal, geen techniek.
 window.UPDATES = [
-  { d: "2026-12-30", t: "De laars", w: "Tussen de vissen zit een laars, en die wil je niet hebben.", p: [
+  { d: "2026-12-30", t: "De tsunami en de laars", w: "Pas op voor de zee, en voor wat er tussen de vissen zit.", p: [
+    "De tsunami: af en toe trekt de zee zich terug, en een beurt later spoelen vier kusttegels onder. Niets gaat stuk, maar ze geven een ronde lang niets",
+    "Als het water weg is, ligt er op een van die tegels slib met schelpen en parels: de eerste keer dat zijn getal valt geeft hij dubbel. Tsunami's kun je uitzetten bij de spelregels",
     "Trek je de laars uit de visstapel, dan tikt de host dat aan en heb je 1 punt meer nodig om te winnen",
     "In je eigen beurt mag je hem doorgeven aan iemand met evenveel of meer punten",
     "Komen de Noormannen dichterbij, dan springt hun schip uit de dobbelsteen en vaart het over het bord naar zijn plek",

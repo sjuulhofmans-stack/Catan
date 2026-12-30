@@ -50,13 +50,14 @@ const Cards = (() => {
   const COMMODITY_OF = { hout: "papier", wol: "doeken", erts: "munten" };
 
   // Wat krijgt wie? -> [{ seat, type, tileId }] in de volgorde van de tegels
-  // commodities: true = steden leveren handelsgoederen (Burchten en Barbaren); broken = kapotte tegel (Piratenburcht)
-  function gains(model, builds, sum, blockedTile, { commodities = false, broken = null } = {}) {
+  // commodities: true = steden leveren handelsgoederen (Burchten en Barbaren); broken = kapotte tegel (Piratenburcht);
+  // wet = tegels onder water, rich = tegel met slib: geeft dubbel (Tsunami)
+  function gains(model, builds, sum, blockedTile, { commodities = false, broken = null, wet = [], rich = null } = {}) {
     const out = [];
     for (const t of model.tiles) {
       const type = yieldOf(t, sum);
-      if (!type || t.id === blockedTile || t.id === broken) continue;
-      for (const vid of t.vertexIds) {
+      if (!type || t.id === blockedTile || t.id === broken || wet.includes(t.id)) continue;
+      for (let times = t.id === rich ? 2 : 1; times--;) for (const vid of t.vertexIds) {
         const b = builds.get(vid);
         const n = b && PER_BUILD[b.kind];
         for (let i = 0; i < (n || 0); i++) {

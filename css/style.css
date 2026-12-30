@@ -942,6 +942,18 @@ body:has(.rover-hint.show) .test-controls { filter: opacity(0); pointer-events: 
 .rover-hint span + span { font-size: calc(1.7 * var(--u)); color: #d6bf94; }
 .rover-hint.show { opacity: 1; transform: translate(0, -50%); }
 .tile image { transition: filter 0.35s ease; }
+/* Tsunami (js/tsunami.js): droge zeebodem onder de bootjes, water onder de fiches, golf boven de stukken */
+#tsuzand, #tsuwater, #tsufx { position: absolute; pointer-events: none; }
+#tsuwater { transition: filter 0.35s ease; }
+#tsuwater.dimmed { filter: brightness(0.45) saturate(0.7); }
+#tsuwater.dimmed-deep { filter: brightness(0.32) saturate(0.6); }
+.tsu-wet .token-inner { animation: tsu-bob 4.6s ease-in-out infinite; } /* fiche dobbert als een boei */
+@keyframes tsu-bob { 0%, 100% { transform: translate(-0.012px, 0.018px) rotate(-3deg); } 30% { transform: translate(0.01px, -0.022px) rotate(3.5deg); } 65% { transform: translate(0.016px, 0.02px) rotate(-1deg); } }
+.tsu-silt { animation: fade-in 0.5s ease both; }
+.tsu-silt-out { opacity: 0; transition: opacity 0.6s ease; }
+.tsu-silt circle, .tsu-silt-out circle { fill: none; stroke: #ffd35a; stroke-width: 0.045; }
+.tsu-silt rect, .tsu-silt-out rect { fill: #ffd35a; stroke: #5a3510; stroke-width: 0.018; }
+.tsu-silt text, .tsu-silt-out text { fill: #3a1f08; font: 700 0.17px Georgia, serif; text-anchor: middle; dominant-baseline: central; }
 .tile.dimmed image { filter: brightness(0.45) saturate(0.7); }
 .tile.dimmed-deep image { filter: brightness(0.32) saturate(0.6); } /* bij een 7 */
 
@@ -1372,6 +1384,15 @@ body:has(.rover-hint.show) .test-controls { filter: opacity(0); pointer-events: 
   padding-bottom: calc(8 * var(--m));
   border-bottom: 1px solid var(--mm-card-line);
 }
+/* Punten en Tsunami naast elkaar op één regel; staand en op de telefoon gewoon twee regels */
+.mm-duo { display: flex; gap: calc(16 * var(--m)); }
+.mm-duo .mm-row + .mm-row { flex: 1; min-width: 0; gap: calc(10 * var(--m)); }
+@media not all and (max-aspect-ratio: 4/5) {
+  .mm-duo .mm-stepper button { width: calc(40 * var(--m)); }
+  .mm-duo .mm-stepper output { width: calc(52 * var(--m)); }
+  .mm-duo .mm-seg button { padding: 0 calc(6 * var(--m)); min-width: 0; }
+}
+.mm-duo .mm-row + .mm-row .mm-label { flex-basis: auto; }
 .mm-label { flex: 0 0 calc(195 * var(--m)); margin: 0; font-size: calc(15 * var(--m)); font-weight: 600; color: var(--mm-muted); white-space: nowrap; }
 .mm-val { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(18 * var(--m)); font-weight: 600; }
 .mm-btn-row { width: calc(160 * var(--m)); flex: none; margin-left: auto; }
@@ -1516,7 +1537,9 @@ a.mm-copy-btn:not([href]) { background: #4b4643; color: #a39c97; border-color: #
 
   .mm-rules { gap: calc(8 * var(--m)); }
   .mm-row { gap: calc(10 * var(--m)); padding-bottom: calc(8 * var(--m)); }
+  .mm-duo { display: contents; }
   .mm-label { flex-basis: calc(116 * var(--m)); white-space: normal; line-height: 1.2; }
+  .mm-duo .mm-row + .mm-row .mm-label { flex-basis: calc(116 * var(--m)); }
   .mm-label-map { padding-right: 0; }
   .mm-thumb { width: calc(56 * var(--m)); height: calc(40 * var(--m)); }
   .mm-val { font-size: calc(16 * var(--m)); }

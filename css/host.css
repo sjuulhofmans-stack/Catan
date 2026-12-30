@@ -558,3 +558,11 @@ button:disabled { opacity: 1; background: var(--btn-disabled-bg) !important; col
 .h-vc.hit .h-vc-stone { fill: #ff5a1a; stroke: #fff3c4; stroke-width: 0.02px; animation: h-vc-hit 0.8s ease-in-out infinite; }
 .h-vc.hit .h-vc-num { fill: #fff; }
 @keyframes h-vc-hit { 50% { fill: #ffb04a; } }
+/* Tsunami: waar hij komt, wat onder water staat, en de tegel met slib */
+.h-flood { pointer-events: none; }
+.h-flood polygon { fill: none; stroke-width: 0.07; stroke-linejoin: round; }
+.h-flood.soon polygon { stroke: #7fdcff; stroke-dasharray: 0.16 0.12; }
+.h-flood.wet polygon { fill: rgba(10, 96, 150, 0.72); stroke: #7fdcff; }
+.h-flood.silt polygon { stroke: #ffd35a; }
+.h-flood text { font: 800 0.24px Cinzel, Georgia, serif; fill: #fff; stroke: #062c44; stroke-width: 0.05px; paint-order: stroke; text-anchor: middle; dominant-baseline: central; }
+.h-flood.silt text { fill: #ffd35a; stroke: #3a1f08; }
