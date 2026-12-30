@@ -90,8 +90,48 @@ const Volcano = (() => {
     document.querySelectorAll("#layer-volcano .vc-stone").forEach((g) => g.classList.toggle("hit", g.dataset.tile === tileId && Number(g.dataset.n) === n));
   }
 
+  // ---------- Plaatjes ----------
+  // Elk kleurverloop wordt één keer getekend en daarna als plaatje neergezet; een nieuw verloop per rookpluim per beeld is
+  // veel zwaarder. col = "r,g,b" (vervaagt naar de rand) of een rij [plek, "r,g,b", dekking]. Ook voor de supervulkaan.
+  const spots = new Map(), sparks = new Map();
+  function spot(store, col, size, stops) {
+    let s = store.get(col);
+    if (!s) {
+      store.set(col, s = document.createElement("canvas")); s.width = s.height = size;
+      const g = s.getContext("2d"), h = size / 2, f = g.createRadialGradient(h, h, 0, h, h, h);
+      for (const [at, rgb, a] of stops) f.addColorStop(at, `rgba(${rgb},${a})`);
+      g.fillStyle = f; g.fillRect(0, 0, size, size);
+    }
+    return s;
+  }
+  function glow(c, x, y, r, col, a) {
+    if (r <= 0 || a <= 0) return;
+    const s = spot(spots, col, 128, Array.isArray(col) ? col : [[0, col, 1], [1, col, 0]]), keep = c.globalAlpha;
+    c.globalAlpha = keep * Math.min(1, a); c.drawImage(s, x - r, y - r, r * 2, r * 2); c.globalAlpha = keep;
+  }
+  // Vonk: gekleurde gloed met een lichte kern
+  function ember(c, x, y, r, col, a) {
+    c.globalAlpha = a; c.drawImage(spot(sparks, col, 32, [[0, "255,240,205", 1], [0.35, col, 0.9], [1, col, 0]]), x - r, y - r, r * 2, r * 2);
+  }
+  const soot = (v) => [[0, `${v + 10},${v},${v - 5}`, 0.9], [1, "40,34,32", 0]];
+  const SMOKE = [70, 87, 104, 120].map(soot), DARK = [30, 38, 46, 55].map(soot), TRAIL = soot(61);
+  const STEAM = [[0, "246,252,255", 0.95], [1, "235,246,250", 0]];
+  const EMBER = ["255,118,30", "255,156,40", "255,200,70"];
+  const HEAT = {
+    krater: [[0, "255,190,80", 1], [0.5, "255,80,20", 0.53], [1, "160,20,0", 0]],  // tijdens het gerommel
+    nagloei: [[0, "255,230,140", 1], [0.6, "255,90,20", 0.6], [1, "150,20,0", 0]], // krater na de uitbarsting
+    flits: [[0, "255,230,160", 1], [1, "255,120,40", 0]],
+    rots: [[0, "255,150,50", 1], [1, "255,60,10", 0]],
+    vuur: [[0, "255,170,60", 1], [0.5, "230,70,20", 0.64], [1, "120,20,0", 0]],
+    kern: [[0, "255,255,230", 1], [0.5, "255,220,120", 0.8], [1, "255,140,40", 0]],
+    schroei: [[0, "20,10,6", 1], [0.6, "40,18,8", 0.6], [1, "40,18,8", 0]],
+    koepel: [[0, "255,215,110", 0], [0.4, "255,215,110", 0], [0.91, "255,215,110", 1], [1, "255,240,190", 0]],
+  };
+  const pick = (list) => list[Math.floor(Math.random() * list.length)];
+
   // ---------- Canvas ----------
   let canvas = null, ctx = null, W = 0, H = 0, dpr = 1, raf = 0, awake = false, last = 0;
+  let pace = 1; // 2,5 = de uitbarsting is voorbij en het spel gaat door: de laatste rook trekt snel weg
   let items = [], parts = [], timers = [], shakeAnim = null;
   function init() {
     if (canvas) return true;
@@ -106,18 +146,19 @@ const Volcano = (() => {
   function sleep() { awake = false; if (canvas) canvas.width = canvas.height = 0; }
   function resize() {
     if (!canvas || !awake) return;
-    dpr = Math.min(1.5, devicePixelRatio || 1);
     W = canvas.clientWidth; H = canvas.clientHeight;
+    dpr = Math.min(1.5, devicePixelRatio || 1, 1280 / W); // hoogstens 1280 breed: genoeg voor rook en vuur, en veel lichter
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
   }
   // Effect: { t0, dur, draw(c, p, age) } (p = 0..1)
   function add(dur, draw, delay = 0) { items.push({ t0: performance.now() + delay, dur, draw }); run(); }
-  function run() { if (!raf && canvas) { wake(); last = performance.now(); raf = requestAnimationFrame(loop); } }
+  function run() { if (!raf && canvas) { wake(); raf = requestAnimationFrame(loop); } }
   function loop(now) {
     raf = 0;
     if (!canvas) return;
+    if (pace > 1 && now - last < 30) { raf = requestAnimationFrame(loop); return; } // na afloop is 30 beelden per seconde genoeg
     if (canvas.clientWidth !== W || canvas.clientHeight !== H) resize();
-    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    const dt = clamp((now - last) / 1000, 0, 0.05); last = now;
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     // Lagen in volgorde: effecten met laag "under" eerst (lava, schroeiplek), dan deeltjes, dan de rest
     const draw = (layer) => {
@@ -134,34 +175,25 @@ const Volcano = (() => {
     draw("under");
     drawParts(dt);
     draw("over");
-    if (items.length || parts.length) raf = requestAnimationFrame(loop);
+    // raf ||: onder het tekenen komen er deeltjes bij (rookspoor van de rots) en die roepen zelf run() aan. Zonder deze
+    // controle kwam er bij elk wolkje een tekenlus bij: de uitbarsting werd zo 20 keer per beeld getekend
+    if (items.length || parts.length) raf ||= requestAnimationFrame(loop);
     else sleep();
   }
 
   // Deeltjes: vonken, rook, puin (x, y op de grond, z = hoogte in px, vz/g = valt terug)
   function drawParts(dt) {
     parts = parts.filter((q) => {
-      q.age += dt;
+      q.age += dt * pace;
       if (q.age >= q.life) return false;
       q.x += q.vx * dt; q.y += q.vy * dt;
       if (q.g) { q.vz -= q.g * dt; q.z = Math.max(0, q.z + q.vz * dt); if (q.z === 0) { q.vx *= 0.8; q.vy *= 0.8; q.vz = Math.abs(q.vz) * 0.25; } }
       else q.z += (q.vz || 0) * dt;
       const k = q.age / q.life;
-      ctx.save();
-      if (q.kind === "smoke") {
-        const r = q.r0 + (q.r1 - q.r0) * easeOut(k);
-        ctx.globalAlpha = q.a * (1 - k) * Math.min(1, q.age * 4);
-        const g = ctx.createRadialGradient(q.x, q.y - q.z, 0, q.x, q.y - q.z, r);
-        g.addColorStop(0, q.c); g.addColorStop(1, q.c2 || "rgba(40,34,32,0)");
-        ctx.fillStyle = g;
-        ctx.beginPath(); ctx.arc(q.x, q.y - q.z, r, 0, TAU); ctx.fill();
-      } else if (q.kind === "ember") {
-        ctx.globalCompositeOperation = "lighter";
-        ctx.globalAlpha = (1 - k) * q.a;
-        ctx.fillStyle = `hsl(${q.hue},100%,${55 + 30 * (1 - k)}%)`;
-        ctx.beginPath(); ctx.arc(q.x, q.y - q.z, q.r * (1 - 0.5 * k), 0, TAU); ctx.fill();
-      } else if (q.kind === "debris") {
+      if (q.kind === "smoke") glow(ctx, q.x, q.y - q.z, q.r0 + (q.r1 - q.r0) * easeOut(k), q.c, q.a * (1 - k) * Math.min(1, q.age * 4));
+      else if (q.kind === "debris") {
         // Brokje: schaduw op de grond, steen erboven met gloeiende rand
+        ctx.save();
         ctx.globalAlpha = 0.35 * (1 - k);
         ctx.fillStyle = "#000";
         ctx.beginPath(); ctx.ellipse(q.x, q.y, q.r, q.r * 0.6, 0, 0, TAU); ctx.fill();
@@ -172,29 +204,31 @@ const Volcano = (() => {
         ctx.strokeStyle = `rgba(255,${120 + 80 * (1 - k)},40,${0.9 * (1 - k)})`;
         ctx.lineWidth = Math.max(1, q.r * 0.35);
         ctx.strokeRect(-q.r, -q.r * 0.7, q.r * 2, q.r * 1.4);
+        ctx.restore();
       }
-      ctx.restore();
       return true;
     });
+    ctx.globalCompositeOperation = "lighter";
+    for (const q of parts) if (q.kind === "ember") { const k = q.age / q.life; ember(ctx, q.x, q.y - q.z, q.r * (1.7 - 0.8 * k), q.c, 1 - k); }
+    ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1;
   }
   function smoke(x, y, u, { n = 1, r0 = 0.15, r1 = 0.6, life = 3, up = 0.35, spread = 0.1, a = 0.55, dark = false, z = 0 } = {}) {
     for (let i = 0; i < n; i++) {
-      const v = dark ? 30 + Math.random() * 25 : 70 + Math.random() * 50;
       parts.push({ kind: "smoke", x: x + rand(-spread, spread) * u, y: y + rand(-spread, spread) * u * 0.6, z, vx: rand(-0.06, 0.12) * u, vy: rand(-0.03, 0.03) * u, vz: up * u * rand(0.7, 1.3),
-        r0: r0 * u, r1: r1 * u * rand(0.8, 1.2), life: life * rand(0.8, 1.2), age: 0, a, c: `rgba(${v + 10},${v},${v - 5},0.9)` });
+        r0: r0 * u, r1: r1 * u * rand(0.8, 1.2), life: life * rand(0.8, 1.2), age: 0, a, c: pick(dark ? DARK : SMOKE) });
     }
     run();
   }
   // Witte stoom (tsunami over de vulkaan)
   function steam(x, y, u, n = 1, up = 0.55) {
     for (let i = 0; i < n; i++) parts.push({ kind: "smoke", x: x + rand(-0.2, 0.2) * u, y: y + rand(-0.12, 0.12) * u, z: 0, vx: rand(-0.12, 0.18) * u, vy: 0, vz: up * u * rand(0.7, 1.4),
-      r0: 0.1 * u, r1: rand(0.35, 0.6) * u, life: rand(1.3, 2.2), age: 0, a: 0.75, c: "rgba(246,252,255,0.95)", c2: "rgba(235,246,250,0)" });
+      r0: 0.1 * u, r1: rand(0.35, 0.6) * u, life: rand(1.3, 2.2), age: 0, a: 0.75, c: STEAM });
     run();
   }
   function embers(x, y, u, { n = 20, speed = 1.6, up = 2.2, g = 3.2, life = 1.3, r = 0.03, z = 0 } = {}) {
     for (let i = 0; i < n; i++) {
       const a = Math.random() * TAU, s = rand(0.3, 1) * speed * u;
-      parts.push({ kind: "ember", x, y, z, vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.6, vz: rand(0.4, 1) * up * u, g: g * u, r: r * u * rand(0.6, 1.4), life: life * rand(0.6, 1.2), age: 0, a: 1, hue: rand(18, 48) });
+      parts.push({ kind: "ember", x, y, z, vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.6, vz: rand(0.4, 1) * up * u, g: g * u, r: r * u * rand(0.6, 1.4), life: life * rand(0.6, 1.2), age: 0, c: pick(EMBER) });
     }
     run();
   }
@@ -209,27 +243,35 @@ const Volcano = (() => {
       return audio;
     } catch { return null; }
   }
-  function noise(a, sec) {
-    const buf = a.createBuffer(1, Math.floor(a.sampleRate * sec), a.sampleRate), d = buf.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    const s = a.createBufferSource(); s.buffer = buf; return s;
+  // Ruis: één keer 4 seconden gemaakt, daarna telkens vanaf een andere plek (nieuwe ruis bij elke knal gaf een hapering)
+  let hush = null;
+  function noise(a, t, sec) {
+    if (!hush) {
+      hush = a.createBuffer(1, a.sampleRate * 4, a.sampleRate);
+      const d = hush.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    const s = a.createBufferSource();
+    s.buffer = hush; s.loop = true;
+    s.start(t, Math.random() * 4); s.stop(t + sec);
+    return s;
   }
   // Gerommel dat aanzwelt (onder de grond)
   function rumble(sec) {
     const a = ac(); if (!a) return;
-    const t = a.currentTime, src = noise(a, sec + 0.3), f = a.createBiquadFilter(), g = a.createGain();
+    const t = a.currentTime, src = noise(a, t, sec + 0.35), f = a.createBiquadFilter(), g = a.createGain();
     f.type = "lowpass"; f.frequency.value = 140;
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + sec); g.gain.exponentialRampToValueAtTime(0.0001, t + sec + 0.3);
-    src.connect(f).connect(g).connect(a.destination); src.start(t); src.stop(t + sec + 0.35);
+    src.connect(f).connect(g).connect(a.destination);
   }
   // Knal: ruis door een zakkend laagdoorlaatfilter + een diepe zakkende toon
   function boom(size = 1) {
     const a = ac(); if (!a) return;
     const t = a.currentTime, len = 1 + 1.4 * size;
-    const src = noise(a, len), f = a.createBiquadFilter(), g = a.createGain();
+    const src = noise(a, t, len), f = a.createBiquadFilter(), g = a.createGain();
     f.type = "lowpass"; f.frequency.setValueAtTime(700 + 900 * size, t); f.frequency.exponentialRampToValueAtTime(60, t + len);
     g.gain.setValueAtTime(0.9 * size, t); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
-    src.connect(f).connect(g).connect(a.destination); src.start(t); src.stop(t + len);
+    src.connect(f).connect(g).connect(a.destination);
     const o = a.createOscillator(), og = a.createGain();
     o.type = "sine"; o.frequency.setValueAtTime(90, t); o.frequency.exponentialRampToValueAtTime(28, t + len * 0.8);
     og.gain.setValueAtTime(0.9 * size, t); og.gain.exponentialRampToValueAtTime(0.0001, t + len * 0.8);
@@ -238,52 +280,34 @@ const Volcano = (() => {
   // Sissen: hoge ruis die langzaam wegsterft, met wat gepruttel
   function hissSound(sec) {
     const a = ac(); if (!a) return;
-    const t = a.currentTime, src = noise(a, sec), f = a.createBiquadFilter(), g = a.createGain();
+    const t = a.currentTime, src = noise(a, t, sec), f = a.createBiquadFilter(), g = a.createGain();
     f.type = "highpass"; f.frequency.setValueAtTime(2200, t); f.frequency.linearRampToValueAtTime(4800, t + sec);
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.2, t + 0.08);
     for (let k = 0.3; k < sec - 0.3; k += 0.16) g.gain.linearRampToValueAtTime(0.2 * (1 - k / sec) * rand(0.5, 1), t + k);
     g.gain.linearRampToValueAtTime(0.0001, t + sec);
-    src.connect(f).connect(g).connect(a.destination); src.start(t); src.stop(t + sec);
+    src.connect(f).connect(g).connect(a.destination);
   }
   // Fluitende rots in de lucht
   function whoosh(sec) {
     const a = ac(); if (!a) return;
-    const t = a.currentTime, src = noise(a, sec), f = a.createBiquadFilter(), g = a.createGain();
+    const t = a.currentTime, src = noise(a, t, sec), f = a.createBiquadFilter(), g = a.createGain();
     f.type = "bandpass"; f.Q.value = 3; f.frequency.setValueAtTime(500, t); f.frequency.linearRampToValueAtTime(1400, t + sec * 0.5); f.frequency.linearRampToValueAtTime(350, t + sec);
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.18, t + sec * 0.5); g.gain.exponentialRampToValueAtTime(0.0001, t + sec);
-    src.connect(f).connect(g).connect(a.destination); src.start(t); src.stop(t + sec);
+    src.connect(f).connect(g).connect(a.destination);
   }
 
   // ---------- Schudden ----------
-  function shakeTable(s, ms) {
+  // De hele tafel: een klap die uitsterft, of (grow) gerommel dat steeds harder wordt
+  function shakeTable(s, ms, grow = false) {
     const table = document.getElementById("table");
     if (!table) return;
-    const a = Math.min(innerWidth, innerHeight) * 0.012 * s, kf = [], N = 14;
+    const a = Math.min(innerWidth, innerHeight) * 0.012 * s, kf = [], N = grow ? 26 : 14;
     for (let i = 0; i <= N; i++) {
-      const f = i / N, k = (1 - f) ** 2;
+      const f = i / N, k = grow ? f * f : (1 - f) ** 2;
       kf.push({ offset: f, transform: i === N ? "none" : `translate(${(i % 2 ? 1 : -1) * a * k}px, ${(Math.random() - 0.5) * 1.4 * a * k}px)` });
     }
     shakeAnim?.cancel();
     shakeAnim = table.animate(kf, { duration: ms, easing: "linear" });
-  }
-  // Vulkaantegel (plaatje, fiche en steentjes) trilt steeds harder
-  function rumbleTile(tileId, ms) {
-    const els = [
-      document.querySelector(`#board .tile[data-tile="${tileId}"] image`),
-      document.querySelector(`#tokens .token[data-tile="${tileId}"] .token-inner`),
-      ...document.querySelectorAll(`#layer-volcano .vc-stone[data-tile="${tileId}"] .vc-pulse`),
-    ].filter(Boolean);
-    const kf = [], N = 24;
-    for (let i = 0; i <= N; i++) {
-      const f = i / N, a = 0.012 * f * f;
-      kf.push({ offset: f, transform: i === N ? "none" : `translate(${rand(-a, a)}px, ${rand(-a, a)}px)` });
-    }
-    for (const e of els) {
-      e.style.transformBox = "fill-box"; e.style.transformOrigin = "center";
-      const k = kf.map((x) => ({ ...x }));
-      if (e.tagName.toLowerCase() === "image") { k[0].filter = "brightness(1)"; k[N - 2].filter = "brightness(1.35) saturate(1.3)"; k[N].filter = "brightness(1)"; }
-      e.animate(k, { duration: ms, easing: "linear" });
-    }
   }
 
   // ---------- Uitbarsting ----------
@@ -348,22 +372,10 @@ const Volcano = (() => {
     c.globalCompositeOperation = "lighter";
     for (let i = 0; i < blobs; i++) {
       const a = (i / blobs) * TAU + age / 900, d = R * 0.42 * (0.6 + 0.4 * Math.sin(i * 2.3 + age / 200));
-      const x = P.x + Math.cos(a) * d, y = P.y - rise * 0.7 + Math.sin(a) * d * 0.7, r = R * 0.62;
-      const g = c.createRadialGradient(x, y, 0, x, y, r);
-      g.addColorStop(0, `rgba(255,170,60,${0.55 * fade})`);
-      g.addColorStop(0.5, `rgba(230,70,20,${0.35 * fade})`);
-      g.addColorStop(1, "rgba(120,20,0,0)");
-      c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
+      glow(c, P.x + Math.cos(a) * d, P.y - rise * 0.7 + Math.sin(a) * d * 0.7, R * 0.62, HEAT.vuur, 0.55 * fade);
     }
     // Witgele kern die krimpt
-    const core = R * 0.55 * (1 - win(age, 300, 1300));
-    if (core > 1) {
-      const g = c.createRadialGradient(P.x, P.y - rise * 0.5, 0, P.x, P.y - rise * 0.5, core);
-      g.addColorStop(0, `rgba(255,255,230,${fade})`);
-      g.addColorStop(0.5, `rgba(255,220,120,${0.8 * fade})`);
-      g.addColorStop(1, "rgba(255,140,40,0)");
-      c.fillStyle = g; c.beginPath(); c.arc(P.x, P.y - rise * 0.5, core, 0, TAU); c.fill();
-    }
+    glow(c, P.x, P.y - rise * 0.5, R * 0.55 * (1 - win(age, 300, 1300)), HEAT.kern, fade);
   }
 
   // Rots in de lucht: van de krater (C) in een boog naar de hoek (T); hoogte = omhoog op het scherm + groter
@@ -378,7 +390,7 @@ const Volcano = (() => {
   function erupt({ tile, vertex, shield = false, onImpact = null }) {
     return new Promise((resolve) => {
       if (!init() || !tile || !vertex) { onImpact?.(); resolve(); return; }
-      busy = true;
+      busy = true; pace = 1;
       wake();
       const at = (ms, fn) => timers.push(setTimeout(fn, ms));
       const m = document.getElementById("board").getScreenCTM();
@@ -386,18 +398,24 @@ const Volcano = (() => {
       const C = screenOf(tile.center.x, tile.center.y), T = screenOf(vertex.x, vertex.y);
       const ERUPT = 1250, FLIGHT = 1650, HIT = ERUPT + 250 + FLIGHT;
 
-      // 1. Gerommel: tegel trilt, krater gloeit op, eerste rook
-      rumbleTile(tile.id, ERUPT);
+      // Het steentje van de gegooide hoek klopt tot de rots er is (op het canvas, zie .vc-stone.hit in style.css)
+      const S = { x: C.x + (T.x - C.x) * STONE_AT, y: C.y + (T.y - C.y) * STONE_AT };
+      add(HIT, (c, p, age) => {
+        const k = (age % 800) / 800;
+        c.globalCompositeOperation = "lighter";
+        glow(c, S.x, S.y, u * 0.26, HEAT.rots, 0.3 - 0.25 * Math.cos(k * TAU));
+        c.globalAlpha = 0.9 * (1 - k); c.strokeStyle = "#ff8a3a"; c.lineWidth = u * (0.035 - 0.028 * k);
+        c.beginPath(); c.arc(S.x, S.y, u * (0.13 + 0.13 * easeOut(k)), 0, TAU); c.stroke();
+      });
+
+      // 1. Gerommel: de tafel trilt, de tegel licht op, de krater gloeit, eerste rook
+      shakeTable(0.2, ERUPT, true);
+      document.querySelector(`#board .tile[data-tile="${tile.id}"] image`)?.animate([{ filter: "brightness(1)" }, { filter: "brightness(1.35) saturate(1.3)", offset: 0.92 }, { filter: "brightness(1)" }], ERUPT);
       rumble(ERUPT / 1000);
       add(ERUPT + 600, (c, p, age) => {
         const k = win(age, 0, ERUPT), out = 1 - win(age, ERUPT, ERUPT + 600);
-        const r = u * (0.25 + 0.35 * k);
-        const g = c.createRadialGradient(C.x, C.y, 0, C.x, C.y, r);
-        g.addColorStop(0, `rgba(255,190,80,${0.85 * k * out})`);
-        g.addColorStop(0.5, `rgba(255,80,20,${0.45 * k * out})`);
-        g.addColorStop(1, "rgba(160,20,0,0)");
         c.globalCompositeOperation = "lighter";
-        c.fillStyle = g; c.beginPath(); c.arc(C.x, C.y, r, 0, TAU); c.fill();
+        glow(c, C.x, C.y, u * (0.25 + 0.35 * k), HEAT.krater, 0.85 * k * out);
       });
       for (let t = 0; t < ERUPT; t += 180) at(t, () => smoke(C.x, C.y, u, { n: 1, r0: 0.08, r1: 0.35, life: 2.4, up: 0.45, a: 0.4 }));
 
@@ -407,9 +425,7 @@ const Volcano = (() => {
         shakeTable(0.45, 500);
         add(380, (c, p) => {
           c.globalCompositeOperation = "lighter";
-          const g = c.createRadialGradient(C.x, C.y, 0, C.x, C.y, u * 2.2);
-          g.addColorStop(0, `rgba(255,230,160,${0.8 * (1 - p)})`); g.addColorStop(1, "rgba(255,120,40,0)");
-          c.fillStyle = g; c.fillRect(C.x - u * 2.2, C.y - u * 2.2, u * 4.4, u * 4.4);
+          glow(c, C.x, C.y, u * 2.2, HEAT.flits, 0.8 * (1 - p));
         });
         add(800, (c, p) => {
           c.globalAlpha = 1 - p; c.strokeStyle = "#ffcf7a"; c.lineWidth = Math.max(1.5, u * 0.06 * (1 - p));
@@ -423,11 +439,8 @@ const Volcano = (() => {
         items.push(lava);
         // Krater blijft na de uitbarsting even nagloeien en sputteren
         add(5200, (c, p, age) => {
-          const a = (1 - p) * (0.7 + 0.3 * Math.sin(age / 90));
-          const g = c.createRadialGradient(C.x, C.y, 0, C.x, C.y, u * 0.32);
-          g.addColorStop(0, `rgba(255,230,140,${a})`); g.addColorStop(0.6, `rgba(255,90,20,${0.6 * a})`); g.addColorStop(1, "rgba(150,20,0,0)");
           c.globalCompositeOperation = "lighter";
-          c.fillStyle = g; c.beginPath(); c.arc(C.x, C.y, u * 0.32, 0, TAU); c.fill();
+          glow(c, C.x, C.y, u * 0.32, HEAT.nagloei, (1 - p) * (0.7 + 0.3 * Math.sin(age / 90)));
         });
         for (let t = 300; t < 3000; t += 420) at(t, () => embers(C.x, C.y, u, { n: 6, speed: 0.5, up: 2.2, life: 1, r: 0.03 }));
       });
@@ -450,15 +463,13 @@ const Volcano = (() => {
           // Rookspoor en vonken achter de rots
           if (now - lastTrail > 45) {
             lastTrail = now;
-            parts.push({ kind: "smoke", x: gx, y: gy, z: h, vx: 0, vy: 0, vz: u * 0.1, r0: u * 0.08 * s, r1: u * 0.28 * s, life: 1.4, age: 0, a: 0.45, c: "rgba(70,62,58,0.9)" });
+            parts.push({ kind: "smoke", x: gx, y: gy, z: h, vx: 0, vy: 0, vz: u * 0.1, r0: u * 0.08 * s, r1: u * 0.28 * s, life: 1.4, age: 0, a: 0.45, c: TRAIL });
             embers(gx, gy, u, { n: 3, speed: 0.35, up: 0.5, g: 2.4, life: 0.6, r: 0.03, z: h });
           }
           // Gloed om de rots
           c.globalAlpha = 1;
           c.globalCompositeOperation = "lighter";
-          const gr = c.createRadialGradient(gx, gy - h, 0, gx, gy - h, u * 0.35 * s);
-          gr.addColorStop(0, "rgba(255,150,50,0.7)"); gr.addColorStop(1, "rgba(255,60,10,0)");
-          c.fillStyle = gr; c.beginPath(); c.arc(gx, gy - h, u * 0.35 * s, 0, TAU); c.fill();
+          glow(c, gx, gy - h, u * 0.35 * s, HEAT.rots, 0.7);
           c.globalCompositeOperation = "source-over";
           // De rots zelf: donker met gloeiende barsten
           c.translate(gx, gy - h); c.rotate((age / 1000) * spin); c.scale(s, s);
@@ -477,10 +488,7 @@ const Volcano = (() => {
         onImpact?.();
         add(420, (c, p) => { c.fillStyle = `rgba(255,236,200,${0.55 * (1 - p) ** 2})`; c.fillRect(0, 0, W, H); });
         items.push({ t0: performance.now(), dur: 6500, layer: "under", draw: (c, p, age) => {
-          const a = 0.6 * win(age, 0, 200) * (1 - win(age, 3500, 6500));
-          const g = c.createRadialGradient(T.x, T.y, 0, T.x, T.y, u * 0.5);
-          g.addColorStop(0, `rgba(20,10,6,${a})`); g.addColorStop(0.6, `rgba(40,18,8,${a * 0.6})`); g.addColorStop(1, "rgba(40,18,8,0)");
-          c.fillStyle = g; c.beginPath(); c.arc(T.x, T.y, u * 0.5, 0, TAU); c.fill();
+          glow(c, T.x, T.y, u * 0.5, HEAT.schroei, 0.6 * win(age, 0, 200) * (1 - win(age, 3500, 6500)));
           // nagloeiende kraterrand
           const e = 1 - win(age, 400, 3000);
           if (e > 0) { c.globalCompositeOperation = "lighter"; c.globalAlpha = e * 0.8; c.strokeStyle = "#ff7a2a"; c.lineWidth = u * 0.03; c.beginPath(); c.arc(T.x, T.y, u * 0.2, 0, TAU); c.stroke(); }
@@ -503,15 +511,13 @@ const Volcano = (() => {
           const k = easeOut(win(age, 0, 300)) * (1 - win(age, 1100, 1800));
           const R = u * 0.55;
           c.globalCompositeOperation = "lighter";
-          const g = c.createRadialGradient(T.x, T.y, R * 0.4, T.x, T.y, R);
-          g.addColorStop(0, "rgba(255,215,110,0)"); g.addColorStop(0.85, `rgba(255,215,110,${0.45 * k})`); g.addColorStop(1, "rgba(255,240,190,0)");
-          c.fillStyle = g; c.beginPath(); c.arc(T.x, T.y, R, 0, TAU); c.fill();
+          glow(c, T.x, T.y, R, HEAT.koepel, 0.45 * k);
           c.globalAlpha = k; c.strokeStyle = "#ffe08a"; c.lineWidth = u * 0.03;
           c.beginPath(); c.arc(T.x, T.y, R * 0.9, 0, TAU); c.stroke();
         });
       });
 
-      at(HIT + 2600, () => { busy = false; resolve(); });
+      at(HIT + 2600, () => { busy = false; pace = 2.5; resolve(); });
     });
   }
 
@@ -519,9 +525,10 @@ const Volcano = (() => {
   function hiss(tile, size = 1) {
     if (!init() || !tile) return;
     const m = document.getElementById("board").getScreenCTM(), u = (m ? Math.hypot(m.a, m.b) : 60) * size, MS = 2400;
+    pace = 1;
     wake();
     const C = screenOf(tile.center.x, tile.center.y);
-    rumbleTile(tile.id, 700);
+    add(900, (c, p) => { c.globalCompositeOperation = "lighter"; glow(c, C.x, C.y, u * 0.5, HEAT.krater, 0.7 * Math.sin(p * Math.PI)); }); // gloeit nog even op en dooft
     hissSound(MS / 1000 + 0.4);
     for (let t = 0; t < MS; t += 90) timers.push(setTimeout(() => steam(C.x, C.y, u, t < 700 ? 3 : 1, 0.75 - 0.35 * t / MS), t));
   }
@@ -548,7 +555,7 @@ const Volcano = (() => {
     return `hoek ${n}`;
   }
 
-  const api = { setup, render, mark, vertexOf, touches, erupt, hiss, stop, test, debug, fx: { boom, rumble, whoosh, shakeTable, rumbleTile }, // fx: ook voor de supervulkaan
+  const api = { setup, render, mark, vertexOf, touches, erupt, hiss, stop, test, debug, fx: { boom, rumble, whoosh, shakeTable, glow, ember }, // fx: ook voor de supervulkaan
     sound: true, get busy() { return busy; } };
   return api;
 })();

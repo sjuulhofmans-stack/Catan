@@ -49,7 +49,7 @@ Deze dingen gingen eerder mis of raken bestanden waar je niet aan denkt. Uitleg 
 - **Nieuw stuk op het bord:** moet verdwijnen bij `body.hide-pieces`; op de host met donkere rand en `turnHalo()` (telefoons.md).
 - **Nieuwe hostknop:** een plek in `css/host-phone.css` én `css/host-desk.css` (telefoons.md).
 - **Nieuwe knop of regel in een menu:** ook in `css/phone.css` (menu.md).
-- **Nieuwe animatie:** canvas op 0×0 in rust, sfeerlagen via `CalmClock.next`, opkomst met `forwards` ook in de regel `body.board-settled` (prestaties.md).
+- **Nieuwe animatie:** canvas op 0×0 in rust, nooit een tweede tekenlus erbij starten, sfeerlagen via `CalmClock.next`, opkomst met `forwards` ook in de regel `body.board-settled` (prestaties.md).
 - **Nieuwe variabele in main.js:** `newBoard()` draait al bij het laden, dus wat het gebruikt moet bovenin staan (bord.md).
 
 ## Stand van zaken

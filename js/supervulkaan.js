@@ -18,20 +18,7 @@ const SuperVulkaan = (() => {
   const debug = { always: false };
 
   // ---------- Bouwstenen ----------
-  // Zachte lichtvlek: per kleur één keer gemaakt (scheelt honderden verlopen per beeld bij de knal)
-  const spots = {};
-  function glow(c, x, y, r, col, a) {
-    if (r <= 0 || a <= 0) return;
-    let s = spots[col];
-    if (!s) {
-      s = spots[col] = document.createElement("canvas"); s.width = s.height = 128;
-      const g = s.getContext("2d"), f = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-      f.addColorStop(0, `rgba(${col},1)`); f.addColorStop(1, `rgba(${col},0)`);
-      g.fillStyle = f; g.fillRect(0, 0, 128, 128);
-    }
-    const keep = c.globalAlpha;
-    c.globalAlpha = keep * Math.min(1, a); c.drawImage(s, x - r, y - r, r * 2, r * 2); c.globalAlpha = keep;
-  }
+  const { glow, ember } = Volcano.fx; // zachte lichtvlek en vonk als plaatje (js/volcano.js)
   function clip(c, r) { c.beginPath(); for (let i = 0; i < 6; i++) c.lineTo(r * Math.cos(i * TAU / 6), r * Math.sin(i * TAU / 6)); c.closePath(); c.clip(); }
 
   // Rotsblok met vlakken en gloeiende naden
@@ -218,18 +205,6 @@ const SuperVulkaan = (() => {
     for (let i = 0; i < 4; i++) big(c, i, -99, -99, 0.1, 0);
     c.globalAlpha = 1;
   }
-  // Vonk: gekleurde gloed met een lichte kern in één plaatje
-  const embers = {};
-  function ember(c, x, y, r, col, a) {
-    let s = embers[col];
-    if (!s) {
-      s = embers[col] = document.createElement("canvas"); s.width = s.height = 32;
-      const g = s.getContext("2d"), f = g.createRadialGradient(16, 16, 0, 16, 16, 16);
-      f.addColorStop(0, "rgba(255,240,205,1)"); f.addColorStop(0.35, `rgba(${col},.9)`); f.addColorStop(1, `rgba(${col},0)`);
-      g.fillStyle = f; g.fillRect(0, 0, 32, 32);
-    }
-    c.globalAlpha = a; c.drawImage(s, x - r, y - r, r * 2, r * 2);
-  }
   function chip(c, i, x, y, r, rot, hot, al) {
     if (!chips.length) for (const h of [0, 1]) for (const R of ROCKS) {
       const s = document.createElement("canvas"); s.width = s.height = 96;
@@ -280,7 +255,7 @@ const SuperVulkaan = (() => {
       const ev = [[BANG, () => { bang(C); onBang?.(); }], ...B.map((b, i) => [BANG + b.d, () => { land(b); onHit?.(i); }])].sort((a, b) => a[0] - b[0]);
       S = { C, B, ev, t0: performance.now(), end: ev.at(-1)[0] + 1500, last: performance.now(), resolve, n: 0, slow: false };
       CalmClock.hold(true); document.body.classList.add("sv-blast");
-      Volcano.fx.shakeTable(0.35, BANG); Volcano.fx.rumble(BANG / 1000); // niet rumbleTile: die laat het hele bord elk beeld opnieuw tekenen
+      Volcano.fx.shakeTable(0.35, BANG); Volcano.fx.rumble(BANG / 1000);
       raf = requestAnimationFrame(frame);
     });
   }

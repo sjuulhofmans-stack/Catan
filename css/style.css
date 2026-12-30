@@ -1615,8 +1615,7 @@ a.mm-copy-btn:not([href]) { background: #4b4643; color: #a39c97; border-color: #
 }
 
 /* ---------- Vulkaan: steentjes met de cijfers 1-6 op de hoeken (js/volcano.js) ---------- */
-#volcanofx, #superfx { z-index: 6; }
-#superfx { left: -60px; top: -60px; width: calc(100% + 120px); height: calc(100% + 120px); } /* groter dan het scherm: het schudt mee */ /* boven de stenen, onder de spelershoeken */
+#volcanofx, #superfx { z-index: 6; left: -60px; top: -60px; width: calc(100% + 120px); height: calc(100% + 120px); } /* boven de stenen, onder de spelershoeken; groter dan het scherm: het schudt mee */
 .vc-stone { pointer-events: none; }
 .vc-shadow { fill: #000; opacity: 0.45; }
 .vc-rock { stroke: #0d0807; stroke-width: 0.008px; }
@@ -1632,14 +1631,13 @@ a.mm-copy-btn:not([href]) { background: #4b4643; color: #a39c97; border-color: #
 }
 .vc-halo { opacity: 0.55; }
 .vc-ring { fill: none; stroke: #ff6a1a; stroke-width: 0.022px; opacity: 0; }
-.vc-pulse { transform-box: fill-box; transform-origin: center; }
-/* De gegooide hoek: steentje gloeit en klopt, ring eromheen */
-.vc-stone.hit .vc-pulse { animation: vc-hit 0.8s ease-in-out infinite; }
+.vc-pulse { transform-box: fill-box; transform-origin: center; transition: transform 0.25s ease-out; }
+/* De gegooide hoek: steentje groter en licht. Het kloppen (ring en gloed) tekent js/volcano.js op het canvas: een lopende
+   animatie hier laat de browser alle fiches elk beeld opnieuw tekenen */
+.vc-stone.hit .vc-pulse { transform: scale(1.3); }
 .vc-stone.hit .vc-num { fill: #fff3c4; }
 .vc-stone.hit .vc-halo { opacity: 1; }
-.vc-stone.hit .vc-ring { animation: vc-ring 0.8s ease-out infinite; }
-@keyframes vc-hit { 0%, 100% { transform: scale(1.15); } 50% { transform: scale(1.4); } }
-@keyframes vc-ring { 0% { opacity: 0.9; stroke-width: 0.03px; } 100% { opacity: 0; stroke-width: 0.004px; } }
+.vc-stone.hit .vc-ring { opacity: 0.9; }
 
 /* ---------- Lichter voor de GPU ---------- */
 /* Opkomst voorbij (main.js startGame): een afgelopen animatie met "forwards" houdt voor altijd een eigen GPU-laag vast */
