@@ -1,6 +1,7 @@
 // Testconsole (alleen op het testbord): toets T opent een invoerregel midden op het scherm waarin je een monster of
 // ramp meteen afspeelt, of een tegel verandert. Alles loopt via de echte spelroute (main.js), dus de stand en de host
 // kloppen daarna ook. Nieuwe opdracht? Eén regel in COMMANDS; run() geeft een tekst terug als het niet kan.
+// subs = wat er achter de naam kan staan (tegel hout, gooi 8); de knop "Alles" zet alles op een rij.
 // Gebruikt net als js/stress-test.js de variabelen van main.js en laadt daarna.
 const TestConsole = (() => {
   const NAMES = {
@@ -15,9 +16,18 @@ const TestConsole = (() => {
     { name: "tsunami", info: "de zee trekt zich terug, daarna de golf", run: tsunami },
     { name: "dwaalbos", info: "het bos ruilt van plek met een buurtegel", run: dwaalbos },
     { name: "burcht", info: "het kanon komt omhoog en vuurt", run: burcht },
-    { name: "tegel", info: "verander een tegel", fill: true },
-    ...Object.entries(NAMES).map(([kind, label]) => ({ name: `tegel ${kind}`, info: `klik daarna een tegel aan: ${label}`, sub: true, run: () => startPick(kind) })),
+    { name: "vulkaan", info: "uitbarsting op een willekeurige hoek", run: () => vulkaan(), title: "Vulkaan op hoek",
+      subs: [1, 2, 3, 4, 5, 6].map((n) => ({ arg: `${n}`, info: `de rots valt op hoek ${n}`, run: () => vulkaan(n) })) },
+    { name: "reus", info: "de reus wordt wakker en husselt de getallen", run: reus },
+    { name: "kraken", info: "grijpt een boot, raak of mis", run: () => kraken(), title: "Kraken",
+      subs: [{ arg: "raak", info: "de boot gaat de diepte in", run: () => kraken(true) }, { arg: "mis", info: "de boot blijft drijven", run: () => kraken(false) }] },
+    { name: "noormannen", info: "het schip vaart naar de poort en valt aan", run: noormannen },
+    { name: "gooi", info: "gooi een vast getal", fill: true, title: "Gooien",
+      subs: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => ({ arg: `${n}`, info: n === 7 ? "daarna de struikrover verzetten" : `iedereen krijgt zijn opbrengst van de ${n}`, run: () => gooi(n) })) },
+    { name: "tegel", info: "verander een tegel", fill: true, title: "Tegel veranderen",
+      subs: Object.entries(NAMES).map(([kind, label]) => ({ arg: kind, info: `klik daarna een tegel aan: ${label}`, run: () => startPick(kind) })) },
   ];
+  for (const c of COMMANDS) for (const s of c.subs ?? []) s.name = `${c.name} ${s.arg}`;
 
   const tileOf = (id) => model.tiles.find((t) => t.id === id);
   const near = (t) => model.tiles.filter((o) => Hex.distance(o, t) === 1);
@@ -68,6 +78,87 @@ const TestConsole = (() => {
       const game = gameSerial;
       for (const n of numbers) if (gameStarted && gameSerial === game) await fortTurn(n, 0);
     }, () => { fortBusy = ""; });
+  }
+
+  // Eén vulkaan barst uit (met lavasteen); n = vaste hoek
+  function vulkaan(n = null) {
+    const all = model.tiles.filter((t) => t.terrain === "vulkaan");
+    if (!all.length) return "geen vulkaan op dit bord, typ eerst: tegel vulkaan";
+    const t = all.find((o) => eruptingVolcanoes(o.number).includes(o));
+    if (!t) return "de vulkaan kan nu niet uitbarsten (struikrover, water of kapot)";
+    const corner = Volcano.debug.corner;
+    volcanoBusy = true;
+    if (n) Volcano.debug.corner = n;
+    safely(() => eruptVolcanoes(t.number), stopVolcano).finally(() => { Volcano.debug.corner = corner; });
+  }
+
+  function reus() {
+    const all = model.tiles.filter((t) => t.terrain === "reus");
+    if (!all.length) return "geen Slapende Reus op dit bord, typ eerst: tegel reus";
+    const t = all.find((o) => giantNeighbours(o).length > 1);
+    if (!t) return "de reus heeft geen buurtegels met getallen om te husselen";
+    giantDue = [t.id];
+    giantBusy = true;
+    broadcastState();
+    safely(wakeGiants, () => { giantBusy = false; });
+  }
+
+  // Zeevak met een boot van een ander die hij mag pakken, liefst met maar één boot (dan hoeft niemand te kiezen)
+  function krakenSpot() {
+    const prey = krakenPrey();
+    return krakenKeys().filter((k) => prey.has(k)).sort((a, b) => prey.get(a).length - prey.get(b).length)[0] ?? null;
+  }
+  // Nog geen boot om te grijpen: leg er een van een tegenstander neer, het liefst aan zijn eigen dorp of straat
+  function layBoat() {
+    const own = (vid, seat) => builds.get(vid)?.seat === seat || Rules.ownEdgesAt(rulesView(), vid, seat).length > 0;
+    const edges = allEdges().filter((e) => isSeaEdge(e) && !builds.has(e.id) && !Treasures.at([e.a, e.b]).length).sort(() => Math.random() - 0.5);
+    const others = gameConfig.players.filter((p) => p.seat !== curSeat());
+    const list = others.flatMap((p) => edges.map((e) => ({ e, seat: p.seat, near: own(e.a, p.seat) || own(e.b, p.seat) }))).sort((a, b) => b.near - a.near);
+    for (const { e, seat } of list) {
+      builds.set(e.id, { kind: "boot", seat, turn: turnSerial });
+      if (krakenSpot()) { piecesChanged(); return true; }
+      builds.delete(e.id);
+    }
+    return false;
+  }
+  function kraken(hit = null) {
+    let laid = false;
+    if (!krakenSpot() && !(laid = layBoat())) return "er is geen plek voor een boot die de Kraken kan grijpen";
+    const key = krakenSpot(), old = Kraken.debug.hit;
+    if (hit != null) Kraken.debug.hit = hit;
+    krakenBusy = true;
+    broadcastState();
+    safely(async () => {
+      const game = gameSerial;
+      if (laid) await pause(1200); // eerst ziet iedereen de boot
+      if (gameStarted && gameSerial === game) await krakenAttack(key);
+    }, () => { krakenBusy = false; cancelKraken(); }).finally(() => { Kraken.debug.hit = old; });
+  }
+
+  // Schip in één keer tot vlak voor de poort, dan de laatste stap: de aanval. Klaar als het schip terugvaart
+  function noormannen() {
+    if (!isBB()) return "alleen met Burchten en Barbaren (kies die bij Uitbreiding)";
+    shipBusy = true;
+    broadcastState();
+    safely(async () => {
+      const game = gameSerial;
+      if (Barbarians.pos < 6) { Barbarians.debug.to(6); await pause(Barbarians.SAIL_MS + 300); }
+      if (!gameStarted || gameSerial !== game) return;
+      await Barbarians.advance({ onAttack: () => safely(barbarianAttack, stopAttack) });
+      if (gameSerial !== game) return;
+      shipBusy = false;
+      broadcastState();
+    }, () => { shipBusy = false; });
+  }
+
+  // Echte worp met een vaste uitkomst. Is er deze beurt al gegooid, dan gooit dezelfde speler nog een keer
+  function gooi(sum) {
+    const wait = busyReason("roll");
+    if (wait) return `even wachten: ${wait.text}`;
+    const red = Math.max(1, sum - 6) + Math.floor(Math.random() * (Math.min(6, sum - 1) - Math.max(1, sum - 6) + 1));
+    phase = "roll";
+    alchemist = { red, yellow: sum - red, turn: turnSerial };
+    roll();
   }
 
   // ---------- Tegel veranderen ----------
@@ -172,20 +263,32 @@ const TestConsole = (() => {
   function stopPick() { picker?.remove(); picker = null; }
 
   // ---------- De balk ----------
-  let box = null, input, rows, note, items = [], pickAt = 0, past = [], pastAt = 0, timer = 0;
+  let box = null, input, rows, note, all, allBtn, items = [], pickAt = 0, past = [], pastAt = 0, timer = 0;
   function build() {
     box = document.createElement("div");
     box.className = "tc-back hidden";
-    box.innerHTML = '<div class="tc-box" role="dialog" aria-label="Testconsole"><input type="text" class="tc-input" aria-label="Opdracht" placeholder="Wat wil je zien?" autocomplete="off" spellcheck="false"><ul class="tc-rows"></ul><p class="tc-note"></p></div>';
-    [input, rows, note] = [".tc-input", ".tc-rows", ".tc-note"].map((s) => box.querySelector(s));
-    input.addEventListener("input", () => { pickAt = 0; pastAt = past.length; say(""); suggest(); });
+    box.innerHTML = '<div class="tc-box" role="dialog" aria-label="Testconsole"><div class="tc-line"><input type="text" class="tc-input" aria-label="Opdracht" placeholder="Wat wil je zien?" autocomplete="off" spellcheck="false"><button type="button" class="tc-all-btn" aria-expanded="false">Alles</button></div><div class="tc-all" hidden></div><ul class="tc-rows"></ul><p class="tc-note"></p></div>';
+    [input, rows, note, all, allBtn] = [".tc-input", ".tc-rows", ".tc-note", ".tc-all", ".tc-all-btn"].map((s) => box.querySelector(s));
+    const group = (title, list) => `<b>${title}</b><div>${list.map((c) => `<button type="button" data-name="${c.name}">${c.arg ?? c.name}</button>`).join("")}</div>`;
+    all.innerHTML = group("Afspelen", COMMANDS.filter((c) => c.run)) + COMMANDS.filter((c) => c.subs).map((c) => group(c.title, c.subs)).join("");
+    input.addEventListener("input", () => { showAll(false); pickAt = 0; pastAt = past.length; say(""); suggest(); });
     input.addEventListener("keydown", onKey);
     box.addEventListener("pointerdown", (e) => {
       if (e.target === box) { e.preventDefault(); close(); return; }
-      const li = e.target.closest("li");
-      if (li) { e.preventDefault(); choose(items[Number(li.dataset.i)]); }
+      if (e.target === input) return;
+      e.preventDefault(); // de balk houdt de focus, dus Enter werkt meteen
+      if (e.target.closest(".tc-all-btn")) { showAll(all.hidden); return; }
+      // Aanklikken vult alleen in; afspelen gaat met Enter (gebruikerswens)
+      const li = e.target.closest("li"), name = li ? items[Number(li.dataset.i)].name : e.target.closest("[data-name]")?.dataset.name;
+      if (!name) return;
+      showAll(false); say(""); pastAt = past.length;
+      fill(COMMANDS.find((c) => c.name === name)?.fill ? `${name} ` : name);
     });
     $("table").append(box);
+  }
+  function showAll(on) {
+    all.hidden = !on; rows.hidden = on;
+    allBtn.setAttribute("aria-expanded", on);
   }
   const isOpen = () => Boolean(box) && !box.classList.contains("hidden");
   function open() {
@@ -193,7 +296,7 @@ const TestConsole = (() => {
     stopPick();
     setSideMenu(false);
     input.value = ""; pickAt = 0; pastAt = past.length;
-    say(""); suggest();
+    say(""); suggest(); showAll(false);
     box.classList.remove("hidden");
     input.focus();
     clearInterval(timer);
@@ -216,10 +319,11 @@ const TestConsole = (() => {
 
   const clean = (s) => s.trim().toLowerCase().replace(/\s+/g, " ");
   function suggest() {
-    const q = clean(input.value), sub = q.startsWith("tegel");
-    items = COMMANDS.filter((c) => (sub ? c.sub : !c.sub) && c.name.startsWith(q));
-    // "vulkaan" typen terwijl dat alleen als tegel bestaat: dan toch de tegel aanbieden
-    if (!sub && q) items.push(...COMMANDS.filter((c) => c.sub && c.name.slice(6).startsWith(q)));
+    const q = clean(input.value), raw = input.value.trimStart().toLowerCase();
+    const parent = COMMANDS.find((c) => c.subs && raw.startsWith(`${c.name} `)); // "gooi " = kies een getal
+    items = (parent?.subs ?? COMMANDS).filter((c) => c.name.startsWith(q));
+    // "hout" typen: dan de tegel aanbieden
+    if (!parent && q) items.push(...COMMANDS.flatMap((c) => c.subs ?? []).filter((c) => c.arg.startsWith(q)));
     pickAt = Math.max(0, Math.min(pickAt, items.length - 1));
     const from = Math.max(0, Math.min(pickAt - ROWS + 1, items.length - ROWS)); // hooguit ROWS regels, de keuze blijft in beeld
     rows.replaceChildren(...items.slice(from, from + ROWS).map((c, k) => {
@@ -262,10 +366,11 @@ const TestConsole = (() => {
   function onKey(e) {
     e.stopPropagation(); // sneltoetsen van het bord doen niet mee
     if (e.key === "Escape") { e.preventDefault(); close(); }
-    else if (e.key === "Enter") { e.preventDefault(); if (!e.repeat) enter(); }
+    else if (e.key === "Enter") { e.preventDefault(); if (!e.repeat && all.hidden) enter(); }
     else if (e.key === "Tab") { e.preventDefault(); if (items[pickAt]) fill(items[pickAt].name + (items[pickAt].fill ? " " : "")); }
     else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
       e.preventDefault();
+      showAll(false);
       const d = e.key === "ArrowUp" ? -1 : 1;
       // Lege balk (of al aan het bladeren) + omhoog = vorige opdracht
       if (past.length && ((d < 0 && !input.value) || pastAt < past.length)) {

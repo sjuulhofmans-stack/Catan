@@ -12,7 +12,7 @@
   color: #f3e3c0;
 }
 .tc-input {
-  display: block; width: 100%;
+  flex: 1; min-width: 0;
   padding: 0.4em 0.6em;
   font: 600 1.5em / 1.2 Consolas, "Cascadia Mono", monospace;
   color: #fff3d6; background: #150b07;
@@ -20,6 +20,17 @@
 }
 .tc-input:focus { outline: 2px solid #ffd166; outline-offset: 0; }
 .tc-input::placeholder { color: #a08a68; }
+.tc-line { display: flex; gap: 0.5em; }
+.tc-box button { font: inherit; font-weight: 700; color: #ffd166; background: #3d2418; border: 1px solid #8a6a2e; border-radius: 0.4em; cursor: pointer; }
+.tc-box button:hover { background: #5c3820; }
+.tc-all-btn { flex: none; padding: 0 1em; }
+.tc-box .tc-all-btn[aria-expanded="true"] { background: #ffd166; color: #2a1710; }
+/* Knop "Alles": alle opdrachten bij elkaar */
+.tc-all { display: grid; grid-template-columns: auto 1fr; gap: 0.5em 0.9em; align-items: baseline; margin: 0.7em 0; }
+.tc-all[hidden], .tc-rows[hidden] { display: none; }
+.tc-all > b { padding-left: 0.4em; font-size: 0.9em; color: #c9b48c; }
+.tc-all > div { display: flex; flex-wrap: wrap; gap: 0.3em; }
+.tc-all button { padding: 0.15em 0.6em; }
 .tc-rows { list-style: none; margin: 0.5em 0; padding: 0; }
 .tc-rows li { display: flex; gap: 1em; align-items: baseline; padding: 0.3em 0.7em; border-radius: 0.4em; cursor: pointer; }
 .tc-rows li:hover { background: #3d2418; }
