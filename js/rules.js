@@ -6,7 +6,6 @@
 //   bb, phase, turn        uitbreiding aan? · fase · nummer van deze beurt (stukken onthouden in `turn` wanneer ze kwamen)
 //   setup                  opbouw: { dorp, stad, ways } wat er deze beurt moet komen, anders null
 //   edges, edge(id)        alle randen { id, a, b }, ook in zee
-//   openSea(e)             rand zonder tegel ernaast (telt niet voor de afstandsregel)
 //   seaEdge(e), landEdge(e)  waar een boot, waar een straat mag (kust = allebei; mist telt als zee)
 //   land(vid)              hoekpunt aan land (niet alleen mist of zee)
 //   volcanoAt, pirateAt, roverAt(vid)  hoekpunt aan een vulkaan, het vak van de zeerover, de tegel van de struikrover
@@ -57,10 +56,12 @@ const Rules = (() => {
     });
   }
 
-  // Boot aan het open einde van een vaarroute: aan een van zijn hoekpunten geen eigen dorp/stad en geen andere eigen boot
-  const openEnd = (S, e, seat) => [e.a, e.b].some((vid) => S.build(vid)?.seat !== seat && !ownEdgesAt(S, vid, seat, "boot", e.id).length);
-  // Straat of boot die aan één kant open is (Gezant): daar geen eigen dorp/stad, straat of boot
-  const wayOpen = (S, e, seat) => [e.a, e.b].some((vid) => S.build(vid)?.seat !== seat && !ownEdgesAt(S, vid, seat, null, e.id).length);
+  // Eigen dorp, stad of ridder op een hoekpunt: daar is een straat of boot niet open (anders staat de ridder straks los)
+  const heldBy = (S, vid, seat) => S.build(vid)?.seat === seat || S.knight(vid)?.seat === seat;
+  // Boot aan het open einde van een vaarroute: aan een van zijn hoekpunten niets van zichzelf en geen andere eigen boot
+  const openEnd = (S, e, seat) => [e.a, e.b].some((vid) => !heldBy(S, vid, seat) && !ownEdgesAt(S, vid, seat, "boot", e.id).length);
+  // Straat of boot die aan één kant open is (Gezant): daar niets van zichzelf, ook geen andere straat of boot
+  const wayOpen = (S, e, seat) => [e.a, e.b].some((vid) => !heldBy(S, vid, seat) && !ownEdgesAt(S, vid, seat, null, e.id).length);
   // Rand van het vak van de zeerover: daar geen boot bouwen of verzetten
   const pirateBlocks = (S, e) => S.pirateAt(e.a) && S.pirateAt(e.b);
 
@@ -86,9 +87,9 @@ const Rules = (() => {
       if (have?.kind === kind) return `Daar staat al ${NAMES[kind]}`;
     }
     if (count(S, seat, kind) >= MAX[kind]) return `${S.name(seat)} heeft geen ${PLURAL[kind]} meer (max. ${MAX[kind]})`;
-    // Afstandsregel: geen dorp direct naast een ander dorp of een stad (van wie dan ook)
+    // Afstandsregel: geen dorp direct naast een ander dorp of een stad (van wie dan ook), ook niet over een rand in zee
     if (newTown && !have) {
-      const close = S.edges.filter((e) => !S.openSea(e) && (e.a === id || e.b === id)).map((e) => S.build(e.a === id ? e.b : e.a)).find(isTown);
+      const close = S.edges.filter((e) => e.a === id || e.b === id).map((e) => S.build(e.a === id ? e.b : e.a)).find(isTown);
       if (close) return `Te dicht bij ${close.kind === "stad" ? "de stad" : "het dorp"} van ${S.name(close.seat)}: minstens één rand ertussen`;
     }
     if (setup) return setupBuild(S, { kind, id, seat, isEdge, have });
@@ -145,7 +146,46 @@ const Rules = (() => {
     return null;
   }
 
-  // Weghalen: alleen wat deze beurt gebouwd is en nog niets in gang heeft gezet
+  // Eigen straten en boten die (via stukken van dezelfde soort) aan een eigen dorp of stad vastzitten
+  function anchored(S, seat) {
+    const own = S.edges.filter((e) => { const b = S.build(e.id); return b && b.seat === seat; });
+    const found = new Set();
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const e of own) {
+        if (found.has(e.id)) continue;
+        const kind = S.build(e.id).kind;
+        if (![e.a, e.b].some((vid) => S.build(vid)?.seat === seat
+          || (!foreignAt(S, vid, seat) && ownEdgesAt(S, vid, seat, kind, e.id).some((x) => found.has(x.id))))) continue;
+        found.add(e.id);
+        grew = true;
+      }
+    }
+    return found;
+  }
+
+  // Zou er iets los komen te liggen als stuk `id` weggaat? Alleen wat nu wel vastzit telt.
+  function holdsOthers(S, id, seat) {
+    const after = { ...S, build: (x) => (x === id ? undefined : S.build(x)) };
+    const was = anchored(S, seat), still = anchored(after, seat);
+    for (const e of S.edges) {
+      const b = S.build(e.id);
+      if (!b || b.seat !== seat || e.id === id) continue;
+      if (was.has(e.id) && !still.has(e.id)) return true;
+      if (connects(S, e, seat, b.kind) && !connects(after, e, seat, b.kind)) return true;
+    }
+    const e = S.edge(id);
+    if (!e) return false;
+    return [e.a, e.b].some((vid) => {
+      if (ownEdgesAt(after, vid, seat).length) return false;
+      if (S.knight(vid)?.seat === seat) return true;
+      // Een dorp van een eerdere beurt lag er al voordat deze straat kwam, dat mag dus zonder
+      const town = S.build(vid);
+      return isTown(town) && town.seat === seat && (town.from ?? town).turn === S.turn;
+    });
+  }
+
+  // Weghalen: alleen wat deze beurt gebouwd is, nog niets in gang heeft gezet en niets anders vasthoudt
   function remove(S, { id, seat }) {
     const b = S.build(id);
     if (!b) return "Daar staat niets";
@@ -154,6 +194,8 @@ const Rules = (() => {
     if (b.explored) return `Deze ${NAMES[b.kind].replace("een ", "")} heeft mist ontdekt en blijft liggen`;
     if (b.found) return "Deze boot heeft een schat gevonden en blijft liggen";
     if (S.metro(id)) return "Op deze stad staat een metropool: gebruik Terug";
+    // In de opbouw gaat de straat vanzelf mee met zijn dorp, en een stad wordt eerst weer het dorp dat er stond
+    if (!S.setup && !b.from && holdsOthers(S, id, seat)) return "Haal eerst weg wat eraan vastzit";
     return null;
   }
 

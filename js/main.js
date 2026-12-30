@@ -244,7 +244,7 @@ function sendBoardToHost() {
         const n = e.tileIds.filter((id) => model.tiles.find((t) => t.id === id)?.terrain !== Board.MIST).length;
         return { id: e.id, a: e.a, b: e.b, ...(n === 0 ? { sea: true } : n === 1 ? { coast: true } : {}) };
       }),
-      ...(model.seaEdges ?? []).map((e) => ({ id: e.id, a: e.a, b: e.b, sea: true, open: true })), // open: geen tegel ernaast
+      ...(model.seaEdges ?? []).map((e) => ({ id: e.id, a: e.a, b: e.b, sea: true })),
     ],
     players: cfg ? cfg.players.map((p) => ({ seat: p.seat, name: p.name, color: p.color })) : [],
     host: cfg?.host ?? null,
@@ -403,7 +403,7 @@ function rulesView() {
   return {
     bb: isBB(), phase, turn: turnSerial, setup: phase === "setup" ? setupNeed() : null,
     edges: allEdges(), edge: edgeById,
-    openSea: (e) => Boolean(e.sea), seaEdge: isSeaEdge, landEdge: isLandEdge, land: isLandVertex,
+    seaEdge: isSeaEdge, landEdge: isLandEdge, land: isLandVertex,
     volcanoAt: (vid) => Volcano.touches(model, vertexById(vid)),
     pirateAt: (vid) => (chained ??= Pirate.hex ? Pirate.vertexIds() : []).includes(vid),
     roverAt: (vid) => Rover.tile != null && Boolean(vertexById(vid)?.tileIds.includes(Rover.tile)),
@@ -515,7 +515,7 @@ function handleHostMessage(msg) {
     const err = Rules.remove(rulesView(), { id: msg.id, seat: cur?.seat });
     if (err) { rejectHost(err); return; }
     if (b.free) treasureRoads++; // gratis straat van een schat: weer open
-    // Stad van deze beurt op een ouder dorp: weer dat dorp
+    // Stad: weer het dorp dat er stond (is dat ook van deze beurt, dan kan het daarna nog weg)
     setBuild(msg.id, b.kind === "stad" && b.from ? b.from : null);
     // Dorp of stad uit de opbouw weg: de straat die eraan vastzat ook
     if (inSetup && (b.kind === "dorp" || b.kind === "stad")) {
@@ -534,7 +534,7 @@ function handleHostMessage(msg) {
     const err = Rules.build(rulesView(), { kind: msg.kind, id: msg.id, seat: cur.seat });
     if (err) { rejectHost(err); return; }
     const value = { kind: msg.kind, seat: cur.seat, turn: turnSerial }; // turn: weghalen kan alleen in deze beurt
-    if (msg.kind === "stad" && have && have.turn !== turnSerial) value.from = have; // ouder dorp: bij weghalen komt het terug
+    if (msg.kind === "stad" && have) value.from = have; // bij weghalen komt eerst het dorp terug
     if (have?.second) value.second = true;
     if (inSetup) {
       value.setupTurn = setupPos;

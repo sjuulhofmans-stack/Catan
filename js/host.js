@@ -1129,7 +1129,7 @@ function rulesView() {
     bb: expansion === "bb", phase, turn: turnNo,
     setup: phase === "setup" ? { dorp: setup?.needDorp ?? setup?.need ?? 0, stad: setup?.needStad ?? 0, ways: setup?.need ?? 0 } : null,
     edges: board.edges, edge: (id) => eById.get(id),
-    openSea: (e) => Boolean(e.open), seaEdge: (e) => Boolean(e.sea || e.coast), landEdge: (e) => !e.sea,
+    seaEdge: (e) => Boolean(e.sea || e.coast), landEdge: (e) => !e.sea,
     land: (vid) => { const v = vById.get(vid); return Boolean(v) && !v.sea; },
     volcanoAt: (vid) => Boolean(vById.get(vid)?.t?.some((id) => tileOf(id)?.terrain === "vulkaan")),
     pirateAt: pirateNear,
