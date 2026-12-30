@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <title>Tests: bouwregels</title>
+  <style>
+    body { margin: 0; padding: 24px; background: #1d1512; color: #f1e6d2; font: 16px/1.5 system-ui, "Segoe UI", sans-serif; }
+    h1 { margin: 0 0 4px; font-size: 24px; }
+    h2 { margin: 20px 0 4px; font-size: 16px; color: #d9b25a; }
+    #sum { font-size: 18px; font-weight: 700; }
+    .ok::before { content: "✓ "; color: #6fcf7f; }
+    .bad { color: #ff9a8a; font-weight: 700; }
+    .bad::before { content: "✗ "; }
+  </style>
+</head>
+<body>
+  <h1>Bouwregels (js/rules.js)</h1>
+  <div id="sum"></div>
+  <div id="out"></div>
+  <!-- Geen ?v=: deze pagina is alleen voor onszelf, open hem met een dubbelklik -->
+  <script src="js/hex.js"></script>
+  <script src="js/board.js"></script>
+  <script src="js/rules.js"></script>
+  <script src="js/rules-test.js"></script>
+</body>
+</html>

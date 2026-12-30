@@ -1,0 +1,162 @@
+// Tests voor de bouwregels (js/rules.js). Open tests.html met een dubbelklik: groen = goed, rood = de regel doet iets anders.
+// Nieuwe regel of een fout gevonden? Zet er hier een regel bij: test("wat er moet gebeuren", uitkomst, "deel van de melding")
+// of zonder derde argument als het gewoon mag.
+//
+// Het echte standaardbord; plekken worden op naam gezocht: V[0], V[1], ... is een wandeling langs hoekpunten in het
+// binnenland met de randen E[0] (van V[0] naar V[1]), E[1], ... De kust gaat net zo met C[] en K[].
+(() => {
+  const model = Board.createModel();
+  const edges = [...model.edges, ...model.seaEdges];
+  const vertex = new Map([...model.vertices, ...model.seaVertices].map((v) => [v.id, v]));
+  const edge = new Map(edges.map((e) => [e.id, e]));
+  const other = (e, v) => (e.a === v ? e.b : e.a);
+  const at = (v, list) => list.filter((e) => e.a === v || e.b === v);
+
+  // Wandeling van n randen uit `list` vanaf hoekpunt v, zonder ergens twee keer te komen
+  function walk(v, list, n, V = [v], E = []) {
+    if (E.length === n) return { V, E };
+    for (const e of at(v, list)) {
+      const w = other(e, v);
+      if (V.includes(w)) continue;
+      const r = walk(w, list, n, [...V, w], [...E, e.id]);
+      if (r) return r;
+    }
+    return null;
+  }
+  const inland = model.edges.filter((e) => e.tileIds.length === 2), coast = model.edges.filter((e) => e.tileIds.length === 1);
+  const middle = model.vertices.find((v) => v.tileIds.length === 3 && v.tileIds.includes("0,0"));
+  const { V, E } = walk(middle.id, inland, 5);
+  const { V: C, E: K } = walk(coast[0].a, coast, 6);
+  const branch = at(V[1], inland).find((e) => !E.includes(e.id)).id; // zijtak bij V[1]
+  const open = model.seaEdges[0].id;                                 // rand in open zee
+
+  // ---------- Een stand maken ----------
+  const NAMES = { a: "Anna", b: "Bram" };
+  function stand({ builds = {}, knights = {}, ...rest } = {}) {
+    const B = new Map(Object.entries(builds)), K2 = new Map(Object.entries(knights));
+    return { bb: true, phase: "rolled", turn: 5, setup: null, edges, edge: (id) => edge.get(id),
+      openSea: (e) => Boolean(e.sea), seaEdge: (e) => e.sea || e.tileIds.length < 2, landEdge: (e) => !e.sea,
+      land: (v) => vertex.get(v)?.tileIds.length > 0, volcanoAt: () => false, pirateAt: () => false, roverAt: () => false,
+      build: (id) => B.get(id), builds: () => [...B.values()], knight: (id) => K2.get(id), knights: () => [...K2.values()],
+      pending: null, roverBusy: false, shipMoved: false, metro: () => false, politics: () => 0, name: (s) => NAMES[s], ...rest };
+  }
+  const p = (kind, seat = "a", more = {}) => ({ kind, seat, turn: 1, ...more }); // stuk uit een eerdere beurt
+  const k = (l, seat = "a", more = {}) => ({ seat, l, a: true, turn: 1, ...more });
+  const list = (n, kind, more) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`los${i}`, p(kind, "a", more)]));
+
+  let good = 0, bad = 0;
+  const line = (cls, text) => { const d = document.createElement(cls === "h2" ? "h2" : "div"); if (cls !== "h2") d.className = cls; d.textContent = text; document.getElementById("out").append(d); };
+  function test(name, got, want = null) {
+    const ok = want === null ? got === null : typeof got === "string" && got.includes(want);
+    ok ? good++ : bad++;
+    line(ok ? "ok" : "bad", ok ? name : `${name}: verwacht ${want === null ? "mag" : `"${want}"`}, kreeg ${got === null ? "mag" : `"${got}"`}`);
+  }
+  const build = (s, kind, id, seat = "a") => Rules.build(stand(s), { kind, id, seat });
+  const knight = (s, action, id, to, target) => Rules.knight(stand(s), { action, id, to, target, seat: "a" });
+
+  // ---------- Straat ----------
+  line("h2", "Straat");
+  test("aan een eigen dorp", build({ builds: { [V[0]]: p("dorp") } }, "straat", E[0]));
+  test("aan een eigen straat", build({ builds: { [E[0]]: p("straat") } }, "straat", E[1]));
+  test("los op het bord mag niet", build({}, "straat", E[0]), "aansluiten");
+  test("een dorp van een ander onderbreekt", build({ builds: { [E[0]]: p("straat"), [V[1]]: p("dorp", "b") } }, "straat", E[1]), "aansluiten");
+  test("een ridder van een ander onderbreekt", build({ builds: { [E[0]]: p("straat") }, knights: { [V[1]]: k(1, "b") } }, "straat", E[1]), "aansluiten");
+  test("een eigen ridder onderbreekt niet", build({ builds: { [E[0]]: p("straat") }, knights: { [V[1]]: k(1) } }, "straat", E[1]));
+  test("niet direct aan een eigen boot", build({ builds: { [K[0]]: p("boot") } }, "straat", K[1]), "aansluiten");
+  test("niet in open zee", build({}, "straat", open), "op het land");
+  test("niet op een andere straat", build({ builds: { [E[0]]: p("straat", "b") } }, "straat", E[0]), "Bram");
+  test("dertien is het maximum", build({ builds: { [V[0]]: p("dorp"), ...list(13, "straat") } }, "straat", E[0]), "geen straten meer");
+
+  line("h2", "Dorp en stad");
+  test("aan een eigen straat", build({ builds: { [E[0]]: p("straat") } }, "dorp", V[0]));
+  test("aan een eigen boot", build({ builds: { [K[0]]: p("boot") } }, "dorp", C[0]));
+  test("zonder eigen straat niet", build({ builds: { [E[0]]: p("straat", "b") } }, "dorp", V[0]), "eigen straat of boot");
+  test("niet naast een dorp van een ander", build({ builds: { [E[0]]: p("straat"), [V[1]]: p("dorp", "b") } }, "dorp", V[0]), "Te dicht bij het dorp van Bram");
+  test("niet naast een eigen stad", build({ builds: { [E[0]]: p("straat"), [V[1]]: p("stad") } }, "dorp", V[0]), "Te dicht bij de stad");
+  test("twee randen verder wel", build({ builds: { [E[0]]: p("straat"), [E[1]]: p("straat"), [V[2]]: p("dorp") } }, "dorp", V[0]));
+  test("niet op een ridder", build({ builds: { [E[0]]: p("straat") }, knights: { [V[0]]: k(1) } }, "dorp", V[0]), "ridder");
+  test("niet onder de mist", build({ builds: { [E[0]]: p("straat") }, land: () => false }, "dorp", V[0]), "mist");
+  test("na de opbouw wel aan de vulkaan", build({ builds: { [E[0]]: p("straat") }, volcanoAt: () => true }, "dorp", V[0]));
+  test("stad op een eigen dorp", build({ builds: { [V[0]]: p("dorp") } }, "stad", V[0]));
+  test("stad niet op een lege plek", build({ builds: { [E[0]]: p("straat") } }, "stad", V[0]), "eigen dorp");
+  test("stad niet op andermans dorp", build({ builds: { [V[0]]: p("dorp", "b") } }, "stad", V[0]), "Bram");
+  test("vier steden is het maximum", build({ builds: { [V[0]]: p("dorp"), ...list(4, "stad") } }, "stad", V[0]), "geen steden meer");
+  test("stad mag ook als alle vijf dorpen op zijn", build({ builds: { [V[0]]: p("dorp"), ...list(4, "dorp") } }, "stad", V[0]));
+
+  line("h2", "Boot");
+  test("aan een eigen dorp aan zee", build({ builds: { [C[0]]: p("dorp") } }, "boot", K[0]));
+  test("aan een eigen boot", build({ builds: { [K[0]]: p("boot") } }, "boot", K[1]));
+  test("niet direct aan een straat", build({ builds: { [K[0]]: p("straat") } }, "boot", K[1]), "niet aan een straat");
+  test("niet in het binnenland", build({ builds: { [V[0]]: p("dorp") } }, "boot", E[0]), "in zee");
+  test("niet aan het vak van de zeerover", build({ builds: { [C[0]]: p("dorp") }, pirateAt: () => true }, "boot", K[0]), "zeerover");
+  test("één hoek aan het vak van de zeerover mag", build({ builds: { [C[0]]: p("dorp") }, pirateAt: (v) => v === C[0] }, "boot", K[0]));
+
+  line("h2", "Boot verzetten");
+  const row = { [C[0]]: p("dorp"), [K[0]]: p("boot"), [K[1]]: p("boot") }; // dorp, boot, boot
+  const move = (from, to, s = {}) => Rules.move(stand({ builds: row, ...s }), { from, to, seat: "a" });
+  test("de laatste boot van de reeks", move(K[1], at(C[1], model.seaEdges)[0]?.id ?? K[1]));
+  test("niet de middelste", move(K[0], K[2]), "open einde");
+  test("niet los van de reeks", move(K[1], K[3]), "eigen boot of een eigen dorp");
+  test("niet aan zichzelf vast", move(K[1], K[2]), "eigen boot of een eigen dorp");
+  test("één keer per beurt", move(K[1], K[2], { shipMoved: true }), "al een boot verzet");
+  test("niet een boot van deze beurt", move(K[1], K[2], { builds: { ...row, [K[1]]: p("boot", "a", { turn: 5 }) } }), "deze beurt");
+  test("niet uit de ketting van de zeerover", move(K[1], K[2], { pirateAt: (v) => v === C[1] || v === C[2] }), "ketting");
+  test("niet andermans boot", move(K[1], K[2], { builds: { [K[1]]: p("boot", "b") } }), "Anna");
+
+  line("h2", "Opbouw");
+  const now = (kind) => p(kind, "a", { turn: 5 });
+  const first = { phase: "setup", setup: { dorp: 1, stad: 0, ways: 1 } }, back = { phase: "setup", setup: { dorp: 0, stad: 1, ways: 1 } };
+  test("dorp op een lege plek", build(first, "dorp", V[0]));
+  test("maar één dorp", build({ ...first, builds: { [V[0]]: now("dorp") } }, "dorp", V[3]), "staat er al");
+  test("niet aan de vulkaan", build({ ...first, volcanoAt: () => true }, "dorp", V[0]), "vulkaan");
+  test("de afstandsregel geldt ook", build({ ...first, builds: { [V[1]]: p("dorp", "b") } }, "dorp", V[0]), "Te dicht");
+  test("eerst het dorp, dan de straat", build(first, "straat", E[0]), "Zet eerst het dorp");
+  test("straat aan het nieuwe dorp", build({ ...first, builds: { [V[0]]: now("dorp") } }, "straat", E[0]));
+  test("straat niet aan het oude dorp", build({ ...first, builds: { [V[0]]: p("dorp"), [V[3]]: now("dorp") } }, "straat", E[0]), "nieuwe dorp");
+  test("terug komt er een stad", build(back, "stad", V[0]));
+  test("terug geen dorp", build(back, "dorp", V[0]), "een stad");
+  test("laatste speler: elk zijn eigen straat", build({ phase: "setup", setup: { dorp: 1, stad: 1, ways: 2 },
+    builds: { [V[1]]: now("dorp"), [V[4]]: now("stad"), [E[0]]: now("straat") } }, "straat", branch), "moet aan");
+  test("ridders pas na de opbouw", knight(first, "build", V[0]), "na de opbouw");
+
+  line("h2", "Weghalen en muren");
+  const remove = (b, s = {}) => Rules.remove(stand({ builds: { x: b }, ...s }), { id: "x", seat: "a" });
+  test("een stuk van deze beurt", remove(now("straat")));
+  test("niet van een eerdere beurt", remove(p("straat")), "deze beurt");
+  test("niet van een ander", remove({ ...now("straat"), seat: "b" }), "Anna");
+  test("niet als er mist mee ontdekt is", remove({ ...now("boot"), explored: true }), "Deze boot heeft mist ontdekt");
+  test("niet met een metropool", remove(now("stad"), { metro: () => true }), "metropool");
+  const wall = (b, off) => Rules.wall(stand({ builds: b }), { id: "x", seat: "a", remove: off });
+  test("muur om een eigen stad", wall({ x: p("stad") }));
+  test("geen muur om een dorp", wall({ x: p("dorp") }), "om een stad");
+  test("geen tweede muur", wall({ x: p("stad", "a", { wall: 2 }) }), "al een muur");
+  test("muur van deze beurt mag weer weg", wall({ x: p("stad", "a", { wall: 5 }) }, true));
+  test("drie muren is het maximum", wall({ x: p("stad"), ...list(3, "stad", { wall: 1 }) }), "geen muren meer");
+
+  line("h2", "Ridders");
+  const road = { [E[0]]: p("straat"), [E[1]]: p("straat"), [E[2]]: p("straat") };
+  test("bouwen aan een eigen straat", knight({ builds: road }, "build", V[0]));
+  test("bouwen zonder straat niet", knight({}, "build", V[0]), "eigen straat");
+  test("twee gewone is het maximum", knight({ builds: road, knights: { x: k(1), y: k(1) } }, "build", V[0]), "geen gewone ridders meer");
+  test("verplaatsen over eigen straten", knight({ builds: road, knights: { [V[0]]: k(1) } }, "move", V[0], V[3]));
+  test("niet verder dan de straat", knight({ builds: road, knights: { [V[0]]: k(1) } }, "move", V[0], V[4]), "eigen straten");
+  test("niet langs een vreemde ridder", knight({ builds: road, knights: { [V[0]]: k(3), [V[1]]: k(1, "b") } }, "move", V[0], V[2]), "eigen straten");
+  test("een zwakkere wegduwen", knight({ builds: road, knights: { [V[0]]: k(2), [V[2]]: k(1, "b") } }, "move", V[0], V[2]));
+  test("een even sterke niet", knight({ builds: road, knights: { [V[0]]: k(2), [V[2]]: k(2, "b") } }, "move", V[0], V[2]), "zwakkere");
+  test("inactief kan niets", knight({ builds: road, knights: { [V[0]]: k(1, "a", { a: false }) } }, "move", V[0], V[2]), "actieve");
+  test("net geactiveerd kan nog niets", knight({ builds: road, knights: { [V[0]]: k(1, "a", { act: 5 }) } }, "move", V[0], V[2]), "volgende beurt");
+  test("één promotie per beurt", knight({ knights: { x: k(1, "a", { prom: 5 }) } }, "promote", "x"), "één keer");
+  test("machtig pas met politiek 3", knight({ knights: { x: k(2) } }, "promote", "x"), "politiek");
+  test("machtig met politiek 3", knight({ knights: { x: k(2) }, politics: () => 3 }, "promote", "x"));
+  test("struikrover verjagen", knight({ knights: { x: k(1) }, roverAt: () => true }, "chase", "x"));
+  test("te ver van de struikrover", knight({ knights: { x: k(1) } }, "chase", "x"), "struikrover");
+  test("zeerover verjagen", knight({ knights: { x: k(1) }, pirateAt: () => true }, "chase", "x", null, "pirate"));
+  test("eerst de weggeduwde ridder neerzetten", knight({ builds: road, pending: { seat: "b", options: [V[2]] } }, "build", V[0]), "weggeduwde ridder van Bram");
+  test("weggeduwde ridder op een vrije plek", knight({ pending: { seat: "b", options: [V[2]] } }, "relocate", null, V[2]));
+
+  const sum = document.getElementById("sum");
+  sum.className = bad ? "bad" : "ok";
+  sum.textContent = bad ? `${bad} van de ${good + bad} tests gaan fout` : `Alle ${good} tests goed`;
+  document.title = `${bad ? `✗ ${bad} fout` : "✓ goed"} · bouwregels`;
+  window.testResult = { good, bad };
+})();

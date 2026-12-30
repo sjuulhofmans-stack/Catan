@@ -79,11 +79,8 @@ const model = {};
 // Het bord houdt bij wat waar staat (hoekpunt-id of rand-id -> { kind, seat }), telt de punten
 // (dorp 1, stad 2) en laat op de projectie kort een lichtpuls zien. Het bord dwingt geen regels af.
 const BUILD_POINTS = { dorp: 1, stad: 2, straat: 0, boot: 0 };
-const BUILD_NAMES = { dorp: "een dorp", stad: "een stad", straat: "een straat", boot: "een boot" };
-// Voorraad per speler: zoveel stukken mogen tegelijk op het bord staan (een stad maakt zijn dorp weer vrij)
-const BUILD_MAX = { dorp: 5, stad: 4, straat: 13, boot: 15 };
-const BUILD_PLURAL = { dorp: "dorpen", stad: "steden", straat: "straten", boot: "boten" };
-const EDGE_KINDS = new Set(["straat", "boot"]);
+// Bouwregels, voorraad en namen staan in js/rules.js (ook voor de host)
+const { EDGE_KINDS, NAMES: BUILD_NAMES, MAX: BUILD_MAX, WALL_MAX, KNIGHT_PER_LEVEL, KNIGHT_NAMES } = Rules;
 let shipMoveTurn = -1; // turnSerial van de beurt waarin al een boot verzet is (max. 1 per beurt)
 let lastRoll = null;   // laatste worp: { red, yellow, sum, event ("schip"|"blauw"|"groen"|"geel"|null), turn }
 let gameConfig = null; // spelconfig uit de instellingen (applyConfig)
@@ -100,8 +97,7 @@ const improvements = new Map();
 // hij op staat (of null). Wie het eerst niveau 4 haalt krijgt hem; niveau 5 pakt hem af van een houder op 4.
 const metros = [null, null, null];
 let metroPending = null;      // { seat, t, options } de host kiest op welke stad de metropool komt
-// Stadsmuren: veld `wall` (turnSerial van het bouwen) op het stadsrecord in `builds`, max. 3 per speler
-const WALL_MAX = 3;
+// Stadsmuren: veld `wall` (turnSerial van het bouwen) op het stadsrecord in `builds`, max. WALL_MAX per speler
 const TRACK_LABELS = ["Handel", "Politiek", "Wetenschap"];
 const TRACK_COLORS = ["#e0a91b", "#2d63c8", "#2f8f46"]; // edelstenen in de kroon van de metropool
 const wallFall = new Set();   // steden waarvan de muur net door de Noormannen is neergehaald (renderPieces: instorten)
@@ -110,7 +106,6 @@ let merchant = null;          // koopman: { tile, seat } (1 punt voor wie hem he
 let alchemist = null;         // Goudmaker: { red, yellow, turn } de volgende worp in die beurt
 let progDraw = null;          // wie na de laatste poort mag trekken: { turn, color, seats }
 const progUsed = new Set();   // gespeelde puntenkaarten (Drukpers, Handvest: elk één keer)
-const KNIGHT_PER_LEVEL = 2; // per speler max. 2 gewone, 2 sterke en 2 machtige ridders
 let knightPending = null; // weggeduwde ridder die nog een nieuwe plek moet krijgen: { seat, k, from, options }
 let treasureRoads = 0; // schat "2 straten": zoveel straten moet de speler aan de beurt nog bouwen (js/treasures.js)
 const builds = new Map();
@@ -248,7 +243,7 @@ function sendBoardToHost() {
         const n = e.tileIds.filter((id) => model.tiles.find((t) => t.id === id)?.terrain !== Board.MIST).length;
         return { id: e.id, a: e.a, b: e.b, ...(n === 0 ? { sea: true } : n === 1 ? { coast: true } : {}) };
       }),
-      ...(model.seaEdges ?? []).map((e) => ({ id: e.id, a: e.a, b: e.b, sea: true })),
+      ...(model.seaEdges ?? []).map((e) => ({ id: e.id, a: e.a, b: e.b, sea: true, open: true })), // open: geen tegel ernaast
     ],
     players: cfg ? cfg.players.map((p) => ({ seat: p.seat, name: p.name, color: p.color })) : [],
     host: cfg?.host ?? null,
@@ -365,48 +360,26 @@ const isLandEdge = (e) => !e.sea && landCount(e.tileIds) > 0;
 // Misttegels die tegen rand e liggen (een boot of straat daar ontdekt ze)
 const mistAt = (e) => (e.sea ? [] : e.tileIds.filter(isMistTile));
 
-// Eigen stukken van soort `kind` aan hoekpunt vid (zonder de rand `except`)
-function ownEdgesAt(vid, seat, kind, except = null) {
-  return allEdges().filter((e) => e.id !== except && (e.a === vid || e.b === vid))
-    .filter((e) => { const b = builds.get(e.id); return b && b.kind === kind && b.seat === seat; });
+// De stand zoals js/rules.js hem nodig heeft (uitleg van de velden staat daar)
+function rulesView() {
+  let chained = null; // hoekpunten van het vak van de zeerover, pas opzoeken als een regel erom vraagt
+  return {
+    bb: isBB(), phase, turn: turnSerial, setup: phase === "setup" ? setupNeed() : null,
+    edges: allEdges(), edge: edgeById,
+    openSea: (e) => Boolean(e.sea), seaEdge: isSeaEdge, landEdge: isLandEdge, land: isLandVertex,
+    volcanoAt: (vid) => Volcano.touches(model, vertexById(vid)),
+    pirateAt: (vid) => (chained ??= Pirate.hex ? Pirate.vertexIds() : []).includes(vid),
+    roverAt: (vid) => Rover.tile != null && Boolean(vertexById(vid)?.tileIds.includes(Rover.tile)),
+    build: (id) => builds.get(id), builds: () => [...builds.values()],
+    knight: (id) => knights.get(id), knights: () => [...knights.values()], pending: knightPending,
+    roverBusy: Rover.choosing || Pirate.choosing, shipMoved: shipMoveTurn === turnSerial,
+    metro: (id) => metros.includes(id), politics: (seat) => improvements.get(seat)?.[1] ?? 0,
+    name: (seat) => playerBySeat(seat)?.name ?? "?",
+  };
 }
-// Eigen straten aan hoekpunt vid (zonder de rand `except`)
-const ownRoadsAt = (vid, seat, except = null) => ownEdgesAt(vid, seat, "straat", except);
-const ownShipsAt = (vid, seat, except = null) => ownEdgesAt(vid, seat, "boot", except);
-
+const ownShipsAt = (vid, seat, except = null) => Rules.ownEdgesAt(rulesView(), vid, seat, "boot", except);
 // Ridder van een ander op hoekpunt vid: onderbreekt straten en boten, net als andermans dorp of stad
 const foreignKnight = (vid, seat) => { const k = knights.get(vid); return Boolean(k && k.seat !== seat); };
-
-// Sluit boot op rand `edge` aan? Via een eigen dorp/stad of een eigen boot (nooit direct op een straat:
-// straat en boot sluiten alleen via een dorp of stad op elkaar aan). Andermans dorp/stad onderbreekt.
-function shipConnects(edge, seat, except = null) {
-  return [edge.a, edge.b].some((vid) => {
-    const b = builds.get(vid);
-    if (b && b.seat === seat) return true;
-    if ((b && b.seat !== seat) || foreignKnight(vid, seat)) return false;
-    return ownShipsAt(vid, seat, except ?? edge.id).filter((e) => e.id !== edge.id).length > 0;
-  });
-}
-
-// Boot aan het open einde van een vaarroute: aan een van zijn hoekpunten staat geen eigen dorp/stad
-// en ligt geen andere eigen boot (alleen die mag verzet worden)
-function shipIsOpenEnd(edge, seat) {
-  return [edge.a, edge.b].some((vid) => {
-    const b = builds.get(vid);
-    if (b && b.seat === seat) return false;
-    return ownShipsAt(vid, seat, edge.id).length === 0;
-  });
-}
-
-// Sluit rand `edge` aan op het eigen wegennet van `seat`?
-function roadConnects(edge, seat) {
-  return [edge.a, edge.b].some((vid) => {
-    const b = builds.get(vid);
-    if (b && b.seat === seat) return true;   // eigen dorp of stad
-    if ((b && b.seat !== seat) || foreignKnight(vid, seat)) return false;  // dorp/stad/ridder van een ander onderbreekt de weg
-    return ownRoadsAt(vid, seat, edge.id).length > 0;
-  });
-}
 
 const edgeTouches = (edgeId, vertexId) => {
   const e = edgeById(edgeId);
@@ -487,21 +460,9 @@ function handleHostMessage(msg) {
   } else if (msg.type === "wall") {
     if (!handleWall(msg, cur)) return;
   } else if (msg.type === "move") {
-    // Boot verzetten: max. één per beurt, een boot aan het open einde van een vaarroute,
-    // niet een die deze beurt gebouwd is; de nieuwe plek volgt de gewone regels voor een boot.
-    if (inSetup || (phase !== "roll" && phase !== "rolled")) { rejectHost("Boten verzetten kan pas na de opbouw"); return; }
+    const err = Rules.move(rulesView(), { from: msg.from, to: msg.to, seat: cur?.seat });
+    if (err) { rejectHost(err); return; }
     const b = builds.get(msg.from), from = edgeById(msg.from), to = edgeById(msg.to);
-    if (!b || b.kind !== "boot" || !from) { rejectHost("Kies eerst een eigen boot"); return; }
-    if (b.seat !== cur?.seat) { rejectHost(`Alleen boten van ${cur?.name} (aan de beurt)`); return; }
-    if (shipMoveTurn === turnSerial) { rejectHost("Er is deze beurt al een boot verzet"); return; }
-    if (b.turn === turnSerial) { rejectHost("Een boot van deze beurt mag nog niet verzet worden"); return; }
-    if (!shipIsOpenEnd(from, cur.seat)) { rejectHost("Alleen een boot aan het open einde van een vaarroute"); return; }
-    if (!to || to.id === from.id) { rejectHost("Kies een nieuwe plek voor de boot"); return; }
-    if (builds.get(to.id)) { rejectHost(`Daar ligt al ${BUILD_NAMES[builds.get(to.id).kind]}`); return; }
-    if (!isSeaEdge(to)) { rejectHost("Een boot komt op een rand aan of in zee"); return; }
-    if (pirateBlocks(from)) { rejectHost("Deze boot ligt aan de ketting van de zeerover en kan niet verzet worden"); return; }
-    if (pirateBlocks(to)) { rejectHost("De zeerover blokkeert die rand"); return; }
-    if (!shipConnects(to, cur.seat, from.id)) { rejectHost("De boot moet aan een eigen boot of een eigen dorp/stad aan zee komen"); return; }
     builds.delete(from.id);
     builds.set(to.id, { ...b, moved: turnSerial });
     buildHistory.push({ id: to.id, prev: null, turn: turnSerial, also: { id: from.id, prev: b } });
@@ -513,13 +474,8 @@ function handleHostMessage(msg) {
   } else if (msg.type === "remove") {
     const b = builds.get(msg.id);
     if (!b) return;
-    if (b.seat !== cur?.seat) { rejectHost(`Alleen stukken van ${cur?.name} (aan de beurt)`); return; }
-    if (inSetup && b.setupTurn !== setupPos) { rejectHost("In de opbouw alleen stukken van deze beurt"); return; }
-    // Alleen wat deze beurt gebouwd is; stukken van eerdere beurten blijven staan
-    if (b.turn !== turnSerial) { rejectHost("Alleen stukken die deze beurt gebouwd zijn"); return; }
-    if (b.explored) { rejectHost(`Deze ${BUILD_NAMES[b.kind].replace(/^(een|de) /, "")} heeft mist ontdekt en blijft liggen`); return; }
-    if (b.found) { rejectHost("Deze boot heeft een schat gevonden en blijft liggen"); return; }
-    if (metros.includes(msg.id)) { rejectHost("Op deze stad staat een metropool: gebruik Terug"); return; }
+    const err = Rules.remove(rulesView(), { id: msg.id, seat: cur?.seat });
+    if (err) { rejectHost(err); return; }
     if (b.free) treasureRoads++; // gratis straat van een schat: weer open
     // Stad van deze beurt op een ouder dorp: weer dat dorp
     setBuild(msg.id, b.kind === "stad" && b.from ? b.from : null);
@@ -537,91 +493,18 @@ function handleHostMessage(msg) {
     const spot = isEdge ? edgeById(msg.id) : model.vertices.find((v) => v.id === msg.id);
     if (!spot || !(msg.kind in BUILD_POINTS)) return;
     const have = builds.get(msg.id);
-    const setupCity = inSetup && msg.kind === "stad"; // Burchten en Barbaren: stad uit de opbouw komt op een lege plek
-    if (have && have.seat !== cur.seat) {
-      rejectHost(`Daar staat al iets van ${cfg.players.find((x) => x.seat === have.seat)?.name}`);
-      return;
-    }
-    // Een rand heeft een straat óf een boot
-    if (isEdge && have) { rejectHost(`Daar ligt al ${BUILD_NAMES[have.kind]}`); return; }
-    // Op een hoekpunt met een ridder kan geen dorp of stad (eerst de ridder verplaatsen)
-    if (!isEdge && knights.has(msg.id)) { rejectHost("Daar staat een ridder"); return; }
-    if (msg.kind === "boot" && !isSeaEdge(spot)) { rejectHost("Een boot komt op een rand aan of in zee"); return; }
-    if (msg.kind === "boot" && pirateBlocks(spot)) { rejectHost("De zeerover blokkeert die rand: daar geen boot"); return; }
-    if (msg.kind === "straat" && !isLandEdge(spot)) { rejectHost("Een straat komt op het land (of langs de kust)"); return; }
-    if ((msg.kind === "dorp" || setupCity) && !landCount(spot.tileIds)) { rejectHost("Onder de mist ligt nog niets: eerst ontdekken"); return; }
-    // Vulkaan: in de opbouw geen dorp of stad op een hoek van de vulkaan (later mag het, op eigen risico)
-    if (inSetup && (msg.kind === "dorp" || msg.kind === "stad") && Volcano.touches(model, spot)) { rejectHost("In de opbouw niet op een hoek van de vulkaan"); return; }
-    if (msg.kind === "stad" && !setupCity && have?.kind !== "dorp") { rejectHost("Een stad komt op een eigen dorp"); return; }
-    if (msg.kind === "dorp" && have?.kind === "stad") { rejectHost("Een stad kan geen dorp meer worden"); return; }
-    if (have && have.kind === msg.kind) { rejectHost(`Daar staat al ${BUILD_NAMES[msg.kind]}`); return; }
-    // Voorraad: max. 5 dorpen, 4 steden, 13 straten tegelijk op het bord
-    const inUse = [...builds.values()].filter((b) => b.seat === cur.seat && b.kind === msg.kind).length;
-    if (inUse >= BUILD_MAX[msg.kind]) {
-      rejectHost(`${cur.name} heeft geen ${BUILD_PLURAL[msg.kind]} meer (max. ${BUILD_MAX[msg.kind]})`);
-      return;
-    }
-    // Afstandsregel: geen dorp direct naast een ander dorp of een stad (van wie dan ook)
-    if ((msg.kind === "dorp" || setupCity) && !have) {
-      const close = model.edges
-        .filter((e) => e.a === msg.id || e.b === msg.id)
-        .map((e) => builds.get(e.a === msg.id ? e.b : e.a))
-        .find((b) => b && b.kind !== "straat");
-      if (close) {
-        const who = cfg.players.find((x) => x.seat === close.seat)?.name;
-        rejectHost(`Te dicht bij ${close.kind === "stad" ? "de stad" : "het dorp"} van ${who}: minstens één rand ertussen`);
-        return;
-      }
-    }
+    const err = Rules.build(rulesView(), { kind: msg.kind, id: msg.id, seat: cur.seat });
+    if (err) { rejectHost(err); return; }
     const value = { kind: msg.kind, seat: cur.seat, turn: turnSerial }; // turn: weghalen kan alleen in deze beurt
     if (msg.kind === "stad" && have && have.turn !== turnSerial) value.from = have; // ouder dorp: bij weghalen komt het terug
     if (have?.second) value.second = true;
-    // Gewoon spel: alles moet aansluiten op het eigen wegennet
-    //   straat: een van de twee hoekpunten heeft een eigen dorp/stad, of een eigen straat zonder dat daar
-    //           een dorp/stad van een ander tussen staat (andermans dorp onderbreekt je weg)
-    //   dorp:   aan een eigen straat (plus de afstandsregel hierboven)
-    if (!inSetup && !have) {
-      if (msg.kind === "straat" && !roadConnects(spot, cur.seat)) {
-        rejectHost("Een straat moet aansluiten op een eigen straat, dorp of stad");
-        return;
-      }
-      //   boot:   vanaf een eigen dorp/stad aan zee of aan een eigen boot (niet vanaf een straat)
-      if (msg.kind === "boot" && !shipConnects(spot, cur.seat)) {
-        rejectHost("Een boot moet aan een eigen dorp of stad aan zee liggen, of aan een eigen boot (niet aan een straat)");
-        return;
-      }
-      if (msg.kind === "dorp" && !ownRoadsAt(msg.id, cur.seat).length && !ownShipsAt(msg.id, cur.seat).length) {
-        rejectHost("Een dorp moet aan een eigen straat of boot liggen");
-        return;
-      }
-    }
     if (inSetup) {
-      // Basis: alleen dorpen. Burchten en Barbaren: heen een dorp, terug een stad (setupNeed)
-      const need = setupNeed();
-      if (msg.kind === "stad" && !need.stad) { rejectHost(isBB() ? "Deze opbouwbeurt zet je een dorp" : "In de opbouw alleen dorpen, straten en boten"); return; }
-      if (msg.kind === "dorp" && !need.dorp) { rejectHost("Deze opbouwbeurt zet je een stad (kies Stad)"); return; }
-      if (have) { rejectHost("Daar staat al iets"); return; }
-      // Per dorp/stad een straat óf een boot (boot alleen als het aan zee staat)
-      const dorpen = setupPieces("dorp"), steden = setupPieces("stad"), towns = [...dorpen, ...steden], straten = setupWays();
-      if (msg.kind === "dorp" && dorpen.length >= need.dorp) { rejectHost(need.dorp === 1 ? "Het dorp staat er al" : "Beide dorpen staan er al"); return; }
-      if (msg.kind === "stad" && steden.length >= need.stad) { rejectHost("De stad staat er al"); return; }
-      if (isEdge) {
-        const wat = msg.kind === "boot" ? "boot" : "straat";
-        if (straten.length >= need.ways) { rejectHost(need.ways === 1 ? "De straat of boot ligt er al" : "Beide straten/boten liggen er al"); return; }
-        // Aan een dorp of stad van deze beurt dat nog geen straat of boot heeft
-        const free = towns.filter((d) => !straten.some((s) => edgeTouches(s, d)));
-        if (!free.some((d) => edgeTouches(msg.id, d))) {
-          const nieuw = need.dorp && need.stad ? "het nieuwe dorp of de nieuwe stad" : need.dorp ? "het nieuwe dorp" : "de nieuwe stad";
-          rejectHost(towns.length ? `De ${wat} moet aan ${nieuw} liggen` : need.dorp ? "Zet eerst het dorp" : "Zet eerst de stad");
-          return;
-        }
-      }
       value.setupTurn = setupPos;
       // Wat straks de startgrondstoffen levert: bij Burchten en Barbaren de stad, anders het tweede dorp
       // (terugweg, of het tweede van de laatste speler)
       const last = turnOrder.length - 1;
       if (isBB()) { if (msg.kind === "stad") value.second = true; }
-      else if (msg.kind === "dorp" && (setupPos > last || (setupPos === last && dorpen.length === 1))) value.second = true;
+      else if (msg.kind === "dorp" && (setupPos > last || (setupPos === last && setupPieces("dorp").length === 1))) value.second = true;
     }
     const fog = isEdge ? mistAt(spot) : [];
     if (fog.length) value.explored = true; // blijft liggen: wat ontdekt is, gaat niet terug onder de mist
@@ -653,35 +536,10 @@ function handleHostMessage(msg) {
 //                  zijn eigen wegennet, kan dat nergens dan gaat hij terug naar de voorraad
 //     verjagen:    staat de ridder aan de tegel van de struikrover, dan verzet hij de struikrover
 // Ridders van anderen onderbreken je straten en boten (zoals een dorp of stad van een ander).
-const KNIGHT_NAMES = ["", "gewone", "sterke", "machtige"];
 const knightFree = (vid) => !builds.has(vid) && !knights.has(vid);
 const isLandVertex = (vid) => { const v = model.vertices.find((x) => x.id === vid); return Boolean(v && landCount(v.tileIds)); };
-const ownWaysAt = (vid, seat) => [...ownRoadsAt(vid, seat), ...ownShipsAt(vid, seat)];
+const ownWaysAt = (vid, seat) => Rules.ownEdgesAt(rulesView(), vid, seat);
 const playerBySeat = (seat) => gameConfig?.players.find((p) => p.seat === seat);
-
-function knightCount(seat, level) {
-  let n = 0;
-  for (const k of knights.values()) if (k.seat === seat && k.l === level) n++;
-  return n;
-}
-
-// Hoekpunten die een ridder van `seat` vanaf `from` over eigen straten en boten bereikt. Een dorp, stad of
-// ridder van een ander is een eindpunt (daar kan hij wegduwen), maar hij komt er niet langs.
-function knightReach(from, seat) {
-  const own = allEdges().filter((e) => { const b = builds.get(e.id); return b && EDGE_KINDS.has(b.kind) && b.seat === seat; });
-  const seen = new Set([from]), queue = [from];
-  while (queue.length) {
-    const v = queue.shift();
-    if (v !== from && ((builds.get(v) && builds.get(v).seat !== seat) || foreignKnight(v, seat))) continue;
-    for (const e of own) {
-      if (e.a !== v && e.b !== v) continue;
-      const w = e.a === v ? e.b : e.a;
-      if (!seen.has(w)) { seen.add(w); queue.push(w); }
-    }
-  }
-  seen.delete(from);
-  return seen;
-}
 
 // Ridders veranderen en onthouden voor "Terug" (changes: [[hoekpunt-id, nieuwe waarde of null]])
 function setKnights(changes) {
@@ -690,10 +548,8 @@ function setKnights(changes) {
   for (const [id, v] of changes) v ? knights.set(id, v) : knights.delete(id);
 }
 
-// Lege hoekpunten aan het wegennet van `seat` waar een weggeduwde ridder (vanaf `from`) heen kan
-function knightRefuge(from, seat) {
-  return [...knightReach(from, seat)].filter((v) => knightFree(v) && isLandVertex(v));
-}
+// Plekken voor een weggeduwde ridder van `seat` (vanaf `from`)
+const knightRefuge = (from, seat) => Rules.refuge(rulesView(), from, seat);
 
 // Weggeduwde ridder die bij beurt eindigen nog geen plek heeft: naar de dichtstbijzijnde vrije plek
 function resolveKnightPending() {
@@ -709,109 +565,52 @@ function resolveKnightPending() {
 
 // Bericht knight { action, id, to } van de host. true = er is iets veranderd.
 function handleKnight(msg, cur) {
-  const no = (text) => { rejectHost(text); return false; };
-  if (!isBB()) return no("Ridders horen bij Burchten en Barbaren");
-  if (phase !== "roll" && phase !== "rolled") return no("Ridders pas na de opbouw");
   if (!cur) return false;
-  if (knightPending && msg.action !== "relocate") return no(`Zet eerst de weggeduwde ridder van ${playerBySeat(knightPending.seat)?.name} neer`);
-  const k = knights.get(msg.id);
-  const own = () => {
-    if (!k) return "Tik op een ridder";
-    if (k.seat !== cur.seat) return `Alleen ridders van ${cur.name} (aan de beurt)`;
-    return null;
-  };
-  switch (msg.action) {
-    case "build": {
-      if (!isLandVertex(msg.id)) return no("Een ridder komt op een hoekpunt op het land");
-      if (!knightFree(msg.id)) return no("Daar staat al iets");
-      if (!ownWaysAt(msg.id, cur.seat).length) return no("Een ridder moet aan een eigen straat staan");
-      if (knightCount(cur.seat, 1) >= KNIGHT_PER_LEVEL) return no(`${cur.name} heeft geen gewone ridders meer (max. ${KNIGHT_PER_LEVEL})`);
-      setKnights([[msg.id, { seat: cur.seat, l: 1, a: false, turn: turnSerial }]]);
-      pingBuild(msg.id, "ridder", cur.color);
+  const { action, id, to } = msg;
+  const err = Rules.knight(rulesView(), { action, id, to, target: msg.target, seat: cur.seat });
+  if (err) { rejectHost(err); return false; }
+  const k = knights.get(id);
+  switch (action) {
+    case "build":
+      setKnights([[id, { seat: cur.seat, l: 1, a: false, turn: turnSerial }]]);
+      pingBuild(id, "ridder", cur.color);
       showToast(`${cur.name} bouwt een ridder`);
-      return true;
-    }
-    case "remove": {
-      const err = own(); if (err) return no(err);
-      if (k.turn !== turnSerial) return no("Alleen een ridder die deze beurt gebouwd is");
-      setKnights([[msg.id, null]]);
-      return true;
-    }
-    case "activate": {
-      const err = own(); if (err) return no(err);
-      if (k.a) return no("Deze ridder is al actief");
-      setKnights([[msg.id, { ...k, a: true, act: turnSerial }]]);
-      pingBuild(msg.id, "ridder", cur.color);
-      return true;
-    }
-    case "promote": {
-      const err = own(); if (err) return no(err);
-      if (k.l >= 3) return no("Deze ridder is al machtig");
-      if (k.prom === turnSerial) return no("Een ridder promoveert één keer per beurt");
-      // Machtig kan pas met de burcht: politiek (blauw) niveau 3
-      if (k.l === 2 && (improvements.get(cur.seat)?.[1] ?? 0) < 3) return no("Een machtige ridder kan pas met politiek niveau 3");
-      if (knightCount(cur.seat, k.l + 1) >= KNIGHT_PER_LEVEL) return no(`${cur.name} heeft geen ${KNIGHT_NAMES[k.l + 1]} ridders meer (max. ${KNIGHT_PER_LEVEL})`);
-      setKnights([[msg.id, { ...k, l: k.l + 1, prom: turnSerial }]]);
-      pingBuild(msg.id, "ridder", cur.color);
-      return true;
-    }
-    case "move":
-    case "chase": {
-      const err = own(); if (err) return no(err);
-      if (!k.a) return no("Alleen een actieve ridder kan iets doen");
-      if (k.act === turnSerial) return no("Deze ridder is deze beurt geactiveerd: pas volgende beurt inzetten");
-      // Zeerover verjagen: de ridder staat op een hoek van het zeevak van de zeerover (gebruikerskeuze 2026-12-23)
-      if (msg.action === "chase" && msg.target === "pirate") {
-        if (Rover.choosing || Pirate.choosing) return no("De struikrover of zeerover wordt al verzet");
-        if (!Pirate.hex || !Pirate.vertexIds().includes(msg.id)) return no("De ridder staat niet aan het zeevak van de zeerover");
-        setKnights([[msg.id, { ...k, a: false }]]);
-        buildHistory.push({ barrier: true, turn: -1 }); // de zeerover vaart weg: niet meer terug te draaien
-        showToast(`${cur.name} verjaagt de zeerover`);
-        movePirate();
-        return true;
-      }
-      if (msg.action === "chase") {
-        if (Rover.choosing || Pirate.choosing) return no("De struikrover of zeerover wordt al verzet");
-        const v = model.vertices.find((x) => x.id === msg.id);
-        if (Rover.tile == null || !v?.tileIds.includes(Rover.tile)) return no("De ridder staat niet aan de tegel van de struikrover");
-        setKnights([[msg.id, { ...k, a: false }]]);
-        buildHistory.push({ barrier: true, turn: -1 }); // de struikrover springt: niet meer terug te draaien
-        showToast(`${cur.name} verjaagt de struikrover`);
-        moveRover();
-        return true;
-      }
-      const to = msg.to;
-      if (!to || to === msg.id) return no("Kies een nieuwe plek voor de ridder");
-      if (!isLandVertex(to)) return no("Een ridder komt op een hoekpunt op het land");
-      if (!knightReach(msg.id, cur.seat).has(to)) return no("Alleen over eigen straten naar die plek");
+      break;
+    case "remove":
+      setKnights([[id, null]]);
+      break;
+    case "activate":
+      setKnights([[id, { ...k, a: true, act: turnSerial }]]);
+      pingBuild(id, "ridder", cur.color);
+      break;
+    case "promote":
+      setKnights([[id, { ...k, l: k.l + 1, prom: turnSerial }]]);
+      pingBuild(id, "ridder", cur.color);
+      break;
+    case "chase":
+      setKnights([[id, { ...k, a: false }]]);
+      buildHistory.push({ barrier: true, turn: -1 }); // de rover gaat weg: niet meer terug te draaien
+      if (msg.target === "pirate") movePirate(); else moveRover();
+      break;
+    case "move": {
       const other = knights.get(to);
-      if (other) {
-        if (other.seat === cur.seat) return no("Daar staat al een eigen ridder");
-        if (other.l >= k.l) return no("Alleen een zwakkere ridder kan weggeduwd worden");
-        setKnights([[msg.id, null], [to, { ...k, a: false }]]);
-        const options = knightRefuge(to, other.seat);
-        const who = playerBySeat(other.seat)?.name;
-        if (options.length) knightPending = { seat: other.seat, k: other, from: to, options };
-        else showToast(`De ridder van ${who} kan nergens heen en gaat terug naar de voorraad`);
-        pingBuild(to, "ridder", cur.color);
-        return true;
-      }
-      if (!knightFree(to)) return no("Daar staat al iets");
-      setKnights([[msg.id, null], [to, { ...k, a: false }]]);
+      setKnights([[id, null], [to, { ...k, a: false }]]);
       pingBuild(to, "ridder", cur.color);
-      return true;
+      if (!other) break;
+      // Weggeduwd: de eigenaar zet hem neer aan zijn eigen wegennet, of (nergens plek) terug naar de voorraad
+      const options = knightRefuge(to, other.seat);
+      if (options.length) knightPending = { seat: other.seat, k: other, from: to, options };
+      break;
     }
     case "relocate": {
-      if (!knightPending) return no("Er hoeft geen ridder neergezet te worden");
-      if (!knightPending.options.includes(msg.to) || !knightFree(msg.to)) return no("Kies een lege plek aan het wegennet van die speler");
       const p = knightPending;
-      setKnights([[msg.to, { ...p.k }]]);
+      setKnights([[to, { ...p.k }]]);
       knightPending = null;
-      pingBuild(msg.to, "ridder", playerBySeat(p.seat)?.color ?? "#fff");
-      return true;
+      pingBuild(to, "ridder", playerBySeat(p.seat)?.color ?? "#fff");
+      break;
     }
   }
-  return false;
+  return true;
 }
 
 // ---------- Voortgangskaarten en stadsverbeteringen (Burchten en Barbaren, js/progress.js) ----------
@@ -892,24 +691,19 @@ function aqueductGains(list) {
 // (TRACK_LABELS en TRACK_COLORS staan bovenin)
 // Eigen steden zonder metropool (daar kan er een komen)
 const metroCities = (seat) => [...builds].filter(([id, b]) => b.kind === "stad" && b.seat === seat && !metros.includes(id)).map(([id]) => id);
-const wallCount = (seat) => [...builds.values()].filter((b) => b.kind === "stad" && b.seat === seat && b.wall != null).length;
 
 // Bericht wall { id } van de host: muur om een eigen stad, of (zelfde stad, muur van deze beurt) weer weg
 function handleWall(msg, cur) {
-  const no = (text) => { rejectHost(text); return false; };
-  if (!isBB()) return no("Stadsmuren horen bij Burchten en Barbaren");
-  if (phase !== "roll" && phase !== "rolled") return no("Muren bouwen kan pas na de opbouw");
+  if (!cur) return false;
+  const err = Rules.wall(rulesView(), { id: msg.id, seat: cur.seat, remove: Boolean(msg.remove) });
+  if (err) { rejectHost(err); return false; }
   const b = builds.get(msg.id);
-  if (!cur || !b || b.kind !== "stad") return no("Een muur komt om een stad");
-  if (b.seat !== cur.seat) return no(`Alleen om steden van ${cur.name} (aan de beurt)`);
-  if (msg.remove || b.wall != null) {
-    if (b.wall !== turnSerial) return no(msg.remove ? "Alleen een muur van deze beurt" : "Deze stad heeft al een muur");
+  if (b.wall != null) {
     const { wall, ...rest } = b;
     setBuild(msg.id, rest);
     showToast(`${cur.name}: muur weggehaald`);
     return true;
   }
-  if (wallCount(cur.seat) >= WALL_MAX) return no(`${cur.name} heeft geen muren meer (max. ${WALL_MAX})`);
   setBuild(msg.id, { ...b, wall: turnSerial });
   pingBuild(msg.id, "stad", cur.color);
   showToast(`${cur.name} bouwt een stadsmuur`);
@@ -945,15 +739,6 @@ function resolveMetroPending() {
   const opts = metroPending.options.filter((id) => builds.get(id)?.kind === "stad" && !metros.includes(id));
   if (opts.length) setMetro(metroPending.t, opts[0]); else metroPending = null;
   renderPieces(); updatePoints();
-}
-
-// Rand met een straat/boot die aan één kant open is: daar heeft de eigenaar geen dorp/stad en geen andere straat of boot
-function wayIsOpen(e, seat) {
-  return [e.a, e.b].some((vid) => {
-    const b = builds.get(vid);
-    if (b && b.seat === seat) return false;
-    return !ownWaysAt(vid, seat).some((x) => x.id !== e.id);
-  });
 }
 
 // Kan kaart msg.card nu gespeeld worden? -> { err } of { player, apply } (apply voert het effect uit).
@@ -999,7 +784,7 @@ function progCheck(msg, cur) {
       const to = msg.to;
       if (!to || !isLandVertex(to) || !knightFree(to)) return no("Kies een lege plek op het land voor de nieuwe ridder");
       if (!ownWaysAt(to, cur.seat).length) return no("De nieuwe ridder moet aan een eigen straat staan");
-      if (knightCount(cur.seat, k.l) >= KNIGHT_PER_LEVEL) return no(`${cur.name} heeft geen ${KNIGHT_NAMES[k.l]} ridders meer`);
+      if (Rules.knightCount(rulesView(), cur.seat, k.l) >= KNIGHT_PER_LEVEL) return no(`${cur.name} heeft geen ${KNIGHT_NAMES[k.l]} ridders meer`);
       return { player: cur, apply: () => {
         knights.delete(msg.from);
         knights.set(to, { seat: cur.seat, l: k.l, a: k.a, turn: turnSerial }); // zelfde sterkte en stand
@@ -1010,7 +795,7 @@ function progCheck(msg, cur) {
     case "gezant": {
       const e = edgeById(msg.id), b = builds.get(msg.id);
       if (!e || !b || !EDGE_KINDS.has(b.kind)) return no("Kies een straat of boot");
-      if (!wayIsOpen(e, b.seat)) return no("Alleen een straat of boot die aan één kant open is");
+      if (!Rules.wayOpen(rulesView(), e, b.seat)) return no("Alleen een straat of boot die aan één kant open is");
       return { player: cur, apply: () => { builds.delete(msg.id); pingBuild(msg.id, b.kind, playerBySeat(b.seat)?.color ?? "#fff"); } };
     }
     case "samenzwering": {
@@ -1128,8 +913,8 @@ function findTreasure(edge, player) {
 function checkTreasureRoads() {
   if (!treasureRoads) return;
   const cur = currentPlayer();
-  const left = BUILD_MAX.straat - [...builds.values()].filter((b) => b.seat === cur?.seat && b.kind === "straat").length;
-  const spot = cur && left > 0 && model.edges.some((e) => isLandEdge(e) && !builds.has(e.id) && roadConnects(e, cur.seat));
+  const view = { ...rulesView(), setup: null }; // gewone regels, ook als de schat in de opbouw gevonden is
+  const spot = cur && model.edges.some((e) => !Rules.build(view, { kind: "straat", id: e.id, seat: cur.seat }));
   if (!spot) {
     treasureRoads = 0;
     showToast("Geen plek meer voor een straat: de schatbeloning vervalt");
@@ -3394,12 +3179,6 @@ function movePirate() {
   broadcastState();
 }
 
-// Zeerover (js/pirate.js): hoekpunten van zijn vak; op die randen geen boot bouwen of verzetten
-function pirateBlocks(edge) {
-  if (!edge || !Pirate.hex) return false;
-  const vids = Pirate.vertexIds();
-  return vids.includes(edge.a) && vids.includes(edge.b);
-}
 // Wie woont er aan het vak van de zeerover (dorp of stad op een van de hoeken)? Niet de speler aan de beurt zelf.
 function pirateVictims() {
   if (pirateTurn !== turnSerial || !Pirate.hex) return [];

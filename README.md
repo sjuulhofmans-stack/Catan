@@ -16,6 +16,7 @@ Dubbelklik op `index.html` (de telefoons hebben internet nodig). Of start een lo
 Sneltoetsen op het bord: **F** = fullscreen, **D** = coördinaten en hoekpunten, **spatie** = dobbelen / beurt eindigen, **R** = struikrover verzetten, **Esc** = annuleren.
 
 ## Testen
+- **Bouwregels**: dubbelklik op `tests.html`; alles hoort groen te zijn.
 - **Testbord** in het menu: geen opbouw, alleen de hosttelefoon, dobbelen met de knop op het bord.
 - Stresstest: `index.html?stresstest=100` of `StressTest.run(100)` in de console, daarna `StressTest.report()`.
 

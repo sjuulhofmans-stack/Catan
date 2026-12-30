@@ -53,7 +53,7 @@ let metros = [null, null, null];  // per spoor [handel, politiek, wetenschap] de
 let metroPending = null;          // { seat, t, options } tik een van de gouden steden aan
 const TRACK_LABELS = ["Handel", "Politiek", "Wetenschap"];
 const TRACK_COLORS = ["#e0a91b", "#2d63c8", "#2f8f46"];
-const EDGE_KINDS = new Set(["straat", "boot"]);
+const { EDGE_KINDS } = Rules; // bouwregels: js/rules.js, dezelfde als op het bord
 let eById = new Map();
 
 // ---------- Verbinden ----------
@@ -440,23 +440,13 @@ const canOpenProg = () => started && expansion === "bb" && (phase === "roll" || 
 const touches = (edgeId, vid) => { const e = eById.get(edgeId); return e && (e.a === vid || e.b === vid); };
 const ownWayAt = (vid, seat) => builds.some((b) => EDGE_KINDS.has(b.kind) && b.seat === seat && touches(b.id, vid));
 const hasCity = (seat) => builds.some((b) => b.kind === "stad" && b.seat === seat);
-// Straat/boot die aan één kant open is (zelfde regel als het bord)
-function wayOpen(b) {
-  const e = eById.get(b.id);
-  return Boolean(e) && [e.a, e.b].some((vid) => {
-    const town = builds.find((x) => x.id === vid);
-    if (town && town.seat === b.seat) return false;
-    return !builds.some((x) => x.id !== b.id && EDGE_KINDS.has(x.kind) && x.seat === b.seat && touches(x.id, vid));
-  });
-}
-
 // Wat er op het bord gekozen kan worden voor de gekozen kaart
 const progTiles = () => (board?.tiles ?? []).filter((t) => t.land && typeof t.number === "number" && ![2, 12, 6, 8].includes(t.number));
 const progMerchantTiles = () => (board?.tiles ?? []).filter((t) => RESOURCES.has(t.terrain)
   && board.vertices.some((v) => v.t?.includes(t.id) && builds.some((b) => b.id === v.id && b.seat === buildSeat)));
 const progForeign = () => knights.filter((k) => k.seat !== buildSeat);
 const progPlot = () => progForeign().filter((k) => ownWayAt(k.id, buildSeat));
-const progWays = () => builds.filter((b) => EDGE_KINDS.has(b.kind) && wayOpen(b));
+const progWays = () => builds.filter((b) => EDGE_KINDS.has(b.kind) && eById.has(b.id) && Rules.wayOpen(rulesView(), eById.get(b.id), b.seat));
 const progDesertSpots = () => board.vertices.filter((v) => !v.sea && vertexFree(v.id) && ownWayAt(v.id, buildSeat));
 
 // Klaar om te spelen? (alle keuzes gemaakt)
@@ -1128,18 +1118,25 @@ function outlineOf(hex) {
   return lum > 0.6 ? "#1a1a1a" : "#ffffff";
 }
 
-// Boot aan het open einde van een vaarroute (zelfde regel als het bord): aan een van zijn hoekpunten
-// staat geen eigen dorp/stad en ligt geen andere eigen boot
-function shipIsOpenEnd(b) {
-  const e = eById.get(b.id);
-  if (!e) return false;
-  return [e.a, e.b].some((vid) => {
-    const town = builds.find((x) => x.id === vid);
-    if (town && town.seat === b.seat) return false;
-    return !builds.some((x) => x.kind === "boot" && x.seat === b.seat && x.id !== b.id && (eById.get(x.id)?.a === vid || eById.get(x.id)?.b === vid));
-  });
+// De stand zoals js/rules.js hem nodig heeft (uitleg van de velden staat daar), uit de berichten van het bord
+function rulesView() {
+  const pieces = new Map(builds.map((b) => [b.id, b])), byKnight = new Map(knights.map((k) => [k.id, k]));
+  return {
+    bb: expansion === "bb", phase, turn: turnNo,
+    setup: phase === "setup" ? { dorp: setup?.needDorp ?? setup?.need ?? 0, stad: setup?.needStad ?? 0, ways: setup?.need ?? 0 } : null,
+    edges: board.edges, edge: (id) => eById.get(id),
+    openSea: (e) => Boolean(e.open), seaEdge: (e) => Boolean(e.sea || e.coast), landEdge: (e) => !e.sea,
+    land: (vid) => { const v = vById.get(vid); return Boolean(v) && !v.sea; },
+    volcanoAt: (vid) => Boolean(vById.get(vid)?.t?.some((id) => tileOf(id)?.terrain === "vulkaan")),
+    pirateAt: pirateNear,
+    roverAt: (vid) => rover.tile != null && Boolean(vById.get(vid)?.t?.includes(rover.tile)),
+    build: (id) => pieces.get(id), builds: () => builds,
+    knight: (id) => byKnight.get(id), knights: () => knights, pending: knightPending,
+    roverBusy: Boolean(rover.choosing || rover.pirateChoosing), shipMoved,
+    metro: (id) => metros.includes(id), politics: (seat) => improvements[seat]?.[1] ?? 0,
+    name: (seat) => board.players.find((p) => p.seat === seat)?.name ?? "?",
+  };
 }
-const canMoveShip = (b) => b.kind === "boot" && b.seat === buildSeat && b.turn !== turnNo && shipIsOpenEnd(b);
 
 // ---------- Stukken tekenen (ook voor het spookstuk, js/host-ghost.js) ----------
 // c = kleur, on = brede witte rand (speler aan de beurt)
@@ -1206,6 +1203,7 @@ function renderBuilds() {
     g.append(el("path", { d: "M-0.15 -0.02 V-0.1 Q0 -0.16 0.15 -0.1 V-0.02", fill: "#8a5428", stroke: "#3a210d", "stroke-width": 0.02, transform: "translate(0 -0.02) scale(1 -0.6) translate(0 0.02)" }));
     roads.append(g);
   }
+  const view = rulesView();
   for (const b of builds) {
     const c = colorOf(b.seat), on = atTurn(b.seat);
     if (b.kind === "boot") {
@@ -1213,7 +1211,7 @@ function renderBuilds() {
       if (!e) continue;
       const a = vById.get(e.a), z = vById.get(e.b);
       const g = boatFigure(a, z, c, on);
-      if (tool === "verzet" && canMoveShip(b) && !shipMoved) {
+      if (tool === "verzet" && !Rules.lift(view, b.id, buildSeat)) {
         g.prepend(el("ellipse", { class: `h-movable${b.id === movePick ? " picked" : ""}`, rx: 0.38, ry: 0.18 }));
       }
       roads.append(g);
@@ -1284,27 +1282,6 @@ const knightAt = (id) => knights.find((k) => k.id === id);
 const canInzet = (k) => k.seat === buildSeat && k.a && k.act !== turnNo;
 const vertexFree = (id) => !builds.some((b) => b.id === id) && !knightAt(id);
 
-// Hoekpunten die een ridder van `seat` vanaf `from` bereikt over eigen straten en boten; een dorp, stad of
-// ridder van een ander is een eindpunt (wegduwen) maar geen doorgang
-function knightReach(from, seat) {
-  const own = builds.filter((b) => EDGE_KINDS.has(b.kind) && b.seat === seat).map((b) => eById.get(b.id)).filter(Boolean);
-  const seen = new Set([from]), queue = [from];
-  while (queue.length) {
-    const v = queue.shift();
-    if (v !== from) {
-      const town = builds.find((b) => b.id === v), kn = knightAt(v);
-      if ((town && town.seat !== seat) || (kn && kn.seat !== seat)) continue;
-    }
-    for (const e of own) {
-      if (e.a !== v && e.b !== v) continue;
-      const w = e.a === v ? e.b : e.a;
-      if (!seen.has(w)) { seen.add(w); queue.push(w); }
-    }
-  }
-  seen.delete(from);
-  return seen;
-}
-
 // Wat de gekozen ridder kan: lege plekken, zwakkere ridders van anderen, struikrover of zeerover verjagen
 // Zeerover: de ridder staat op een hoek van zijn zeevak (hoekpunt op afstand ±size van het midden van het vak)
 function pirateNear(pick) {
@@ -1314,12 +1291,14 @@ function pirateNear(pick) {
 function knightTargets(pick) {
   const k = knightAt(pick);
   if (!k) return { go: [], push: [], rover: false, pirate: false };
-  const reach = [...knightReach(pick, k.seat)].filter((id) => !vById.get(id)?.sea);
+  const view = rulesView();
+  const may = (action, extra) => !Rules.knight(view, { action, id: pick, seat: k.seat, ...extra });
+  const spots = [...Rules.reach(view, pick, k.seat)].filter((to) => may("move", { to }));
   return {
-    go: reach.filter(vertexFree),
-    push: reach.filter((id) => { const o = knightAt(id); return o && o.seat !== k.seat && o.l < k.l; }),
-    rover: rover.tile != null && Boolean(vById.get(pick)?.t?.includes(rover.tile)),
-    pirate: pirateNear(pick),
+    go: spots.filter((id) => !knightAt(id)),
+    push: spots.filter(knightAt),
+    rover: may("chase"),
+    pirate: may("chase", { target: "pirate" }),
   };
 }
 
@@ -1668,7 +1647,7 @@ function onTap(e) {
       return;
     }
     let best = null, bd = SNAP * board.size;
-    const movable = builds.filter(canMoveShip);
+    const view = rulesView(), movable = builds.filter((b) => !Rules.lift(view, b.id, buildSeat));
     for (const b of movable) {
       const m = mid(b.id);
       const d = Math.hypot(m.x - p.x, m.y - p.y);
