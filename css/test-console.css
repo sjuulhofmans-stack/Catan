@@ -1,0 +1,42 @@
+/* Testconsole op het testbord (js/test-console.js): invoerregel midden op het scherm, toets T */
+.tc-back { position: absolute; inset: 0; z-index: 18; display: grid; place-items: center; }
+.tc-back.hidden { display: none; }
+.tc-box {
+  width: min(92vw, max(72vmin, 300px));
+  padding: clamp(8px, 1.8vmin, 24px);
+  background: #2a1710;
+  border: 2px solid #c9a14a;
+  border-radius: clamp(8px, 1.6vmin, 20px);
+  box-shadow: 0 1.5vmin 6vmin rgba(0, 0, 0, 0.7);
+  font: 500 clamp(12px, 2.1vmin, 28px) / 1.3 system-ui, "Segoe UI", sans-serif;
+  color: #f3e3c0;
+}
+.tc-input {
+  display: block; width: 100%;
+  padding: 0.4em 0.6em;
+  font: 600 1.5em / 1.2 Consolas, "Cascadia Mono", monospace;
+  color: #fff3d6; background: #150b07;
+  border: 1px solid #8a6a2e; border-radius: 0.4em;
+}
+.tc-input:focus { outline: 2px solid #ffd166; outline-offset: 0; }
+.tc-input::placeholder { color: #a08a68; }
+.tc-rows { list-style: none; margin: 0.5em 0; padding: 0; }
+.tc-rows li { display: flex; gap: 1em; align-items: baseline; padding: 0.3em 0.7em; border-radius: 0.4em; cursor: pointer; }
+.tc-rows li:hover { background: #3d2418; }
+.tc-rows li.on { background: #5c3820; }
+.tc-rows b { flex: none; min-width: 9.5em; font: 700 1em / 1.3 Consolas, "Cascadia Mono", monospace; color: #ffd166; }
+.tc-rows span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tc-note { margin: 0; padding: 0 0.7em; font-size: 0.85em; color: #c9b48c; }
+.tc-note.warn { color: #ffb45c; font-weight: 700; }
+
+/* Tegel aanklikken */
+.tc-pick { position: absolute; inset: 0; z-index: 18; cursor: default; }
+.tc-pick svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tc-pick polygon { fill: rgba(255, 209, 102, 0.08); stroke: #ffd166; stroke-width: 0.03; cursor: pointer; }
+.tc-pick polygon:hover { fill: rgba(255, 209, 102, 0.42); stroke-width: 0.06; }
+.tc-hint {
+  position: absolute; left: 50%; bottom: 1.5vmin; transform: translateX(-50%);
+  margin: 0; padding: 0.5em 1em; white-space: nowrap; pointer-events: none;
+  background: #2a1710; color: #ffd166; border: 1px solid #c9a14a; border-radius: 0.6em;
+  font: 600 clamp(12px, 2.1vmin, 28px) / 1.2 system-ui, "Segoe UI", sans-serif;
+}
