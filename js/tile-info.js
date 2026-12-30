@@ -1,10 +1,10 @@
 // Uitleg van een bijzondere tegel: venster in het midden, de rest van het scherm donker. Bovenin de tekst, daaronder een
 // bordje dat laat zien hoe het werkt (uitleg.html in een iframe; stopt vanzelf als het venster dicht gaat).
 //   TileInfo.has(id)   is er uitleg?      TileInfo.open(id)   venster open      TileInfo.close()
-// Ook voor een spelregel (tsunami): een knop met data-info="<id>" opent het venster vanzelf (css/tile-info.css erbij laden).
+// Ook voor een spelregel (tsunami, supervulkaan): een knop met data-info="<id>" opent het venster vanzelf (css/tile-info.css erbij laden).
 // Nieuwe tegel? Tekst hieronder in INFO, het bordje in DEMOS van js/uitleg-demo.js. Het vraagteken in de editor komt vanzelf.
 window.TileInfo = (() => {
-  const DEMO_V = 260; // cacheversie van uitleg.html: ophogen als die pagina of iets erin wijzigt
+  const DEMO_V = 262; // cacheversie van uitleg.html: ophogen als die pagina of iets erin wijzigt
   const INFO = {
     tsunami: { // geen tegel maar een spelregel: vraagteken in de instellingen (index.html)
       name: "De tsunami", img: "assets/tsunami.svg",
@@ -16,6 +16,18 @@ window.TileInfo = (() => {
         ["Eén ronde onder water", "Zolang geven de tegels niets, ook niet als hun getal valt. Elke beurt zakt het water een stukje."],
         ["Vruchtbaar slib: 2×", "Daarna ligt er op een van die tegels slib. De eerste keer dat hij iets oplevert, geeft hij dubbel."],
         ["Wanneer hij komt", "Nooit in de eerste twee rondes. Daarna onverwacht, met minstens 12 beurten ertussen."],
+      ],
+    },
+    supervulkaan: { // spelregel, net als de tsunami
+      name: "De supervulkaan", img: "assets/supervulkaan.svg",
+      lead: "Elke derde uitbarsting is een gigantische. Alleen op kaarten met een vulkaan.",
+      points: [
+        ["Eén, twee…", "Elke vulkaan telt zijn eigen uitbarstingen. De eerste twee zijn gewoon, maar je ziet hem barsten, roken en gloeien."],
+        ["…drie!", "Na de gewone rots volgt een enorme knal. Drie blokken vliegen naar willekeurige tegels waar een dorp of stad aan staat."],
+        ["Twee keer goud", "Twee tegels krijgen gouden aderen. De eerste keer dat ze iets opleveren, krijgt elk dorp 2 kaarten. Een stad krijgt niets extra."],
+        ["Eén krater", "De derde tegel is verwoest: de eerste keer dat zijn getal valt, geeft hij niets."],
+        ["Je stukken blijven staan", "De drie blokken breken niets af. Alleen de gewone rots doet dat, zoals bij elke uitbarsting."],
+        ["Daarna weer gewoon", "Goud en krater werken één keer. De vulkaan begint opnieuw te tellen en kiest de volgende keer liefst andere tegels."],
       ],
     },
     vulkaan: {

@@ -44,7 +44,7 @@ Deze dingen gingen eerder mis of raken bestanden waar je niet aan denkt. Uitleg 
 - **Bouwregel** erbij of anders: alleen in `js/rules.js`, met een test in `js/rules-test.js`; `tests.html` moet groen zijn vóór de push. Nieuwe gegevens voor een regel in `rulesView()` van main.js én host.js (potje.md).
 - **Iets legt het spel even stil:** één regel in `WAITS` in main.js, nergens anders (potje.md).
 - **Nieuwe spelstand** (tegel, kaart, stuk, monster): in `snapshot()` én `restore()` van autosave.js (potje.md).
-- **Nieuwe bijzondere tegel of ramp (tsunami), of een regel ervan anders:** uitleg in js/tile-info.js én demo in js/uitleg-demo.js (editor.md).
+- **Nieuwe bijzondere tegel of ramp (tsunami, supervulkaan), of een regel ervan anders:** uitleg in js/tile-info.js én demo in js/uitleg-demo.js (editor.md).
 - **Nieuwe punten:** in `pointsOf` én in `pointsList()` van winner.js. Puntendoel altijd via `goalOf(seat)` (potje.md).
 - **Nieuw stuk op het bord:** moet verdwijnen bij `body.hide-pieces`; op de host met donkere rand en `turnHalo()` (telefoons.md).
 - **Nieuwe hostknop:** een plek in `css/host-phone.css` én `css/host-desk.css` (telefoons.md).
