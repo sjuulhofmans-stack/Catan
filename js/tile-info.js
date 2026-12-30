@@ -1,10 +1,10 @@
 // Uitleg van een bijzondere tegel: venster in het midden, de rest van het scherm donker. Bovenin de tekst, daaronder een
 // bordje dat laat zien hoe het werkt (uitleg.html in een iframe; stopt vanzelf als het venster dicht gaat).
 //   TileInfo.has(id)   is er uitleg?      TileInfo.open(id)   venster open      TileInfo.close()
-// Ook voor een spelregel (tsunami, supervulkaan): een knop met data-info="<id>" opent het venster vanzelf (css/tile-info.css erbij laden).
+// Ook voor een spelregel (tsunami, supervulkaan, Kraken): een knop met data-info="<id>" opent het venster vanzelf (css/tile-info.css erbij laden).
 // Nieuwe tegel? Tekst hieronder in INFO, het bordje in DEMOS van js/uitleg-demo.js. Het vraagteken in de editor komt vanzelf.
 window.TileInfo = (() => {
-  const DEMO_V = 263; // cacheversie van uitleg.html: ophogen als die pagina of iets erin wijzigt
+  const DEMO_V = 265; // cacheversie van uitleg.html: ophogen als die pagina of iets erin wijzigt
   const INFO = {
     tsunami: { // geen tegel maar een spelregel: vraagteken in de instellingen (index.html)
       name: "De tsunami", img: "assets/tsunami.svg",
@@ -28,6 +28,18 @@ window.TileInfo = (() => {
         ["Eén krater", "De derde tegel is verwoest: de eerste keer dat zijn getal valt, geeft hij niets."],
         ["Je stukken blijven staan", "De drie blokken breken niets af. Alleen de gewone rots doet dat, zoals bij elke uitbarsting."],
         ["Daarna weer gewoon", "Goud en krater werken één keer. De vulkaan begint opnieuw te tellen en kiest de volgende keer liefst andere tegels."],
+      ],
+    },
+    kraken: { // spelregel, net als de tsunami
+      name: "De Kraken", img: "assets/kraken.svg",
+      lead: "Wie dubbel gooit, stuurt hem op de boten van een ander af.",
+      points: [
+        ["Eerst zie je hem niet", "Hij ligt diep onder water. Pas als hij voor het eerst gespeeld wordt, komt hij boven. Daarna blijft hij op het bord."],
+        ["Dubbel gegooid", "Eerst krijgt iedereen zijn kaarten. Daarna zet de speler die gooide hem op een ander zeevak."],
+        ["Raak of mis", "Ligt daar een boot van een ander, dan rolt de krakensteen. De kans is half om half: een kruis is mis, bij een Kraken gaat de boot terug naar de voorraad."],
+        ["Welke boot", "Van een rij boten die nog nergens aankomt alleen de laatste. Ligt de rij tussen twee eigen dorpen of steden, dan elke boot: zo kan een handelsroute breken."],
+        ["Je eigen boten zijn veilig", "Liggen er meer boten van anderen die hij mag pakken, dan kiest de speler er een."],
+        ["Soms gebeurt er niets", "Is er nergens een boot die hij mag pakken, dan blijft hij bij dubbel gewoon waar hij is."],
       ],
     },
     vulkaan: {

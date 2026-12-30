@@ -87,6 +87,7 @@ let gameConfig = null; // spelconfig uit de instellingen (applyConfig)
 // Uitbreiding Burchten en Barbaren (instelling in stap 1): opbouw met een stad, geen ontwikkelingskaarten
 const isBB = () => gameConfig?.expansion === "bb";
 const superOn = () => Boolean(gameConfig?.supervulkaan); // spelregel Supervulkaan (sectie "Supervulkaan")
+const krakenOn = () => gameConfig?.kraken !== false; // spelregel Kraken (een bewaard potje van voor deze keuze houdt hem)
 let sleepTurn = -1;    // turnSerial van de beurt met een 7 terwijl de rovers nog slapen (Burchten en Barbaren): de host zegt waarom er niets gebeurt
 let pirateTurn = -1;   // turnSerial van de beurt waarin de zeerover verzet is: host toont van wie gestolen mag worden
 // Ridders (Burchten en Barbaren, sectie "Ridders"): hoekpunt-id -> { seat, l (1-3), a (actief), turn, act, prom }
@@ -2880,7 +2881,7 @@ function giveResources(sum) {
   // Piratenburcht: kapotte tegel herstelt, of een van zijn getallen is geraakt
   safely(() => fortTurn(sum), () => { fortBusy = ""; });
   // Dubbel gegooid: als laatste mag de speler de Kraken verzetten
-  if (lastRoll?.red === lastRoll?.yellow || Kraken.debug.always) safely(krakenTurn, () => { krakenBusy = false; });
+  if (krakenOn() && (lastRoll?.red === lastRoll?.yellow || Kraken.debug.always)) safely(krakenTurn, () => { krakenBusy = false; });
   broadcastState();
 }
 
@@ -3271,6 +3272,7 @@ async function wakeGiants() {
 }
 
 // ---------- Kraken (js/kraken.js) ----------
+// Aan of uit bij de spelregels (krakenOn). Hij is er niet vanaf het begin: hij komt pas boven als hij voor het eerst verzet wordt.
 // Regels van de gebruiker (2026-12-28): wie dubbel gooit, verzet na de opbrengst de Kraken naar een ander zeevak.
 // Ligt daar een boot van een tegenstander die hij mag pakken, dan rolt de krakensteen: kruis = mis, Kraken = de boot
 // gaat de diepte in (terug naar de voorraad). 50/50 (KRAKEN_CHANCE): bij 1 op 6 zonk er maar ±1,5 boot per potje en in

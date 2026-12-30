@@ -1,5 +1,5 @@
 // Demobord bij de uitleg van een tegel (uitleg.html?tegel=<id>, in een iframe van js/tile-info.js). Speelt op een klein
-// eiland de échte animaties van het spel af (dwaalbos.js, reus.js, burcht.js, mist.js, volcano.js, supervulkaan.js, tsunami.js), stap voor stap, steeds opnieuw.
+// eiland de échte animaties van het spel af (dwaalbos.js, reus.js, burcht.js, mist.js, volcano.js, supervulkaan.js, tsunami.js, kraken.js), stap voor stap, steeds opnieuw.
 //
 // Nieuwe tegel? Zet hier een demo in DEMOS (en de tekst in js/tile-info.js):
 //   tiles   [q, r, terrein, getal]; "zee" = water waar een boot over kan
@@ -75,21 +75,23 @@ const UitlegDemo = (() => {
       corner: (id, i) => tile(id).vertexIds[i],
       edge(a, b) { return [...model.edges, ...model.seaEdges].find((e) => (e.a === a && e.b === b) || (e.a === b && e.b === a)); },
       at: (vid) => [...model.vertices, ...model.seaVertices].find((v) => v.id === vid),
-      piece(kind, color, a, b = null) { // b = tweede hoek, voor een straat of boot
+      piece(kind, color, a, b = null, size = kind === "boot" ? 0.85 : 1.15) { // b = tweede hoek, voor een straat of boot
         const p = d.at(a), q = b && d.at(b), x = q ? (p.x + q.x) / 2 : p.x, y = q ? (p.y + q.y) / 2 : p.y;
         const rot = q ? (Math.atan2(q.y - p.y, q.x - p.x) * 180) / Math.PI : 0;
         const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
         g.setAttribute("transform", `translate(${x} ${y}) rotate(${rot})`);
-        g.innerHTML = `<g class="piece-pop"><use href="#pc-${kind}" color="${color}"${kind === "boot" ? ' transform="scale(0.85)"' : ' transform="scale(1.15)"'}/></g>`;
+        g.innerHTML = `<g class="piece-pop"><use href="#pc-${kind}" color="${color}" transform="scale(${size})"/></g>`;
         $("pieces").append(g);
         return g;
       },
       gone(g) { g.classList.add("piece", "out"); setTimeout(() => g.remove(), 600); }, // stuk van het bord
-      async lava(n) { // de lavasteen: welke hoek
-        $("demo-dice").innerHTML = die(n, "#2b1a14", "#ff8a1e") + `<span>hoek ${n}</span>`;
+      async special(html) { // een bijzondere steen
+        $("demo-dice").innerHTML = html;
         $("demo-dice").querySelector("svg").animate([{ transform: "translateY(-40px) rotate(-400deg)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 800, easing: "cubic-bezier(.2,.8,.3,1.2)" });
         await d.wait(1100);
       },
+      lava: (n) => d.special(die(n, "#2b1a14", "#ff8a1e") + `<span>hoek ${n}</span>`), // de lavasteen: welke hoek
+      kraken: (hit) => d.special(krakenDie(hit) + `<span>${hit ? "raak" : "mis"}</span>`), // de krakensteen: kruis of Kraken
       // Kaart van een tegel naar een dorp
       card(kind, from, vid) {
         const m = $("board").getScreenCTM(), v = d.at(vid), a = tile(from).center, img = new Image();
@@ -107,6 +109,12 @@ const UitlegDemo = (() => {
   }
   const PIPS = { 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]] };
   const die = (n, bg, dot) => `<svg viewBox="-10 -10 20 20"><rect x="-9.5" y="-9.5" width="19" height="19" rx="4" fill="${bg}" stroke="#0006"/>${PIPS[n].map(([x, y]) => `<circle cx="${x * 5}" cy="${y * 5}" r="1.9" fill="${dot}"/>`).join("")}</svg>`;
+
+  // Krakensteen, zelfde tekening als krakenFace in js/dice.js (100 × 100)
+  const CROSS = "M29 29L71 71M71 29L29 71", ARMS = "M43 50C38 68 24 62 20 76M47 54C46 72 36 72 37 86M53 54C54 72 64 72 63 86M57 50C62 68 76 62 80 76";
+  const krakenDie = (hit) => `<svg viewBox="0 0 100 100"><rect x="2" y="2" width="96" height="96" rx="20" fill="#0f4a63" stroke="#08293b" stroke-width="3"/><g fill="none" stroke-linecap="round">${hit
+    ? `<circle cx="50" cy="48" r="42" fill="#1d86a3"/><path d="${ARMS}" stroke="#062030" stroke-width="13"/><path d="${ARMS}" stroke="#aef8ff" stroke-width="7.5"/><ellipse cx="50" cy="35" rx="20" ry="23" fill="#aef8ff" stroke="#062030" stroke-width="3"/><g fill="#062030"><ellipse cx="42" cy="41" rx="4.5" ry="6"/><ellipse cx="58" cy="41" rx="4.5" ry="6"/></g>`
+    : `<path d="${CROSS}" stroke="#062030" stroke-width="21"/><path d="${CROSS}" stroke="#f3e3c2" stroke-width="13"/>`}</g></svg>`;
 
   // ---------- De demo's ----------
   const DEMOS = {
@@ -322,17 +330,73 @@ const UitlegDemo = (() => {
     },
   };
 
+  // Kraken: twee eilandjes met zee ertussen. Wit heeft boten van dorp naar dorp, rood een rij die nog nergens aankomt
+  DEMOS.kraken = {
+    steps: 9,
+    tiles: [[0, 0, "hout", 4], [0, 1, "wol", 10], [3, -1, "graan", 9], [1, -1, "zee"], [1, 0, "zee"], [1, 1, "zee"], [2, -1, "zee"], [2, 0, "zee"]],
+    async play(d) {
+      const { model } = d, WHITE = "#f1f1f1"; // blauw valt weg tegen de zee
+      const sea = (q, r, i) => { // hoek i van een zeevak (0 = rechts, dan met de klok mee)
+        const c = model.seaHexes.find((h) => h.q === q && h.r === r).center, x = c.x + Math.cos(i * Math.PI / 3) * model.size, y = c.y + Math.sin(i * Math.PI / 3) * model.size;
+        return [...model.vertices, ...model.seaVertices].find((v) => Math.hypot(v.x - x, v.y - y) < 0.05).id;
+      };
+      const boat = (color, a, b) => {
+        const p = d.at(a), q = d.at(b);
+        return { id: a + b, g: d.piece("boot", color, a, b, 0.6), color, x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, rot: Math.atan2(q.y - p.y, q.x - p.x) };
+      };
+      const strike = async (b, hit) => { // de animatie tekent de boot zelf (maat 0,6 zoals op het bord)
+        b.g.style.visibility = "hidden";
+        await d.done(Kraken.strike(b, hit));
+        if (hit) b.g.remove(); else b.g.style.visibility = "";
+      };
+      const look = { color: "#6ff3ff", picked() {} }; // zoals op het bord: licht = daar mag hij heen, goud = daar ligt een boot
+      const show = (not, prey) => Kraken.pickHex({ ...look, keys: model.seaHexes.map((h) => `${h.q},${h.r}`).filter((k) => k !== not), prey });
+
+      const white = d.corner("0,0", 0), port = d.corner("3,-1", 3), red = d.corner("0,1", 0), a = sea(1, 0, 5), b = sea(1, 0, 0), c = sea(1, 0, 1);
+      boat(WHITE, white, a);
+      const mid = boat(WHITE, a, b), next = boat(WHITE, b, port);
+      boat(d.RED, red, c);
+      const last = boat(d.RED, c, sea(1, 1, 0));
+      d.piece("dorp", WHITE, white); d.piece("dorp", WHITE, port); d.piece("dorp", d.RED, red);
+
+      await d.step("In het begin zie je de <b>Kraken</b> nergens. Hij ligt diep onder water, en de boten varen rustig.", 5500);
+      d.say("Rood gooit <b>dubbel</b>! Eerst krijgt iedereen gewoon zijn kaarten.");
+      await d.roll(2, 2); d.card("hout", "0,0", white); await d.wait(3500);
+      d.mark([], 0);
+      d.say("Daarna zet rood de Kraken op een zeevak. Bij <b>goud</b> ligt een boot die hij mag pakken.");
+      show(null, ["1,-1", "1,0", "2,-1", "2,0"]); await d.wait(4500);
+      await d.done(Kraken.moveTo("2,-1"));
+      d.clearRoll();
+      d.say("Daar is hij! De witte boten liggen <b>van dorp naar dorp</b>: dan mag hij elke boot pakken. Rood kiest er een.");
+      await d.wait(1300); Kraken.pickBoat({ ...look, boats: [mid, next] }); await d.wait(4200); Kraken.unpick();
+      d.say("De krakensteen rolt. Een <b>kruis</b>: hij slaat mis! De witte boot is gered.");
+      await d.kraken(false); await strike(mid, false); await d.wait(1600);
+      d.say("De Kraken <b>blijft nu op het bord</b>. Later gooit wit dubbel, dus mag wit hem verzetten.");
+      await d.roll(5, 5); d.card("wol", "0,1", red); await d.wait(3500);
+      d.mark([], 0); show("2,-1", ["1,1", "2,0"]); await d.wait(1800);
+      await d.done(Kraken.moveTo("2,0"));
+      d.clearRoll();
+      d.say("De rode rij komt nog nergens aan: dan kan hij alleen de <b>laatste boot</b> pakken. Je eigen boten zijn altijd veilig.");
+      await d.wait(900); Kraken.pickBoat({ ...look, boats: [last] }); await d.wait(4600); Kraken.unpick();
+      d.say("De steen toont de Kraken: <b>raak!</b> De boot zinkt en gaat terug naar de voorraad.");
+      await d.kraken(true); await strike(last, true); await d.wait(1800);
+      d.clearRoll();
+      await d.step("Ligt er nergens een boot van een ander die hij mag pakken? Dan gebeurt er bij dubbel <b>niets</b>.", 5000);
+    },
+  };
+
   // ---------- Afspelen, steeds opnieuw ----------
   async function run(id) {
     const demo = DEMOS[id];
     if (!demo) return;
-    for (const m of [Dwaalbos, Reus, Burcht, Volcano, Tsunami]) m.sound = false; // rustig lezen: geen geluid
+    for (const m of [Dwaalbos, Reus, Burcht, Volcano, Tsunami, Kraken]) m.sound = false; // rustig lezen: geen geluid
     lay(demo);
     Dwaalbos.init($("dwaalfx"), $("board"));
     Burcht.init({ svg: $("board"), tokenSvg: $("tokens"), canvas: $("burcht"), wreck: $("burchtkapot"), fx: $("burchtfx") });
     Reus.init({ svg: $("board"), tokenSvg: $("tokens"), napBox: $("reusnap"), armBox: $("reusarm"), fx: $("reusfx"), low: $("reuslaag") });
     Tsunami.init({ board: $("board"), tokens: $("tokens"), sand: $("tsuzand"), water: $("tsuwater"), fx: $("tsufx"), table: $("table") });
     SuperVulkaan.init({ board: $("board"), tokens: $("tokens"), layer: $("superlaag"), fx: $("superfx"), table: $("table") });
+    Kraken.init({ board: $("board"), low: $("krakenlaag"), fx: $("krakenfx"), dim: $("krakendim"), pick: $("krakenkies"), table: $("table"), model });
     Mist.init($("mist"), $("board"), model);
     window.addEventListener("resize", frame);
     document.body.classList.add("game-started");
@@ -345,7 +409,7 @@ const UitlegDemo = (() => {
       $("table").classList.add("off");
       await pause(700);
       d.clearRoll();
-      Reus.stop(); Burcht.stop(); Dwaalbos.stop(); Volcano.stop(); SuperVulkaan.stop(); Tsunami.stop();
+      Reus.stop(); Burcht.stop(); Dwaalbos.stop(); Volcano.stop(); SuperVulkaan.stop(); Tsunami.stop(); Kraken.reset();
     }
   }
   run(new URLSearchParams(location.search).get("tegel"));

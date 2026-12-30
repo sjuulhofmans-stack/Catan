@@ -8,10 +8,10 @@ window.UPDATES = [
   { d: "2026-12-30", t: "Tsunami, supervulkaan en de laars", w: "Pas op voor de zee, voor de vulkaan en voor wat er tussen de vissen zit.", p: [
     "De tsunami: af en toe trekt de zee zich terug, en een beurt later spoelen vier kusttegels onder. Niets gaat stuk, maar ze geven een ronde lang niets",
     "Als het water weg is, ligt er op een van die tegels slib met schelpen en parels: de eerste keer dat zijn getal valt geeft hij dubbel",
-    "De supervulkaan: elke derde uitbarsting van een vulkaan volgt er een gigantische knal met drie enorme blokken. Twee tegels krijgen gouden aderen: de volgende keer krijgt elk dorp daar 2 kaarten. Eén tegel wordt een krater en geeft de volgende keer niets. Tsunami en supervulkaan zet je aan of uit bij de spelregels",
+    "De supervulkaan: elke derde uitbarsting van een vulkaan volgt er een gigantische knal met drie enorme blokken. Twee tegels krijgen gouden aderen: de volgende keer krijgt elk dorp daar 2 kaarten. Eén tegel wordt een krater en geeft de volgende keer niets. De tsunami, de supervulkaan en de Kraken zet je aan of uit bij de spelregels",
     "Trek je de laars uit de visstapel, dan heb je 1 punt meer nodig om te winnen. In je eigen beurt mag je hem doorgeven aan iemand met evenveel of meer punten",
     "De host kan het getal van een tegel veranderen, voor en tijdens het spel: via het tandwiel, een 6 en 8 blijven uit elkaars buurt",
-    "Vraagtekens met uitleg en een bewegend voorbeeld: bij de tsunami en de supervulkaan in de spelregels, en in de kaarteditor bij de Vulkaan, het Dwaalbos, de Reus, de Burcht en de Mist"] },
+    "Vraagtekens met uitleg en een bewegend voorbeeld: bij de tsunami, de supervulkaan en de Kraken in de spelregels, en in de kaarteditor bij de Vulkaan, het Dwaalbos, de Reus, de Burcht en de Mist"] },
   { d: "2026-12-29", t: "Een winnaar, statistieken en monsterkaarten", w: "Het bord kroont de winnaar, telt alles mee en er zijn twaalf nieuwe kaarten.", p: [
     "Genoeg punten? Dan win je zodra je in je eigen beurt gedobbeld hebt: het bord telt je punten en zet je de kroon op",
     "Statistieken in het zijmenu en na de winst, ook te openen op de hosttelefoon",
