@@ -1,5 +1,5 @@
 // Demobord bij de uitleg van een tegel (uitleg.html?tegel=<id>, in een iframe van js/tile-info.js). Speelt op een klein
-// eiland de échte animaties van het spel af (dwaalbos.js, reus.js, burcht.js, mist.js), stap voor stap, steeds opnieuw.
+// eiland de échte animaties van het spel af (dwaalbos.js, reus.js, burcht.js, mist.js, volcano.js), stap voor stap, steeds opnieuw.
 //
 // Nieuwe tegel? Zet hier een demo in DEMOS (en de tekst in js/tile-info.js):
 //   tiles   [q, r, terrein, getal]; "zee" = water waar een boot over kan
@@ -76,6 +76,13 @@ const UitlegDemo = (() => {
         g.setAttribute("transform", `translate(${x} ${y}) rotate(${rot})`);
         g.innerHTML = `<g class="piece-pop"><use href="#pc-${kind}" color="${color}"${kind === "boot" ? ' transform="scale(0.85)"' : ' transform="scale(1.15)"'}/></g>`;
         $("pieces").append(g);
+        return g;
+      },
+      gone(g) { g.classList.add("piece", "out"); setTimeout(() => g.remove(), 600); }, // stuk van het bord
+      async lava(n) { // de lavasteen: welke hoek
+        $("demo-dice").innerHTML = die(n, "#2b1a14", "#ff8a1e") + `<span>hoek ${n}</span>`;
+        $("demo-dice").querySelector("svg").animate([{ transform: "translateY(-40px) rotate(-400deg)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 800, easing: "cubic-bezier(.2,.8,.3,1.2)" });
+        await d.wait(1100);
       },
       // Kaart van een tegel naar een dorp
       card(kind, from, vid) {
@@ -208,11 +215,47 @@ const UitlegDemo = (() => {
     },
   };
 
+  // Vulkaan: cijfer 1 op hoek 0 (rechts), dan met de klok mee; rood op de 1, blauw op de 4
+  DEMOS.vulkaan = {
+    steps: 7,
+    tiles: [[0, 0, "vulkaan", 5], [0, -1, "graan", 9], [1, -1, "hout", 4], [1, 0, "wol", 10], [0, 1, "steen", 3], [-1, 1, "erts", 8], [-1, 0, "graan", 11]],
+    start() { tile("0,0").vstart = 0; Volcano.render($("tokens"), model); },
+    async play(d) {
+      const t = d.tile("0,0"), red = Volcano.vertexOf(t, 1), blue = Volcano.vertexOf(t, 4);
+      const dorp = d.piece("dorp", d.RED, red), stad = d.piece("stad", d.BLUE, blue);
+      const erupt = async (n, onImpact) => {
+        await d.lava(n);
+        Volcano.mark(t.id, n);
+        await d.done(Volcano.erupt({ tile: { ...t, size: model.size }, vertex: d.at(Volcano.vertexOf(t, n)), onImpact }));
+        Volcano.mark(null);
+      };
+      await d.step("Dit is de <b>vulkaan</b>. Hij heeft een gewoon getal, en op zijn hoeken liggen steentjes met <b>1 tot en met 6</b>.", 6500);
+      d.say("Valt zijn getal, dan krijg je een <b>grondstof naar keuze</b>: 1 voor een dorp, 2 voor een stad.");
+      await d.roll(2, 3);
+      d.card("goud", "0,0", red); d.card("goud", "0,0", blue); await d.wait(450); d.card("goud", "0,0", blue);
+      await d.wait(4200);
+      d.say("Maar dan <b>barst hij uit</b>! Een lavasteen bepaalt op welke hoek de rots neerkomt. Het is de <b>1</b>, van rood.");
+      d.mark([], 0);
+      await erupt(1, () => d.gone(dorp));
+      d.clearRoll();
+      await d.step("Het <b>dorp van rood is weg</b> en gaat terug naar de voorraad.", 4000);
+      d.say("Weer een <b>5</b>. Blauw krijgt eerst zijn twee kaarten.");
+      await d.roll(1, 4);
+      d.card("goud", "0,0", blue); await d.wait(450); d.card("goud", "0,0", blue);
+      await d.wait(3600);
+      d.say("De lavasteen valt op <b>4</b>, de stad van blauw. Een stad wordt weer een <b>dorp</b>.");
+      d.mark([], 0);
+      await erupt(4, () => { d.gone(stad); d.piece("dorp", d.BLUE, blue); });
+      d.clearRoll();
+      await d.step("Komt de rots op een <b>lege hoek</b> neer, dan gebeurt er niets. Veel opbrengst dus, maar met risico!", 5500);
+    },
+  };
+
   // ---------- Afspelen, steeds opnieuw ----------
   async function run(id) {
     const demo = DEMOS[id];
     if (!demo) return;
-    for (const m of [Dwaalbos, Reus, Burcht]) m.sound = false; // rustig lezen: geen geluid
+    for (const m of [Dwaalbos, Reus, Burcht, Volcano]) m.sound = false; // rustig lezen: geen geluid
     lay(demo);
     Dwaalbos.init($("dwaalfx"), $("board"));
     Burcht.init({ svg: $("board"), tokenSvg: $("tokens"), canvas: $("burcht"), wreck: $("burchtkapot"), fx: $("burchtfx") });
@@ -229,7 +272,7 @@ const UitlegDemo = (() => {
       $("table").classList.add("off");
       await pause(700);
       d.clearRoll();
-      Reus.stop(); Burcht.stop(); Dwaalbos.stop();
+      Reus.stop(); Burcht.stop(); Dwaalbos.stop(); Volcano.stop();
     }
   }
   run(new URLSearchParams(location.search).get("tegel"));

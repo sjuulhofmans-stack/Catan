@@ -8,6 +8,7 @@ body.demo { --d: min(100vw / 1000, 100vh / 460); background: radial-gradient(ell
 .demo-card { position: absolute; width: calc(46 * var(--d)); border-radius: calc(5 * var(--d)); box-shadow: 0 3px 10px rgba(0, 0, 0, 0.6); }
 
 #demo-side {
+  z-index: 7; /* boven de uitbarsting van de vulkaan */
   position: absolute; left: calc(20 * var(--d)); top: 50%; width: calc(330 * var(--d)); height: calc(300 * var(--d)); transform: translateY(-50%);
   display: grid; grid-template-rows: calc(74 * var(--d)) 1fr auto; padding: calc(18 * var(--d)) calc(20 * var(--d));
   border: calc(2 * var(--d)) solid #c9a24a; border-radius: calc(12 * var(--d)); background: #2c110a; color: #f3e3c0;

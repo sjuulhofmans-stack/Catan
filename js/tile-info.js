@@ -4,8 +4,20 @@
 // Los van de editor, dus ook te gebruiken bij de spelregels (css/tile-info.css erbij laden).
 // Nieuwe tegel? Tekst hieronder in INFO, het bordje in DEMOS van js/uitleg-demo.js. Het vraagteken in de editor komt vanzelf.
 window.TileInfo = (() => {
-  const DEMO_V = 254; // cacheversie van uitleg.html: ophogen als die pagina of iets erin wijzigt
+  const DEMO_V = 256; // cacheversie van uitleg.html: ophogen als die pagina of iets erin wijzigt
   const INFO = {
+    vulkaan: {
+      name: "De vulkaan", img: "assets/tiles/land/vulkaan_1.webp",
+      lead: "Een grondstof naar keuze, maar wonen op de rand is gevaarlijk.",
+      points: [
+        ["Jij kiest", "Valt zijn getal, dan pak je een grondstof naar keuze: 1 voor een dorp, 2 voor een stad."],
+        ["Dan barst hij uit", "Na de kaarten gooit het bord een lavasteen. Op elke hoek ligt een cijfer van 1 tot en met 6: daar komt de rots neer."],
+        ["Raak!", "Een dorp verdwijnt en een stad wordt een dorp. Heeft de stad een muur, dan stort die in. Een ridder gaat terug naar de voorraad."],
+        ["Mis", "Is de hoek leeg, dan gebeurt er niets. Een stad met een metropool is beschermd."],
+        ["Niet aan het begin", "In de opbouw mag er geen dorp of stad op een hoek van de vulkaan. Daarna bouw je er op eigen risico."],
+        ["De struikrover houdt hem stil", "Staat hij op de vulkaan, dan geeft die niets, maar barst hij ook niet uit."],
+      ],
+    },
     dwaalbos: {
       name: "Het Dwaalbos", img: "assets/tiles/land/dwaalbos_1.webp",
       lead: "Een bos op wortelpoten. Het geeft hout, en loopt daarna weg.",

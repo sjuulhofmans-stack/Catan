@@ -11,7 +11,7 @@ window.UPDATES = [
     "Trek je de laars uit de visstapel, dan heb je 1 punt meer nodig om te winnen. In je eigen beurt mag je hem doorgeven aan iemand met evenveel of meer punten",
     "Komen de Noormannen dichterbij, dan springt hun schip uit de dobbelsteen en vaart het over het bord naar zijn plek",
     "De host kan het getal van een tegel veranderen, voor en tijdens het spel: via het tandwiel, een 6 en 8 blijven uit elkaars buurt",
-    "In de kaarteditor staat een vraagteken bij het Dwaalbos, de Reus, de Burcht en de Mist: klik erop voor uitleg met een bewegend voorbeeld"] },
+    "In de kaarteditor staat een vraagteken bij de Vulkaan, het Dwaalbos, de Reus, de Burcht en de Mist: klik erop voor uitleg met een bewegend voorbeeld"] },
   { d: "2026-12-29", t: "Een winnaar, statistieken en monsterkaarten", w: "Het bord kroont de winnaar, telt alles mee en er zijn twaalf nieuwe kaarten.", p: [
     "Genoeg punten? Dan win je zodra je in je eigen beurt gedobbeld hebt: het bord telt je punten en zet je de kroon op",
     "Statistieken in het zijmenu en na de winst, ook te openen op de hosttelefoon",
