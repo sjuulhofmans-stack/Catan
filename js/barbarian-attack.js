@@ -3,7 +3,8 @@
 // en uit elke actieve ridder een goud penninkje per niveau naar twee rijen in een paneel midden op het bord
 // ("Noormannen" en "Ridders" ervoor). De langste rij gloeit op, de andere dooft; zegel of gebroken schild +
 // twee linten (onder gewoon, boven op z'n kop). Daarna de gevolgen (main.js barbarianAttack bepaalt ze):
-// kaart(en) naar de beschermer(s), brand op de geplunderde stad, rode ringen om de steden waaruit gekozen wordt.
+// kaart(en) naar de beschermer(s), of het bord wordt weer licht en dan brandt de geplunderde stad (rode ringen om de
+// steden als er gekozen wordt).
 // Alles in #bba (SVG in schermpixels, boven de spelershoeken). Posities komen als clientX/Y binnen.
 const BarbarianAttack = (() => {
   const SH_D = "M7 2H21V12C21 17 17.5 20.5 14 22.5C10.5 20.5 7 17 7 12Z";
@@ -14,17 +15,21 @@ const BarbarianAttack = (() => {
   const MK_GOLD = `<circle r="17" fill="#e8b84a" stroke="#5a3a10" stroke-width="2.5"/><path transform="scale(.95) translate(-14 -12)" d="${SH_D}" fill="#8a5a1c" stroke="#3a2208" stroke-width="1.4"/><path transform="translate(0 -1) scale(.5)" d="${STAR_D}" fill="#fff3c4"/>`;
   const SEAL = `<circle r="46" fill="url(#bba-sealg)" stroke="#6b4512" stroke-width="3"/><circle r="37" fill="none" stroke="#8a6224" stroke-width="1.5"/><path d="M-20 0l13 13 28-29" fill="none" stroke="#2f6a22" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>`;
   const BROKEN = `<g transform="scale(1.4)"><path class="bba-hl" d="M-30 -34H2L-6 -12L4 6L-4 24L0 40C-18 30 -30 14 -30 0Z" fill="#c8372d" stroke="#2a0a06" stroke-width="3" stroke-linejoin="round"/><path class="bba-hr" d="M2 -34H30V0C30 14 18 30 0 40L-4 24L4 6L-6 -12Z" fill="#a8221b" stroke="#2a0a06" stroke-width="3" stroke-linejoin="round"/></g>`;
-  const FLAMES = `<circle r="46" fill="url(#bba-fireg)"/><g transform="translate(-12 -4)"><path class="bba-flame" d="M0 6C-12 3-11-12 0-28C11-12 12 3 0 6Z" fill="#ff7a1e"/></g><g transform="translate(10 -8)"><path class="bba-flame" style="animation-delay:.2s" d="M0 5C-9 3-9-9 0-22C9-9 9 3 0 5Z" fill="#ffb02e"/></g><g transform="translate(0 2)"><path class="bba-flame" style="animation-delay:.35s" d="M0 4C-6 2-6-6 0-15C6-6 6 2 0 4Z" fill="#ffe07a"/></g>`;
+  // Brand: ook op een licht bord te zien, dus met roet eronder, een donkere rand om de vlammen en rook die wegdrijft
+  const flame = (x, y, d, fill, delay, edge = true) => `<g transform="translate(${x} ${y})"><path class="bba-flame" style="animation-delay:${delay}s" d="${d}" fill="${fill}"${edge ? ' stroke="#5a1206" stroke-width="2.5" stroke-linejoin="round"' : ""}/></g>`;
+  const FLAMES = `<circle r="62" fill="url(#bba-sootg)"/>${[[-14, 30, 0], [10, 44, 0.4], [-4, 20, 0.8], [16, 36, 1.2]].map(([x, dx, d]) => `<circle class="bba-smoke" cx="${x}" cy="-14" r="13" style="--dx:${dx}px;--d:${d}s" fill="#2a2220"/>`).join("")}<circle r="46" fill="url(#bba-fireg)"/>`
+    + flame(-13, 0, "M0 8C-15 4-14-15 0-36C14-15 15 4 0 8Z", "#ff7a1e", 0) + flame(13, -3, "M0 7C-12 4-12-12 0-29C12-12 12 4 0 7Z", "#ffb02e", 0.2) + flame(0, 9, "M0 5C-9 3-9-9 0-23C9-9 9 3 0 5Z", "#ffe07a", 0.35, false);
   const hexPts = (x, y, r) => [0, 1, 2, 3, 4, 5].map((k) => `${(x + r * Math.cos(k * Math.PI / 3)).toFixed(1)},${(y + r * Math.sin(k * Math.PI / 3)).toFixed(1)}`).join(" ");
   const CTXT = (y, s, t, c = "#f6d77e") => `<text x="62" y="${y}" text-anchor="middle" font-weight="800" font-size="${s}" fill="${c}">${t}</text>`;
   const CARD = (inner) => `<g transform="translate(-62 -86)"><rect width="124" height="172" rx="12" fill="#5a2a15" stroke="#1f0c05" stroke-width="3"/><rect x="6" y="6" width="112" height="160" rx="8" fill="none" stroke="#d9a93f" stroke-width="2.5"/>${inner}</g>`;
   // Beschermer van Gennep (1 punt) en, bij gelijkspel, een voortgangskaart naar keuze
   const PROT = CARD(`<circle cx="62" cy="68" r="40" fill="url(#bba-sealg)" stroke="#6b4512" stroke-width="2"/><path transform="translate(62 68) scale(2.2) translate(-14 -12)" d="${SH_D}" fill="#c8372d" stroke="#2a1208" stroke-width="1.2"/><path transform="translate(62 64) scale(1.1)" d="${STAR_D}" fill="#f6d77e" stroke="#111" stroke-width="1"/>${CTXT(132, 13, "BESCHERMER")}${CTXT(148, 10, "VAN GENNEP", "#e0c27a")}<polygon points="${hexPts(22, 24, 13)}" fill="#f6d77e" stroke="#6b4512" stroke-width="1.5"/><text x="22" y="29" text-anchor="middle" font-weight="800" font-size="14" fill="#2a1208">1</text>`);
   const PROG = CARD(`${[["#2d63c8", 34], ["#2f8f46", 62], ["#e0a91b", 90]].map(([c, x]) => `<circle cx="${x}" cy="70" r="15" fill="${c}" stroke="#2a1208" stroke-width="2"/>`).join("")}<path d="M30 104H94" stroke="#d9a93f" stroke-width="1.5"/>${CTXT(132, 12, "VOORTGANG")}${CTXT(148, 10, "NAAR KEUZE", "#e0c27a")}`);
-  const DEFS = `<defs><radialGradient id="bba-sealg" cx=".4" cy=".35" r=".75"><stop offset="0" stop-color="#fbeaa8"/><stop offset="1" stop-color="#c9962f"/></radialGradient><radialGradient id="bba-fireg"><stop offset="0" stop-color="#ffb02e" stop-opacity=".9"/><stop offset="1" stop-color="#ff3a1e" stop-opacity="0"/></radialGradient></defs>`;
+  const DEFS = `<defs><radialGradient id="bba-sealg" cx=".4" cy=".35" r=".75"><stop offset="0" stop-color="#fbeaa8"/><stop offset="1" stop-color="#c9962f"/></radialGradient><radialGradient id="bba-sootg"><stop offset="0" stop-color="#140a06" stop-opacity=".8"/><stop offset=".6" stop-color="#140a06" stop-opacity=".55"/><stop offset="1" stop-color="#140a06" stop-opacity="0"/></radialGradient><radialGradient id="bba-fireg"><stop offset="0" stop-color="#ffb02e" stop-opacity=".9"/><stop offset="1" stop-color="#ff3a1e" stop-opacity="0"/></radialGradient></defs>`;
 
   // Tijdlijn (ms na start): donker, penningen vliegen, oordeel, gevolgen
   const T_FLY = 1200, T_VERDICT = 4500, T_DONE = 6300;
+  const LIGHT_MS = 1300; // dan is het bord weer zo goed als licht (#bba-dark.off) en het paneel weg
 
   let svg = null, dark = null, geo = null, timers = [];
   const later = (fn, ms) => { timers.push(setTimeout(fn, ms)); };
@@ -103,6 +108,13 @@ const BarbarianAttack = (() => {
     await wait(1500);
   }
 
+  // Geplunderd: eerst het bord weer licht, zodat iedereen ziet welke stad het is en wat ermee gebeurt
+  async function light() {
+    dark.classList.remove("on");
+    dark.classList.add("off");
+    await wait(LIGHT_MS);
+  }
+
   // Brand op een stad; klaar als de stad een dorp mag worden (het vuur dooft daarna vanzelf)
   async function burn(p) {
     const q = local(p);
@@ -110,12 +122,13 @@ const BarbarianAttack = (() => {
     await wait(40);
     g.firstElementChild.classList.add("on");
     await wait(1700);
-    later(() => { g.firstElementChild.classList.remove("on"); later(() => g.remove(), 700); }, 900);
+    later(() => { g.firstElementChild.classList.remove("on"); later(() => g.remove(), 700); }, 600);
   }
 
-  // Rode ringen om de steden waaruit de speler kiest; geeft een functie terug die ze weghaalt
+  // Rode ringen om de steden waaruit de speler kiest (net buiten een stadsmuur, donkere rand voor op een licht bord);
+  // geeft een functie terug die ze weghaalt
   function mark(points) {
-    const g = add(`<g>${points.map((p) => { const q = local(p); return `<circle class="bba-mark" cx="${f(q.x)}" cy="${f(q.y)}" r="${f(30 * geo.k)}" stroke-width="${f(4 * geo.k)}"/>`; }).join("")}</g>`);
+    const g = add(`<g>${points.map((p) => { const q = local(p); return `<g transform="translate(${f(q.x)} ${f(q.y)}) scale(${f(geo.k)})"><g class="bba-mark"><circle class="edge" r="40" stroke-width="12"/><circle r="40" stroke-width="6"/></g></g>`; }).join("")}</g>`);
     return () => g.remove();
   }
 
@@ -127,5 +140,5 @@ const BarbarianAttack = (() => {
     later(() => { svg.replaceChildren(); svg.setAttribute("class", ""); dark.classList.remove("off"); }, 1700);
   }
 
-  return { start, cards, burn, mark, end, stop };
+  return { start, cards, light, burn, mark, end, stop };
 })();

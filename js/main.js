@@ -2713,10 +2713,11 @@ const EVENT_FACES = { 1: "schip", 2: "schip", 3: "schip", 4: "blauw", 5: "groen"
 // Het schip bereikt de burchtpoort (plek 7). Noormannen = aantal steden op het bord, ridders = som van de
 // niveaus van alle actieve ridders. Genoeg ridders: wie het meest bijdroeg wordt "Beschermer van Gennep"
 // (1 punt, defenders); bij gelijkspel krijgt elk van hen een voortgangskaart naar keuze (pakken de spelers zelf).
-// Te weinig: elke speler met minstens één stad en de minste ridderkracht verliest een stad (wordt een dorp);
-// heeft hij er meer, dan kiest de host welke (plunder). Daarna worden alle ridders inactief.
+// Te weinig: het bord wordt weer licht en elke speler met minstens één stad en de minste ridderkracht verliest
+// een stad (wordt een dorp); heeft hij er meer, dan kiest de host welke (plunder). Daarna worden alle ridders inactief.
 // Productie, lichtdans en een eventuele 7 komen pas na de aanval (roll wacht op de Promise).
 // (attackBusy, plunderPending en defenders staan bovenin: broadcastState/pointsOf gebruiken ze al bij het laden)
+const PLUNDER_SHOW_MS = 2000; // na de laatste stad: zien wat er over is, voor de lichtdans het bord weer dimt
 
 function screenOf(vertexId) {
   const v = vertexById(vertexId), m = $("pieces").getScreenCTM();
@@ -2768,6 +2769,8 @@ async function barbarianAttack() {
   } else {
     const withCity = [...per.values()].filter((r) => r.cities.length > 0);
     const min = Math.min(...withCity.map((r) => r.k));
+    await within(4000, () => BarbarianAttack.light());
+    if (!alive()) return;
     for (const r of withCity.filter((r) => r.k === min)) {
       let id = r.cities[0];
       if (r.cities.length > 1 && Lobby.getSlots().host) {
@@ -2788,6 +2791,8 @@ async function barbarianAttack() {
       renderPieces(); updatePoints(); sendBuilds();
       showToast(`De Noormannen plunderen een stad van ${r.p.name}`);
     }
+    await pause(PLUNDER_SHOW_MS);
+    if (!alive()) return;
   }
   // Alle ridders gaan naar huis (inactief); niets van voor de aanval terug te draaien
   for (const [id, k] of knights) if (k.a) knights.set(id, { ...k, a: false });
