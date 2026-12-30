@@ -124,6 +124,8 @@ let giantBusy = false;       // derde 7: de Slapende Reus wordt zo wakker of is 
 let rollBusy = false;        // van de worp tot en met de kaarten (of de keuze na een 7): dan wordt er niet bewaard (js/autosave.js)
 let shipBusy = false;        // schip gegooid: het vaart van de steen naar het spoor en doet daar zijn stap (js/ship-leap.js)
 let turnNo = 0;              // hoeveelste beurt van het gewone spel (0 = nog in de opbouw)
+let hostSeen = false;        // er is in dit potje een hosttelefoon (geweest): dan wacht het spel op hem, ook als hij even wegvalt
+let moveHint = null;         // aanwijzing bij het verzetten van struikrover, zeerover of Kraken: { title, phone, board: [regels] } (setMoveHint)
 let krakenBusy = false;      // de Kraken wordt zo verzet, zwemt of valt aan (sectie "Kraken"): niet bouwen, geen beurt eindigen
 let krakenPick = null;       // { step: "vak", keys, prey } kies een zeevak, of { step: "boot", options, resolve } kies welke boot
 let stealPending = null;     // struikrover of zeerover verzet: { turn, thief, options: [stoel] } de host zegt van wie er gestolen is (js/stats.js)
@@ -142,6 +144,8 @@ const winBusy = () => Boolean(winner) && winner.step !== "klaar"; // winnaar in 
 const WAITS = [
   { stops: "build roll end save calm", on: () => winBusy(), text: "er is een winnaar" },
   { stops: "roll end", on: () => metroWait(), text: "host plaatst eerst de metropool" },
+  { stops: "roll end", on: () => knightPending && Lobby.getSlots().host, text: "host zet eerst de ridder neer" }, // zonder host kiest het bord zelf (resolveKnightPending)
+  { stops: "end", on: () => phase === "setup" && hostSeen && !Lobby.getSlots().host && !setupStatus()?.ready, text: "wacht op de hosttelefoon" },
   { stops: "build roll end save calm", on: () => attackBusy || (Barbarians.busy && Barbarians.pos >= 7), text: "de Noormannen vallen aan" },
   { stops: "end save calm", on: () => shipBusy, text: "de Noormannen komen dichterbij" },
   { stops: "build roll end save calm", on: () => volcanoBusy, text: "de vulkaan barst uit" },
@@ -152,10 +156,12 @@ const WAITS = [
   { stops: "build roll end save calm", on: () => krakenBusy, text: "de Kraken is in de buurt" }, // na de rest: hij wacht op alles hierboven
   { stops: "build save calm", on: () => krakenPick, text: "eerst de Kraken verzetten", host: "Eerst de Kraken verzetten" }, // beurt eindigen mag: dan blijft hij liggen
   { stops: "roll end save calm", on: () => DevCards.busy, text: "er wordt een kaart gespeeld" },
-  { stops: "end save calm", on: () => Treasures.busy, text: "er duikt een schat op" },
-  { stops: "roll save calm", on: () => Rover.choosing || Pirate.choosing, text: "eerst de rover verzetten" }, // beurt eindigen mag: dan blijft hij staan
-  { stops: "end", on: () => treasureRoads > 0 && Lobby.getSlots().host, text: () => `host bouwt eerst ${treasureRoads === 2 ? "2 straten" : "1 straat"}` },
-  { stops: "save calm", on: () => rollBusy || Rover.busy || Pirate.moving || Barbarians.busy || Burcht.busy || Boot.busy, text: "er beweegt nog iets" },
+  { stops: "build roll end save calm", on: () => Treasures.busy, text: "er duikt een schat op" },
+  { stops: "roll save calm", on: () => Rover.choosing || Pirate.choosing, text: "eerst de rover verzetten" },
+  { stops: "end", on: () => hostSeen && (Rover.choosing || Pirate.choosing), text: "eerst de rover verzetten" }, // zonder host mag het: dan blijft hij staan (Esc op het bord ook)
+  { stops: "end", on: () => treasureRoads > 0 && Lobby.getSlots().host, text: () => `host bouwt eerst ${treasureRoads === 1 ? "1 straat" : `${treasureRoads} straten`}` },
+  { stops: "build end save calm", on: () => rollBusy, text: "de worp is nog bezig" }, // anders loopt iedereen de opbrengst mis, of bouwt iemand snel nog aan het gegooide getal
+  { stops: "save calm", on: () => Rover.busy || Pirate.moving || Barbarians.busy || Burcht.busy || Boot.busy, text: "er beweegt nog iets" },
 ].map((w) => ({ ...w, stops: new Set(w.stops.split(" ")) }));
 
 // -> { text, host } of null (niets houdt het op)
@@ -170,7 +176,7 @@ function busyReason(what) {
 function waitState() {
   // Host weggevallen terwijl hij een stad moest kiezen (plundering): de knop moet het doen, endTurn() kiest dan de eerste
   const stuck = plunderPending && !Lobby.getSlots().host;
-  const button = stuck ? null : phase === "roll" ? busyReason("roll") : phase === "rolled" ? busyReason("end") : null;
+  const button = stuck ? null : phase === "roll" ? busyReason("roll") : phase === "rolled" || phase === "setup" ? busyReason("end") : null;
   return { button: button?.text ?? null, build: busyReason("build")?.text ?? null };
 }
 // Niet elk onderdeel meldt zelf dat het begint of klaar is (kaart, schat, schip bij de poort). Zonder dit bleef een
@@ -180,6 +186,38 @@ function watchBusy() {
   if (gameStarted && JSON.stringify(waitState()) !== waitSent) broadcastState();
 }
 setInterval(watchBusy, 250);
+
+// ---------- Vangnet: een animatie mag het spel nooit laten hangen ----------
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Wacht op de animatie die start() begint (Promise). Komt hij niet klaar (fout bij het tekenen, plaatje dat niet laadt), dan
+// maakt skip() hem na `ms` in een keer af en gaat het spel door. Geeft terug wat de animatie gaf, of true als hij is overgeslagen.
+async function within(ms, start, skip) {
+  let timer;
+  const late = new Promise((res) => {
+    timer = setTimeout(() => {
+      console.warn(`Animatie na ${ms} ms nog niet klaar: het spel gaat door`);
+      try { skip?.(); } finally { res(true); }
+    }, ms);
+  });
+  try {
+    return await Promise.race([start(), late]);
+  } catch (err) {
+    console.warn("Animatie mislukt: het spel gaat door", err);
+    skip?.();
+    return true;
+  } finally { clearTimeout(timer); }
+}
+
+// Onderdeel van een beurt (worp, vulkaan, Dwaalbos, Kraken, ...): gaat er iets mis, dan zet off() zijn vlag uit en gaat het spel door
+async function safely(part, off) {
+  const game = gameSerial;
+  try { return await part(); } catch (err) {
+    console.warn("Onderdeel mislukt: het spel gaat door", err);
+    if (gameSerial === game) { off(); broadcastState(); }
+    return true;
+  }
+}
 
 let turnSerial = 0;    // telt elke beurtwissel; ongedaan maken en weghalen alleen binnen de huidige beurt (staat hier: sendBuilds gebruikt hem al bij het laden)
 // Hostinstelling "stukken tonen" (zie sendHostSettings; staat hier: sendBoardToHost draait al bij het laden)
@@ -332,13 +370,13 @@ function sendBuilds() {
     wallMax: WALL_MAX, metros: [...metros], metroPending: metroPending && { seat: metroPending.seat, t: metroPending.t, options: metroPending.options } });
 }
 
-function setBuild(id, value) {
-  buildHistory.push({ id, prev: builds.get(id) ?? null, turn: turnSerial });
+// roads = gratis straten van een schat van vóór deze actie: "Terug" zet dat getal terug
+function setBuild(id, value, roads = treasureRoads) {
+  buildHistory.push({ id, prev: builds.get(id) ?? null, turn: turnSerial, roads });
   if (buildHistory.length > 200) buildHistory.shift();
   if (value) builds.set(id, value); else builds.delete(id);
 }
 
-// Melding op de hosttelefoon als iets niet mag
 // ---------- De laars ----------
 // Tussen de echte viskaartjes zit één oude laars. Wie hem trekt meldt dat bij de host (het bord ziet de kaartjes niet).
 // Wie hem heeft, wint pas met 1 punt boven het puntendoel. Hij mag hem in zijn eigen beurt doorgeven aan iemand met
@@ -374,6 +412,7 @@ function fishSpot() {
   return p && m ? { x: p.x * m.a + m.e, y: p.y * m.d + m.f } : null;
 }
 
+// Melding op de hosttelefoon als iets niet mag
 function rejectHost(text) {
   Lobby.send("host", { type: "reject", text });
 }
@@ -463,6 +502,8 @@ function handleHostMessage(msg) {
   if (phase === "startroll" || phase === "busy") { rejectHost("Eerst wordt gedobbeld wie begint"); return; }
   // Metropool verdiend: eerst de stad kiezen (anders overschrijft de volgende metropool deze keuze); Terug mag wel
   if (metroPending && msg.type !== "metro" && msg.type !== "undo") { rejectHost(`Tik eerst de stad voor de metropool ${TRACK_LABELS[metroPending.t]} aan`); return; }
+  // Weggeduwde ridder: die krijgt eerst een nieuwe plek; Terug mag wel
+  if (knightPending && msg.type !== "undo" && !(msg.type === "knight" && msg.action === "relocate")) { rejectHost(`Zet eerst de weggeduwde ridder van ${playerBySeat(knightPending.seat)?.name} neer`); return; }
   if (msg.type === "boot") { handleBoot(msg); return; }
   if (msg.type === "dev") { playDevCard(msg.card); return; }
   if (msg.type === "prog") { playProgressCard(msg); return; }
@@ -486,10 +527,10 @@ function handleHostMessage(msg) {
       for (const [id, prev] of [...last.knights].reverse()) prev ? knights.set(id, prev) : knights.delete(id);
       knightPending = last.pending ?? null;
     } else {
-      if (builds.get(last.id)?.free) treasureRoads++; // gratis straat van een schat: weer open
       if (last.prev) builds.set(last.id, last.prev); else builds.delete(last.id);
       if (last.also) { builds.set(last.also.id, last.also.prev); shipMoveTurn = -1; } // boot verzetten: terug op de oude plek
     }
+    treasureRoads = last.roads ?? treasureRoads; // gratis straten van een schat: zoals vóór deze actie
     showToast("Bouwen: laatste actie ongedaan gemaakt");
   } else if (msg.type === "knight") {
     if (!handleKnight(msg, cur)) return;
@@ -514,9 +555,10 @@ function handleHostMessage(msg) {
     if (!b) return;
     const err = Rules.remove(rulesView(), { id: msg.id, seat: cur?.seat });
     if (err) { rejectHost(err); return; }
+    const roads = treasureRoads;
     if (b.free) treasureRoads++; // gratis straat van een schat: weer open
     // Stad: weer het dorp dat er stond (is dat ook van deze beurt, dan kan het daarna nog weg)
-    setBuild(msg.id, b.kind === "stad" && b.from ? b.from : null);
+    setBuild(msg.id, b.kind === "stad" && b.from ? b.from : null, roads);
     // Dorp of stad uit de opbouw weg: de straat die eraan vastzat ook
     if (inSetup && (b.kind === "dorp" || b.kind === "stad")) {
       for (const sid of setupWays()) {
@@ -544,10 +586,10 @@ function handleHostMessage(msg) {
       if (isBB()) { if (msg.kind === "stad") value.second = true; }
       else if (msg.kind === "dorp" && (setupPos > last || (setupPos === last && setupPieces("dorp").length === 1))) value.second = true;
     }
-    const fog = isEdge ? mistAt(spot) : [];
+    const fog = isEdge ? mistAt(spot) : [], roads = treasureRoads;
     if (fog.length) value.explored = true; // blijft liggen: wat ontdekt is, gaat niet terug onder de mist
     if (msg.kind === "straat" && treasureRoads > 0) { value.free = true; treasureRoads--; } // gratis straat van een schat
-    setBuild(msg.id, value);
+    setBuild(msg.id, value, roads);
     pingBuild(msg.id, msg.kind, cur.color);
     showToast(`${cur.name} bouwt ${BUILD_NAMES[msg.kind]}`);
     explore(fog, cur);
@@ -581,7 +623,7 @@ const playerBySeat = (seat) => gameConfig?.players.find((p) => p.seat === seat);
 
 // Ridders veranderen en onthouden voor "Terug" (changes: [[hoekpunt-id, nieuwe waarde of null]])
 function setKnights(changes) {
-  buildHistory.push({ knights: changes.map(([id]) => [id, knights.get(id) ?? null]), pending: knightPending, turn: turnSerial });
+  buildHistory.push({ knights: changes.map(([id]) => [id, knights.get(id) ?? null]), pending: knightPending, turn: turnSerial, roads: treasureRoads });
   if (buildHistory.length > 200) buildHistory.shift();
   for (const [id, v] of changes) v ? knights.set(id, v) : knights.delete(id);
 }
@@ -589,7 +631,7 @@ function setKnights(changes) {
 // Plekken voor een weggeduwde ridder van `seat` (vanaf `from`)
 const knightRefuge = (from, seat) => Rules.refuge(rulesView(), from, seat);
 
-// Weggeduwde ridder die bij beurt eindigen nog geen plek heeft: naar de dichtstbijzijnde vrije plek
+// Weggeduwde ridder zonder plek en geen host meer om te kiezen: bij dobbelen of beurt eindigen naar de dichtstbijzijnde vrije plek
 function resolveKnightPending() {
   if (!knightPending) return;
   const p = knightPending, from = vertexById(p.from);
@@ -779,6 +821,15 @@ function resolveMetroPending() {
   renderPieces(); updatePoints();
 }
 
+// Stukken veranderd buiten de host om (vulkaan, Kraken, kaart): bord, punten en host bijwerken
+function piecesChanged() {
+  checkTreasureRoads(); // is er nog plek voor de gratis straten?
+  renderPieces();
+  updatePoints();
+  sendBuilds();
+  checkSpecials(); // handelsroute, havenmeester
+}
+
 // Kan kaart msg.card nu gespeeld worden? -> { err } of { player, apply } (apply voert het effect uit).
 // Wordt bij het versturen én bij de landing van de kaart nagelopen (er kan intussen iets veranderd zijn).
 function progCheck(msg, cur) {
@@ -868,7 +919,6 @@ function playProgressCard(msg) {
   if (phase !== "roll" && phase !== "rolled") { rejectHost("Voortgangskaarten pas na de opbouw"); return; }
   if (DevCards.busy) { rejectHost("Even wachten: er wordt al een kaart gespeeld"); return; }
   if ((Rover.choosing || Pirate.choosing) && msg.card !== "goudmaker" && !PROG_POINTS.has(msg.card)) { rejectHost("Eerst de struikrover of zeerover verzetten"); return; }
-  if (knightPending && !PROG_POINTS.has(msg.card)) { rejectHost(`Zet eerst de weggeduwde ridder van ${playerBySeat(knightPending.seat)?.name} neer`); return; }
   const first = progCheck(msg, currentPlayer());
   if (first.err) { rejectHost(first.err); return; }
   const serial = turnSerial, game = gameSerial;
@@ -881,12 +931,9 @@ function playProgressCard(msg) {
       if (now.err) { rejectHost(now.err); sendDev(); broadcastState(); return; }
       now.apply();
       buildHistory.push({ barrier: true, turn: -1 }); // een gespeelde kaart draai je niet terug
-      renderPieces();
-      updatePoints();
-      sendBuilds();
+      piecesChanged();
       sendDev();
       broadcastState();
-      checkSpecials(); // Gezant kan een handelsroute breken
     },
   });
   if (err) { rejectHost(err); return; }
@@ -894,23 +941,21 @@ function playProgressCard(msg) {
   broadcastState();
 }
 
-// Na een poort (geel/blauw/groen) op de gebeurtenissteen: kaartruggen naar wie mag trekken, dan verder (next)
-function drawProgress(next) {
+// Na een poort (geel/blauw/groen) op de gebeurtenissteen: kaartruggen naar wie mag trekken
+async function drawProgress() {
   const color = isBB() && lastRoll?.turn === turnSerial ? lastRoll.event : null;
-  if (!["geel", "blauw", "groen"].includes(color) || !gameConfig) { next(); return; }
+  if (!["geel", "blauw", "groen"].includes(color) || !gameConfig) return;
   const players = Progress.winners(gameConfig.players, improvements, color, lastRoll.red);
   progDraw = { turn: turnSerial, color, red: lastRoll.red, seats: players.map((p) => p.seat) };
   broadcastState();
-  if (!players.length) { next(); return; }
-  const game = gameSerial;
-  Progress.draw({ model, color, players, onDone: () => { if (gameStarted && gameSerial === game) next(); } });
+  if (players.length) await within(12000, () => new Promise((res) => Progress.draw({ model, color, players, onDone: res })), Progress.stop);
 }
 
 // ---------- Schatten (js/treasures.js) ----------
 // Een boot die tegen een verborgen schat (kruising in zee) komt te liggen, laat hem opduiken. Daarna geen
 // "Terug" meer voorbij de vondst en de boot blijft liggen. Beloning (Treasures kiest):
 //   straten: meteen 2 straten bouwen (van de eigen voorraad; 1 over = die ene; 0 = helaas); de beurt kan pas
-//            eindigen als ze staan (tenzij er geen plek meer is of er geen hosttelefoon is)
+//            eindigen als ze staan (tenzij er geen plek meer is of er geen hosttelefoon is); nooit in de opbouw
 //   ontwikkeling: de speler pakt zelf een ontwikkelingskaart van de stapel (Burchten en Barbaren: een
 //                 voortgangskaart van een stapel naar keuze)
 //   grondstoffen: 3 kaarten naar keuze (achterkant) in de hand, net als na een worp
@@ -920,15 +965,15 @@ function findTreasure(edge, player) {
   const b = builds.get(edge.id);
   if (b) b.found = true; // boot blijft liggen
   buildHistory.push({ barrier: true, turn: -1 }); // niets meer terugdraaien voorbij de vondst
-  const t = found[0];
-  const roadsLeft = BUILD_MAX.straat - [...builds.values()].filter((x) => x.seat === player.seat && x.kind === "straat").length;
+  // Gratis straten die er nog bij kunnen (naast die van een vorige schat)
+  const roadsLeft = () => BUILD_MAX.straat - treasureRoads - [...builds.values()].filter((x) => x.seat === player.seat && x.kind === "straat").length;
   showToast(`${player.name} vindt een schat!`);
-  Treasures.reveal(model, t, player, {
-    info: { roads: roadsLeft, bb: isBB() },
+  Treasures.reveal(model, found[0], player, {
+    info: { roads: roadsLeft(), bb: isBB(), setup: phase === "setup" },
     onReward: (reward, from) => {
       if (!gameStarted) return;
       if (reward === "straten") {
-        treasureRoads = Math.min(2, roadsLeft);
+        treasureRoads += Math.max(0, Math.min(2, roadsLeft()));
         showToast(treasureRoads ? `${player.name} bouwt meteen ${treasureRoads === 2 ? "2 straten" : "zijn laatste straat"}` : `${player.name} heeft geen straten meer: helaas!`);
         checkTreasureRoads();
       } else if (reward === "ontwikkeling") {
@@ -940,10 +985,13 @@ function findTreasure(edge, player) {
       broadcastState();
       sendBuilds();
     },
-    onDone: () => { if (gameStarted) { sendBuilds(); broadcastState(); } },
+    onDone: () => {
+      if (!gameStarted) return;
+      if (found.length > 1) findTreasure(edge, player); // de boot raakt er twee: de volgende meteen erachteraan
+      sendBuilds();
+      broadcastState();
+    },
   });
-  // Meer schatten tegelijk (boot raakt er twee): de volgende na deze
-  if (found.length > 1) setTimeout(() => { if (gameStarted) findTreasure(edge, player); }, 6800);
   sendBuilds();
 }
 
@@ -951,7 +999,7 @@ function findTreasure(edge, player) {
 function checkTreasureRoads() {
   if (!treasureRoads) return;
   const cur = currentPlayer();
-  const view = { ...rulesView(), setup: null }; // gewone regels, ook als de schat in de opbouw gevonden is
+  const view = rulesView();
   const spot = cur && model.edges.some((e) => !Rules.build(view, { kind: "straat", id: e.id, seat: cur.seat }));
   if (!spot) {
     treasureRoads = 0;
@@ -1471,7 +1519,8 @@ function updateOverview() {
     el.querySelector(".ov-verdict").innerHTML = `<span class="ov-vin ov-fit">` + (safe
       ? `${OV_ICON.seal}<span class="ov-ok">Veilig</span>`
       : `<span class="ov-bad">Niet veilig</span><span class="ov-dots">` +
-        risk.map((p) => `<i class="ov-dot" style="--c:${p.color}" title="${p.name}"></i>`).join("") + `</span>`) + `</span>`;
+        risk.map((p) => `<i class="ov-dot" style="--c:${p.color}"></i>`).join("") + `</span>`) + `</span>`;
+    el.querySelectorAll(".ov-dot").forEach((d, i) => { d.title = risk[i].name; });
   }
   fitOverview();
 }
@@ -1739,7 +1788,6 @@ function startGame() {
   clearTimeout(autoStartTimer);
   Music.stop(); // menumuziek fadet weg
   MenuSea.fade(); // bootjes en dieren achter het menu vervagen
-  $("test-controls").hidden = dicePhoneJoined(); // testbord, of geen dobbeltelefoon verbonden: dobbelknop op het bord
   resetTurns();
   ShipLeap.stop(); shipBusy = false;
   Barbarians.reset(); // Noormannenschip terug naar het begin van het spoor
@@ -1762,6 +1810,7 @@ function startGame() {
   if (!withPhones) quickStart(); // testbord: startposities staan al, meteen dobbelen
   Lobby.markStarted();
   broadcastState();
+  keepAwake();
   showScreen(null, true); // menu/lobby faden uit
   setTimeout(() => {
     $("table").classList.remove("hidden");
@@ -1907,7 +1956,7 @@ function openLobby(resumed = null) {
   $("qr").replaceChildren();
   $("qr-host").replaceChildren();
   $("open-host").removeAttribute("href"); // grijs tot de room er is
-  hostWasJoined = false;
+  hostWasJoined = hostSeen = false;
   for (const s in diceWasJoined) delete diceWasJoined[s];
   const host =gameConfig?.players.find((p) => p.seat === gameConfig.host);
   $("slot-host-name").textContent = host ? `Host (${host.name})` : "Host";
@@ -1964,13 +2013,10 @@ function renderSlots(slots) {
   if (gameStarted && hostWasJoined && !slots.host) showToast("Hosttelefoon losgekoppeld: scan de QR-code in het menu links");
   if (gameStarted && !hostWasJoined && slots.host) showToast("Hosttelefoon weer verbonden");
   hostWasJoined = slots.host;
+  if (slots.host) hostSeen = true;
   updateSideDice(slots);
 
-  if (gameStarted) { // telefoon die tijdens het spel (opnieuw) joint
-    if (dicePhoneJoined()) $("test-controls").hidden = true; // komt er alsnog een dobbeltelefoon bij, dan gooit die
-    broadcastState();
-    return;
-  }
+  if (gameStarted) { renderMoveHint(); broadcastState(); return; } // telefoon die tijdens het spel wegvalt of (opnieuw) joint
   clearTimeout(autoStartTimer);
   // Vanzelf starten zodra de dobbeltelefoon(s) van deze keuze én de host er zijn.
   // Zonder dobbeltelefoons (alleen de host) niet vanzelf: dan klik je zelf op "Nu starten".
@@ -2132,8 +2178,11 @@ function setupStatus() {
   const need = setupNeed();
   let dorp = 0, stad = 0, straat = 0; // straat = straten én boten
   for (const b of builds.values()) if (b.setupTurn === setupPos) b.kind === "dorp" ? dorp++ : b.kind === "stad" ? stad++ : straat++;
-  // Zonder hosttelefoon (testbord) kan niemand bouwen: dan mag de beurt toch door
-  const ready = (dorp >= need.dorp && stad >= need.stad && straat >= need.ways) || !Lobby.getSlots().host;
+  // Heel klein eiland met veel spelers: is er nergens meer plek voor het dorp of de stad, dan mag de beurt ook door
+  const view = rulesView(), kind = dorp < need.dorp ? "dorp" : stad < need.stad ? "stad" : null;
+  const full = Boolean(kind) && !model.vertices.some((v) => !Rules.build(view, { kind, id: v.id, seat: q.seat }));
+  // Potje zonder hosttelefoon: niemand kan bouwen, dus de beurt mag door
+  const ready = (dorp >= need.dorp && stad >= need.stad && straat >= need.ways) || full || !hostSeen;
   return { need: need.ways, needDorp: need.dorp, needStad: need.stad, dorp, stad, straat, ready };
 }
 
@@ -2201,11 +2250,18 @@ function broadcastState() {
   renderTestControls();
 }
 
-// ---------- Testbord: dezelfde knop als op de telefoon, onderin het scherm ----------
+// ---------- Dobbelknop op het bord: dezelfde als op de telefoon, onderin het scherm ----------
+// Altijd bij "geen dobbeltelefoons" en het testbord, en verder zolang wie aan de beurt is geen verbonden telefoon heeft
 let testCountdown = null;
+
+function boardButton() {
+  const slots = Lobby.getSlots(), mode = playDiceMode();
+  return mode === "none" || !slots[mode === "one" ? "links" : SIDE_OF_SEAT[curSeat()]];
+}
 
 function renderTestControls() {
   clearTimeout(testCountdown);
+  $("test-controls").hidden = !gameStarted || !boardButton();
   if ($("test-controls").hidden) return;
   const btn = $("btn-test-action");
   const p = currentPlayer();
@@ -2389,7 +2445,7 @@ function renderStartRolls(winner = null) {
 function quickStart() {
   const tileById = new Map(model.tiles.map((t) => [t.id, t]));
   const pips = (n) => (n ? 6 - Math.abs(7 - n) : 0);
-  const neighbours = (vid) => model.edges.filter((e) => e.a === vid || e.b === vid);
+  const neighbours = (vid) => allEdges().filter((e) => e.a === vid || e.b === vid); // ook over zee: de afstandsregel geldt daar net zo goed
   const other = (e, vid) => (e.a === vid ? e.b : e.a);
   // Een meer heeft geen gewoon fiche maar vis bij 2, 3, 12 en 11 (samen 6 stipjes)
   const lakePips = Board.LAKE_NUMBERS.reduce((s, n) => s + pips(n), 0);
@@ -2421,8 +2477,8 @@ function quickStart() {
     // Burchten en Barbaren: de tweede ronde is een stad
     builds.set(v.id, second ? { kind: isBB() ? "stad" : "dorp", seat, second: true } : { kind: "dorp", seat });
     // Straat naar de sterkste vrije buurhoek
-    const roads = neighbours(v.id).filter((e) => !builds.has(e.id))
-      .sort((a, b) => score(model.vertices.find((x) => x.id === other(b, v.id))) - score(model.vertices.find((x) => x.id === other(a, v.id))));
+    const roads = neighbours(v.id).filter((e) => isLandEdge(e) && !builds.has(e.id))
+      .sort((a, b) => score(vertexById(other(b, v.id))) - score(vertexById(other(a, v.id))));
     if (roads[0]) builds.set(roads[0].id, { kind: "straat", seat });
   });
 
@@ -2454,7 +2510,7 @@ function giveStartResources() {
 // ---------- Opbouw ----------
 function endSetupTurn() {
   const st = setupStatus();
-  if (!st?.ready) return;
+  if (!st?.ready || busyReason("end")) return;
   const prevSeat = curSeat();
   setupPos++;
   if (setupPos >= setupQueue.length) {
@@ -2463,20 +2519,21 @@ function endSetupTurn() {
     phase = "busy";
     broadcastState();
     document.querySelectorAll(".player-panel.active-turn").forEach((p) => p.classList.remove("active-turn"));
-    StartFx.play({
+    const game = gameSerial;
+    within(9000, () => new Promise((res) => StartFx.play({
       tiles: () => fxTiles((t) => t.terrain !== "mist"),
       colors: gameConfig.players.map((p) => p.color),
-      onDone: () => {
-        if (!gameStarted || phase !== "busy") return;
-        phase = "roll";
-        turnIndex = 0;
-        turnNo = 1;
-        startRolls = {};
-        renderStartRolls();
-        nextTurn(prevSeat); // lichtkomeet van de laatste opbouwer naar de startspeler
-        showToast(`Startgrondstoffen! Het spel begint: ${currentPlayer()?.name} dobbelt`);
-        giveStartResources(); // kaarten van het tweede dorp vliegen naar de spelers
-      },
+      onDone: res,
+    })), StartFx.stop).then(() => {
+      if (!gameStarted || gameSerial !== game || phase !== "busy") return;
+      phase = "roll";
+      turnIndex = 0;
+      turnNo = 1;
+      startRolls = {};
+      renderStartRolls();
+      nextTurn(prevSeat); // lichtkomeet van de laatste opbouwer naar de startspeler
+      showToast(`Startgrondstoffen! Het spel begint: ${currentPlayer()?.name} dobbelt`);
+      giveStartResources(); // kaarten van het tweede dorp vliegen naar de spelers
     });
     return;
   }
@@ -2517,7 +2574,8 @@ function updateTimer() {
 function roll() {
   if (!gameStarted || phase !== "roll") return;
   if (busyReason("roll")) return; // metropool plaatsen, kaart die nog speelt, rover verzetten
-  if (metroPending) { resolveMetroPending(); sendBuilds(); } // geen host meer om te kiezen: de eerste stad (vóór een aanval van de Noormannen)
+  // Geen host meer om te kiezen: metropool op de eerste stad, weggeduwde ridder op de dichtstbijzijnde plek (vóór een aanval van de Noormannen)
+  if (metroPending || knightPending) { resolveMetroPending(); resolveKnightPending(); sendBuilds(); }
   // Het bord bepaalt de uitslag; de stenen worden zo gegooid dat ze daarop landen
   // Goudmaker (voortgangskaart): de speler heeft de rode en de gele steen zelf gekozen
   const gold = alchemist?.turn === turnSerial ? alchemist : null;
@@ -2536,13 +2594,13 @@ function roll() {
   Cards.clear();
   if (gameConfig.timer.enabled) startTimer();
   broadcastState();
-  const landed = () => {
+  const landed = () => safely(() => {
     Stats.roll(player?.seat, d1, d2, lastRoll.event);
     showToast(resultText);
     // Schip op de gebeurtenissteen: de Noormannen varen een plek dichterbij (js/barbarians.js)
     // Bereikt het de poort, dan eerst de aanval (krachtmeting) en pas daarna opbrengst/lichtdans/7
-    afterRoll(d1 + d2, lastRoll.event === "schip" && isBB() ? shipComes() : null);
-  };
+    return afterRoll(d1 + d2, lastRoll.event === "schip" && isBB() ? safely(shipComes, () => { shipBusy = false; }) : null);
+  }, () => { rollBusy = giantBusy = false; });
   if (!throwDice(player, ev ? [d1, d2, ev] : [d1, d2], landed)) landed();
 }
 // Schip gegooid: eerst aandacht voor de steen (het schip komt eruit en vaart naar het spoor), dan pas de stap.
@@ -2552,12 +2610,11 @@ async function shipComes() {
   // Vaart het schip nog terug van de vorige aanval, dan komt deze stap er vanzelf achteraan (queued)
   if (!Barbarians.busy) {
     shipBusy = true;
-    lockUntil += ShipLeap.MS; // de lichtdans begint later, dus beurt eindigen ook
     broadcastState();
-    await ShipLeap.play(Dice.lift(2, ShipLeap.BIG)).catch((err) => { console.warn("Schip uit de steen:", err); ShipLeap.stop(); });
+    await within(8000, () => ShipLeap.play(Dice.lift(2, ShipLeap.BIG)), ShipLeap.stop);
     if (gameSerial !== game || !gameStarted) return;
   }
-  const attack = Barbarians.advance({ onAttack: barbarianAttack });
+  const attack = Barbarians.advance({ onAttack: () => safely(barbarianAttack, stopAttack) });
   broadcastState();
   await (attack ?? new Promise((res) => setTimeout(res, shipBusy ? Barbarians.SAIL_MS : 0)));
   if (gameSerial === game) shipBusy = false;
@@ -2606,19 +2663,20 @@ async function barbarianAttack() {
   // Penningen: een rode per stad, een gouden per niveau van elke actieve ridder (vanaf het stuk zelf)
   const reds = cities.map(([id]) => screenOf(id));
   const golds = actives.flatMap(([id, k]) => Array.from({ length: k.l }, () => screenOf(id)));
-  await BarbarianAttack.start({ reds, golds, safe });
+  // Hapert een animatie van de aanval, dan gaan de gevolgen toch door (within)
+  await within(12000, () => BarbarianAttack.start({ reds, golds, safe }));
   if (!alive()) return;
   if (safe) {
     const best = Math.max(0, ...[...per.values()].map((r) => r.k));
     const top = best > 0 ? [...per.values()].filter((r) => r.k === best) : [];
     if (top.length === 1) {
       const seat = top[0].p.seat;
-      await BarbarianAttack.cards([{ kind: "beschermer", ...scoreTarget(seat) }]);
+      await within(8000, () => BarbarianAttack.cards([{ kind: "beschermer", ...scoreTarget(seat) }]));
       if (!alive()) return;
       defenders.set(seat, (defenders.get(seat) ?? 0) + 1);
       showToast(`${top[0].p.name} is Beschermer van Gennep`);
     } else if (top.length > 1) {
-      await BarbarianAttack.cards(top.map((r) => ({ kind: "voortgang", ...scoreTarget(r.p.seat) })));
+      await within(8000, () => BarbarianAttack.cards(top.map((r) => ({ kind: "voortgang", ...scoreTarget(r.p.seat) }))));
       if (!alive()) return;
     }
   } else {
@@ -2636,7 +2694,7 @@ async function barbarianAttack() {
         unmark();
         if (!alive()) return;
       }
-      await BarbarianAttack.burn(screenOf(id));
+      await within(6000, () => BarbarianAttack.burn(screenOf(id)));
       if (!alive()) return;
       const b = builds.get(id);
       // Stad wordt een dorp; een stadsmuur valt mee (stort in op de projectie)
@@ -2669,8 +2727,7 @@ function stopAttack() {
   BarbarianAttack.stop();
 }
 
-// Na de worp: stenen even laten liggen, vervagen, en pas als ze weg zijn de dans over het bord + finale op de tegel(s)
-const DICE_HOLD_MS = 900;
+const DICE_HOLD_MS = 900; // zo lang blijven de stenen liggen voordat ze vervagen
 let afterRollTimers = [];
 
 function clearAfterRoll() {
@@ -2679,58 +2736,60 @@ function clearAfterRoll() {
   Glow.stop();
 }
 
-// wait: Promise (Noormannenaanval) waarop de lichtdans wacht; de stenen vervagen wel meteen
-function afterRoll(sum, wait = null) {
+// Na de worp, op volgorde: stenen vervagen, de Noormannen (ship = Promise van shipComes, al bij het landen begonnen), kaartruggen
+// voor wie na een poort mag trekken, lichtdans op de tegels, en dan de opbrengst of (bij een 7) de reus en de struikrover.
+// Tot die er is, kan er niet gebouwd worden en kan de beurt niet eindigen (rollBusy).
+async function afterRoll(sum, ship) {
   clearAfterRoll();
+  const game = gameSerial, turn = turnSerial;
+  const alive = () => gameStarted && gameSerial === game && turnSerial === turn && phase === "rolled";
   if (sum === 7) countSeven(); // Slapende Reus: onrustiger, of (derde 7) na de lichtdans wakker
-  // Bij een 7: na de lichtdans de rover laten verplaatsen door de speler die gooide
-  // Anders: na de lichtdans blijven de gegooide tegels rustig gemarkeerd tot de volgende worp
-  const markRolled = () => {
-    if (!gameStarted || phase !== "rolled") return;
-    rollBusy = false;
-    // Piratenburcht: een kapotte tegel met dit getal geeft deze keer niets
-    fortSkip = model.tiles.find((t) => t.id === Burcht.broken && t.number === sum)?.id ?? null;
-    Board.setRolled($("tokens"), model, model.tiles.filter((t) => Board.hits(t, sum) && t.id !== fortSkip).map((t) => t.id), sum);
-    FishGrounds.setRolled($("tokens"), model, sum);
-    // Grondstof-, vis- en (Burchten en Barbaren) handelskaarten vliegen naar de spelers (js/cards.js)
-    const list = Cards.gains(model, builds, sum, Rover.tile, { commodities: isBB(), broken: fortSkip });
-    if (isBB()) list.push(...aqueductGains(list));
-    Stats.gains(list);
-    if (Rover.tile) Stats.missed(Cards.gains(model, builds, sum, null, { broken: fortSkip }).filter((c) => c.tileId === Rover.tile)); // wat de struikrover tegenhield
-    Cards.show(model, list);
-    // Vulkaan met dit getal (zonder struikrover): eerst vliegen de kaarten, dan de lavasteen en de uitbarsting
-    if (eruptingVolcanoes(sum).length) {
-      volcanoBusy = true;
-      broadcastState();
-      volcanoTimer = setTimeout(() => eruptVolcanoes(sum), VOLCANO_DELAY_MS);
-    }
-    // Dwaalbos met dit getal: na de kaarten (en na een vulkaan) ruilt het van plek met een buurtegel
-    wanderForests(sum);
-    // Piratenburcht: kapotte tegel herstelt, of een van zijn getallen is geraakt
-    fortTurn(sum);
-    // Dubbel gegooid: als laatste mag de speler de Kraken verzetten
-    if (lastRoll?.red === lastRoll?.yellow || Kraken.debug.always) krakenTurn();
-  };
-  // Burchten en Barbaren: bij een 7 kiest de speler struikrover óf zeerover, maar pas na de eerste aanval
-  // van de Noormannen (daarvoor slapen ze: alleen de donkere dans; kaarten afleggen doen de spelers zelf)
-  const opts = sum === 7
-    ? { onDone: () => {
-      const rover = () => {
-        rollBusy = false;
-        if (!gameStarted || phase !== "rolled") return;
-        if (!isBB() || Barbarians.awake) moveRover({ pirate: isBB() });
-        else { sleepTurn = turnSerial; broadcastState(); }
-      };
-      if (giantBusy) wakeGiants().then((ok) => { if (ok) rover(); }); else rover(); // eerst de reus, dan kiest de speler met de nieuwe cijfers
-    } }
-    : { onDone: markRolled };
-  // Volgorde: stenen vervagen, daarna begint de lichtdans op de tegels (Glow).
-  // (Het grote getal na de worp, "Inslag", is op verzoek weggehaald.)
-  // Burchten en Barbaren, poort op de gebeurtenissteen: eerst vliegen de kaartruggen naar wie mag trekken
-  const game = gameSerial;
-  const glow = () => { if (gameStarted && gameSerial === game && phase === "rolled") drawProgress(() => Glow.play(sum, opts)); };
-  const next = () => { if (wait) wait.then(glow); else glow(); };
-  afterRollTimers.push(setTimeout(() => Dice.fade(next), DICE_HOLD_MS));
+  await pause(DICE_HOLD_MS);
+  if (!alive()) return;
+  await within(3000, () => new Promise((res) => Dice.fade(res)), Dice.clear);
+  await ship;
+  if (!alive()) return;
+  await drawProgress();
+  if (!alive()) return;
+  await within(12000, () => new Promise((res) => Glow.play(sum, { onDone: res })), Glow.stop);
+  if (!alive()) return;
+  if (sum !== 7) { giveResources(sum); return; }
+  if (giantBusy) await safely(wakeGiants, () => { giantBusy = false; }); // eerst de reus, dan kiest de speler met de nieuwe cijfers
+  if (!alive()) return;
+  rollBusy = false;
+  // Burchten en Barbaren: struikrover of zeerover, maar pas na de eerste aanval van de Noormannen (tot dan slapen ze:
+  // alleen de donkere dans; kaarten afleggen doen de spelers zelf)
+  if (!isBB() || Barbarians.awake) moveRover({ pirate: isBB() });
+  else { sleepTurn = turnSerial; broadcastState(); }
+}
+
+// De opbrengst: de gegooide tegels blijven gemarkeerd tot het einde van de beurt en de kaarten vliegen naar de spelers.
+// Daarna, als hun getal viel: vulkaan, Dwaalbos, Piratenburcht, en bij dubbel de Kraken
+function giveResources(sum) {
+  rollBusy = false;
+  // Piratenburcht: een kapotte tegel met dit getal geeft deze keer niets
+  fortSkip = model.tiles.find((t) => t.id === Burcht.broken && t.number === sum)?.id ?? null;
+  Board.setRolled($("tokens"), model, model.tiles.filter((t) => Board.hits(t, sum) && t.id !== fortSkip).map((t) => t.id), sum);
+  FishGrounds.setRolled($("tokens"), model, sum);
+  // Grondstof-, vis- en (Burchten en Barbaren) handelskaarten vliegen naar de spelers (js/cards.js)
+  const list = Cards.gains(model, builds, sum, Rover.tile, { commodities: isBB(), broken: fortSkip });
+  if (isBB()) list.push(...aqueductGains(list));
+  Stats.gains(list);
+  if (Rover.tile) Stats.missed(Cards.gains(model, builds, sum, null, { broken: fortSkip }).filter((c) => c.tileId === Rover.tile)); // wat de struikrover tegenhield
+  Cards.show(model, list);
+  if (list.length) lockUntil = Math.max(lockUntil, Date.now() + Cards.flightMs(list.length)); // beurt eindigen haalt de kaarten weg: eerst laten landen
+  // Vulkaan met dit getal (zonder struikrover): eerst vliegen de kaarten, dan de lavasteen en de uitbarsting
+  if (eruptingVolcanoes(sum).length) {
+    volcanoBusy = true;
+    volcanoTimer = setTimeout(() => safely(() => eruptVolcanoes(sum), stopVolcano), VOLCANO_DELAY_MS);
+  }
+  // Dwaalbos met dit getal: na de kaarten (en na een vulkaan) ruilt het van plek met een buurtegel
+  safely(() => wanderForests(sum), stopWander);
+  // Piratenburcht: kapotte tegel herstelt, of een van zijn getallen is geraakt
+  safely(() => fortTurn(sum), () => { fortBusy = ""; });
+  // Dubbel gegooid: als laatste mag de speler de Kraken verzetten
+  if (lastRoll?.red === lastRoll?.yellow || Kraken.debug.always) safely(krakenTurn, () => { krakenBusy = false; });
+  broadcastState();
 }
 
 // ---------- Vulkaan (js/volcano.js) ----------
@@ -2761,7 +2820,7 @@ async function eruptVolcanoes(sum) {
     broadcastState();
     const vid = Volcano.vertexOf(t, n);
     const shield = builds.get(vid)?.kind === "stad" && metros.includes(vid);
-    await Volcano.erupt({ tile: { ...t, size: model.size }, vertex: vertexById(vid), shield, onImpact: () => { if (alive()) volcanoHit(vid, shield); } });
+    await within(12000, () => Volcano.erupt({ tile: { ...t, size: model.size }, vertex: vertexById(vid), shield, onImpact: () => { if (alive()) volcanoHit(vid, shield); } }), Volcano.stop);
     if (!alive()) return;
     Volcano.mark(null);
   }
@@ -2790,15 +2849,15 @@ function volcanoHit(vid, shield) {
   if (k) { knights.delete(vid); changed = true; } // ridder terug naar de voorraad
   if (!changed) return;
   buildHistory.push({ barrier: true, turn: -1 });
-  renderPieces(); updatePoints(); sendBuilds(); checkSpecials();
+  piecesChanged();
 }
 
 // Lavasteen of krakensteen: één losse steen vanuit de hoek van de speler; klaar als hij weer vervaagd is
 function throwSpecialDie(player, value, look) {
-  return new Promise((resolve) => {
+  return within(12000, () => new Promise((resolve) => {
     const landed = () => afterRollTimers.push(setTimeout(() => Dice.fade(resolve), DICE_HOLD_MS + 300));
     if (!throwDice(player, [value], landed, { look })) setTimeout(resolve, 400);
-  });
+  }), Dice.clear);
 }
 
 function stopVolcano() {
@@ -2828,7 +2887,6 @@ async function wanderForests(sum) {
   if (!list.length) return;
   const myGame = gameSerial;
   const alive = () => gameStarted && gameSerial === myGame && wanderBusy;
-  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
   wanderBusy = true;
   broadcastState();
   await pause(WANDER_DELAY_MS);
@@ -2843,9 +2901,9 @@ async function wanderForests(sum) {
     const rider = pair.indexOf(Rover.tile); // 0 = struikrover op het bos, 1 = op de buurtegel
     const mark = (skip) => Board.setRolled($("tokens"), model, model.tiles.filter((t) => Board.hits(t, sum) && t.id !== fortSkip && !skip.includes(t.id)).map((t) => t.id), sum);
     mark([from.id]);
-    const done = await Dwaalbos.wander({ from, to, cands,
+    const done = await within(30000, () => Dwaalbos.wander({ from, to, cands,
       onStart: () => { mark(pair); if (pair.includes(merchant?.tile)) Progress.renderMerchant(model, null); },
-      onPos: (p) => { if (rider >= 0) Rover.ride(rider ? p.N : p.F); } });
+      onPos: (p) => { if (rider >= 0) Rover.ride(rider ? p.N : p.F); } }), Dwaalbos.skip);
     if (!done || !alive()) return;
     for (const k of ["terrain", "variant", "number"]) [from[k], to[k]] = [to[k], from[k]];
     for (const t of [from, to]) Board.refreshTile($("board"), $("tokens"), t);
@@ -2878,14 +2936,13 @@ async function fortTurn(sum) {
   if (!fortSkip && i < 0) return;
   const myGame = gameSerial;
   const alive = () => gameStarted && gameSerial === myGame && fortBusy;
-  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
   const kind = i < 0 ? "" : Burcht.state.hit[1 - i] ? "vuur" : "kanon"; // tweede getal = schot
   fortBusy = fortSkip ? "herstel" : kind;
   broadcastState();
   await pause(FORT_DELAY_MS);
   if (fortSkip) {
     if (!alive()) return;
-    await Burcht.repair();
+    await within(12000, Burcht.repair, () => Burcht.skip(true));
     if (!alive()) return;
     fortBusy = kind;
     broadcastState();
@@ -2894,7 +2951,7 @@ async function fortTurn(sum) {
   await pause(900);
   while (alive() && (volcanoBusy || wanderBusy || DevCards.busy || Treasures.busy || Rover.busy)) await pause(200);
   if (!alive()) return;
-  await Burcht.strike(i, () => model.tiles.filter((t) => t.number != null && t.vertexIds.some((v) => ["dorp", "stad"].includes(builds.get(v)?.kind))), broadcastState);
+  await within(30000, () => Burcht.strike(i, () => model.tiles.filter((t) => t.number != null && t.vertexIds.some((v) => ["dorp", "stad"].includes(builds.get(v)?.kind))), broadcastState), Burcht.skip);
   if (!alive()) return;
   fortBusy = "";
   broadcastState();
@@ -2945,11 +3002,11 @@ function giantNeighbours(t) {
 async function wakeGiants() {
   const myGame = gameSerial;
   const alive = () => gameStarted && gameSerial === myGame && giantBusy;
-  while (alive() && (DevCards.busy || Treasures.busy)) await new Promise((r) => setTimeout(r, 200));
+  while (alive() && (DevCards.busy || Treasures.busy)) await pause(200);
   const hot = (n) => n === 6 || n === 8;
   for (const id of giantDue) {
     if (!alive()) return false;
-    if (Burcht.broken === id) await Burcht.repair(); // kapotgeschoten reus: hij wordt eerst heel
+    if (Burcht.broken === id) await within(12000, Burcht.repair, () => Burcht.skip(true)); // kapotgeschoten reus: hij wordt eerst heel
     if (!alive()) return false;
     const t = model.tiles.find((o) => o.id === id), nb = giantNeighbours(t), nums = nb.map((o) => o.number);
     // Mag deze verdeling? Geen 6 of 8 naast een andere 6 of 8 (ook niet naast tegels die niet meedoen)
@@ -2958,7 +3015,7 @@ async function wakeGiants() {
       return all.every((a) => all.every((b) => a === b || Hex.distance(a, b) > 1));
     };
     const to = Reus.shuffle(nums, fine);
-    const done = await Reus.wake({ tile: t, nb, to });
+    const done = await within(30000, () => Reus.wake({ tile: t, nb, to }), Reus.skip);
     if (!alive()) return false;
     if (!done) continue;
     to.forEach((d, i) => { nb[d].number = nums[i]; });
@@ -3031,11 +3088,18 @@ function krakenPrey() {
 // Waar mag hij heen: elk ander zeevak, behalve dat van de zeerover
 const krakenKeys = () => (model.seaHexes ?? []).map((h) => `${h.q},${h.r}`).filter((k) => k !== Kraken.hex && k !== Pirate.hex);
 
-function krakenHint(title, line) {
-  const hint = $("rover-hint");
-  hint.innerHTML = `<b>${title}</b><span>${Lobby.getSlots().host ? "de host kiest op de telefoon" : line}</span>`;
-  hint.style.setProperty("--c", currentPlayer()?.color ?? "#6ff3ff");
-  hint.classList.add("show");
+// Aanwijzing op het bord bij het verzetten van struikrover, zeerover of Kraken: met een hosttelefoon kiest die, anders
+// klik je op het bord. Valt de host weg of komt hij terug, dan verandert de tekst mee (renderSlots)
+function setMoveHint(title, phone, ...board) {
+  moveHint = { title, phone, board };
+  renderMoveHint();
+  $("rover-hint").style.setProperty("--c", currentPlayer()?.color ?? "#d6bf94");
+  $("rover-hint").classList.add("show");
+}
+function renderMoveHint() {
+  if (!moveHint) return;
+  const lines = Lobby.getSlots().host ? [moveHint.phone] : moveHint.board;
+  $("rover-hint").innerHTML = `<b>${moveHint.title}</b>` + lines.map((l) => `<span>${l}</span>`).join("");
 }
 
 async function krakenTurn() {
@@ -3043,7 +3107,6 @@ async function krakenTurn() {
   if (krakenBusy || krakenPick || !possible().length) return;
   const myGame = gameSerial;
   const alive = () => gameStarted && gameSerial === myGame && krakenBusy;
-  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
   krakenBusy = true;
   broadcastState();
   await pause(KRAKEN_DELAY_MS);
@@ -3055,7 +3118,7 @@ async function krakenTurn() {
   if (prey.length) {
     krakenPick = { step: "vak", keys: krakenKeys(), prey };
     Kraken.pickHex({ ...krakenPick, color: "#6ff3ff", picked: placeKraken });
-    krakenHint("Kraken verzetten", "klik op een zeevak");
+    setMoveHint("Kraken verzetten", "de host kiest op de telefoon", "klik op een zeevak");
   }
   broadcastState();
 }
@@ -3063,7 +3126,7 @@ async function krakenTurn() {
 // Zeevak gekozen (host of klik op het bord). false = mag niet
 function placeKraken(key) {
   if (krakenPick?.step !== "vak" || !krakenPick.keys.includes(key)) return false;
-  krakenAttack(key);
+  safely(() => krakenAttack(key), () => { krakenBusy = false; cancelKraken(); });
   return true;
 }
 function chooseKrakenBoat(id) {
@@ -3080,7 +3143,7 @@ async function krakenAttack(key) {
   Kraken.unpick();
   $("rover-hint").classList.remove("show");
   busy(true);
-  await Kraken.moveTo(key);
+  await within(10000, () => Kraken.moveTo(key), Kraken.skip);
   if (!alive()) return;
   const options = krakenPrey().get(key) ?? [];
   let id = options[0];
@@ -3089,7 +3152,7 @@ async function krakenAttack(key) {
     id = await new Promise((resolve) => {
       krakenPick = { step: "boot", options, resolve };
       Kraken.pickBoat({ boats: options.map((o) => ({ id: o, ...edgeMid(edgeById(o)) })), color: "#6ff3ff", picked: chooseKrakenBoat });
-      krakenHint("Welke boot?", "klik op een boot");
+      setMoveHint("Welke boot?", "de host kiest op de telefoon", "klik op een boot");
       busy(false);
     });
     krakenPick = null;
@@ -3105,14 +3168,13 @@ async function krakenAttack(key) {
   const b = builds.get(id), color = playerBySeat(b.seat)?.color ?? "#888";
   const piece = document.querySelector(`#layer-roads .piece[data-key="${id}|boot|${b.seat}"]`);
   if (piece) piece.style.visibility = "hidden"; // de animatie tekent de boot zelf
-  await Kraken.strike({ ...edgeMid(edgeById(id)), color }, hit);
+  await within(20000, () => Kraken.strike({ ...edgeMid(edgeById(id)), color }, hit), Kraken.skip);
   if (!alive()) return;
   if (hit) {
     Stats.boat();
     builds.delete(id);
     buildHistory.push({ barrier: true, turn: -1 }); // de boot is weg: niets meer terugdraaien
-    renderPieces(); updatePoints(); sendBuilds();
-    checkSpecials(); // de langste handelsroute kan gebroken zijn
+    piecesChanged();
   } else if (piece) piece.style.visibility = "";
   busy(false);
 }
@@ -3143,7 +3205,6 @@ function moveRover({ pirate = false, all = false } = {}) {
   if (!gameStarted || winBusy()) return;
   if (wanderBusy || giantBusy || krakenBusy || krakenPick) return; // het Dwaalbos loopt: de struikrover lift misschien mee
   if (Pirate.choosing) return; // de zeerover wordt al verzet (ridder): anders annuleert een keuze voor de struikrover hem
-  const host = Boolean(Lobby.getSlots().host);
   const color = currentPlayer()?.color;
   const thief = curSeat(), turn = turnSerial;
   const withPirate = pirate && Pirate.choose({
@@ -3152,10 +3213,8 @@ function moveRover({ pirate = false, all = false } = {}) {
     done: () => { pirateTurn = turnSerial; askSteal("pirate", thief, turn, Pirate.vertexIds()); broadcastState(); },
     cancelled: () => { Rover.cancel(true); broadcastState(); },
   });
-  const wat = withPirate ? "Struikrover of zeerover" : "Struikrover";
-  $("rover-hint").innerHTML = host
-    ? `<b>${wat} verzetten</b><span>de host kiest ${withPirate ? "waar" : "de tegel"} op de telefoon</span>`
-    : `<b>${wat} verzetten</b><span>klik op ${withPirate ? "een tegel of zeevak" : "een tegel"}</span><span>Esc = annuleren</span>`;
+  setMoveHint(`${withPirate ? "Struikrover of zeerover" : "Struikrover"} verzetten`, `de host kiest ${withPirate ? "waar" : "de tegel"} op de telefoon`,
+    `klik op ${withPirate ? "een tegel of zeevak" : "een tegel"}`, "Esc = annuleren");
   Rover.choose({
     color,
     picked: () => { Pirate.cancel(true); broadcastState(); }, // struikrover gekozen: de zeerover blijft liggen
@@ -3200,9 +3259,7 @@ function stealAnswer({ id, seat }) {
 // Alleen de zeerover verzetten (een ridder verjaagt hem): zeevakken lichten op, de host kiest er een
 function movePirate() {
   if (!gameStarted || winBusy()) return;
-  const host = Boolean(Lobby.getSlots().host);
-  const hint = $("rover-hint");
-  const off = () => { if (!Rover.choosing) hint.classList.remove("show"); };
+  const off = () => { if (!Rover.choosing) $("rover-hint").classList.remove("show"); };
   const thief = curSeat(), turn = turnSerial;
   const ok = Pirate.choose({
     color: currentPlayer()?.color,
@@ -3211,11 +3268,7 @@ function movePirate() {
     cancelled: () => { off(); broadcastState(); },
   });
   if (!ok) return;
-  hint.innerHTML = host
-    ? `<b>Zeerover verzetten</b><span>de host kiest het zeevak op de telefoon</span>`
-    : `<b>Zeerover verzetten</b><span>klik op een zeevak</span><span>Esc = annuleren</span>`;
-  hint.style.setProperty("--c", currentPlayer()?.color ?? "#d6bf94");
-  hint.classList.add("show");
+  setMoveHint("Zeerover verzetten", "de host kiest het zeevak op de telefoon", "klik op een zeevak", "Esc = annuleren");
   broadcastState();
 }
 
@@ -3307,16 +3360,31 @@ document.addEventListener("fullscreenchange", () => {
   });
 });
 
+// ---------- Scherm aan houden ----------
+// Alles gaat via de telefoons: de beamerlaptop krijgt een heel potje geen muis of toets en zou het scherm uitzetten.
+// De browser laat los als de pagina even niet zichtbaar is, dus daarna (en bij een klik of toets) opnieuw vragen
+let wakeLock = null;
+async function keepAwake() {
+  if (!gameStarted || wakeLock || document.visibilityState !== "visible") return;
+  try {
+    wakeLock = await navigator.wakeLock?.request("screen") ?? null;
+    wakeLock?.addEventListener("release", () => { wakeLock = null; });
+  } catch { /* niet ondersteund of batterijspaarstand */ }
+}
+for (const type of ["visibilitychange", "pointerdown", "keydown"]) document.addEventListener(type, keepAwake);
+
 // ---------- Debuglaag + sneltoetsen ----------
 const toggleDebug = () => document.body.classList.toggle("show-debug");
 $("btn-debug").addEventListener("click", toggleDebug);
 
 document.addEventListener("keydown", (e) => {
   if (e.target.closest?.("input, select, textarea")) return; // niet tijdens typen (bijv. een naam met een f)
+  if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return; // Ctrl+R, Ctrl+D: van de browser; een toets ingedrukt houden telt één keer
   if (e.key === "f" || e.key === "F") toggleFullscreen();
   if (e.key === "d" || e.key === "D") toggleDebug();
-  if ((e.key === "r" || e.key === "R") && gameStarted) { Rover.choosing ? Rover.cancel() : moveRover(); } // bijv. ridderkaart
-  if (e.key === " " && gameStarted) { e.preventDefault(); mainAction(); } // spatie = telefoonknop
+  if (!gameStarted || !confirmHome.classList.contains("hidden")) return; // "Naar het hoofdmenu?" staat open
+  if ((e.key === "r" || e.key === "R") && (phase === "roll" || phase === "rolled") && !rollBusy) { Rover.choosing ? Rover.cancel() : moveRover(); } // bijv. ridderkaart
+  if (e.key === " ") { e.preventDefault(); mainAction(); } // spatie = telefoonknop
 });
 
 // ---------- Zijmenu: opent als de muis de linkerrand raakt ----------
@@ -3407,6 +3475,7 @@ function goToMainMenu() {
   setTimeout(() => { if (!gameStarted) { Reus.stop(); Burcht.stop(); } }, 1000); // na het uitfaden van het bord
   setTimeout(() => { if (!gameStarted) { Boats.stop(); SeaLife.stop(); Ambush.stop(); } }, 1000); // na het uitfaden van het bord
   Lobby.close();
+  wakeLock?.release(); // in het menu mag het scherm weer uit
   $("side-host").hidden = true;
   $("table").classList.add("hidden");
   setTimeout(() => {

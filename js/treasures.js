@@ -140,10 +140,12 @@ const Treasures = (() => {
   }
 
   const debug = { force: null }; // testen: Treasures.debug.force = "straten" | "ontwikkeling" | "grondstoffen"
-  function draw() {
+  // setup: in de opbouw geen gratis straten (daar mag je er maar een per dorp), die blijven dan in de zak
+  function draw(setup) {
     if (debug.force) return debug.force;
-    if (!bag.length) bag = [...REWARDS].sort(() => Math.random() - 0.5);
-    return bag.pop();
+    const fits = (r) => !setup || r !== "straten";
+    if (!bag.some(fits)) bag.push(...[...REWARDS].sort(() => Math.random() - 0.5));
+    return bag.splice(bag.findIndex(fits), 1)[0];
   }
 
   // ---------- Open kist die blijft liggen (ook in #seabed) ----------
@@ -254,7 +256,7 @@ const Treasures = (() => {
     t.found = true;
     $("seabed")?.querySelector(`.treasure-sunk[data-id="${t.id}"]`)?.remove(); // de verzonken kist duikt nu op
     t.seat = player.seat;
-    t.reward = draw();
+    t.reward = draw(info.setup);
     t.rot = isTop(player.seat) ? 180 : 0;
     busy = true;
     ensureStage();

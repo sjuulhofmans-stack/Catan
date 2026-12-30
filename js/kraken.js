@@ -303,6 +303,8 @@ const Kraken = (() => {
     a?.resolve(ok);
   }
 
+  function skip() { if (act) { finish(true); run(); } } // vangnet: within() in main.js
+
   // Naar een ander zeevak: duikt onder en komt daar boven (de eerste keer alleen bovenkomen). Promise: true = klaar
   function moveTo(key) {
     if (act?.ambient) finish(false); // het spel gaat voor
@@ -387,7 +389,7 @@ const Kraken = (() => {
     });
   }
 
-  const api = { init, reset, moveTo, strike, pickHex, pickBoat, unpick, MOVES, sound: true,
+  const api = { init, reset, moveTo, strike, skip, pickHex, pickBoat, unpick, MOVES, sound: true,
     plan, aim, center: () => hexOf(hex)?.center ?? null, // voor js/ambush.js en js/sea-life.js
     art: rest, // ook achter het menu (js/sea-life.js)
     debug: { move: null, hit: null, always: false }, // move 0-5 = vaste aanval; hit true/false = vaste uitslag; always = bij elke worp

@@ -276,6 +276,16 @@ const Burcht = (() => {
     if (serial !== me) return false;
     busy = false; return true;
   }
+  // Vangnet (within() in main.js): meteen naar de eindstand, zodat het spel en het bewaren doorgaan. mended = het was een herstel
+  function skip(mended = false) {
+    if (!tile || !busy) return;
+    serial++; busy = false; waits = []; anims = []; flashes = [];
+    if (broken && mended) { token(broken.t.id, true); broken = null; }
+    if (F.hit.every(Boolean)) { F.n = draw2(); F.hit = [false, false]; }
+    Object.assign(F, { dead: F.hit.map(Number), flip: [1, 1], hot: 0, back: 0, aim: false });
+    F.open = F.up = F.hit.some(Boolean) ? 1 : 0;
+    cancelAnimationFrame(raf); prev = performance.now(); loop();
+  }
 
   // ---------- Canvassen ----------
   const dpr = () => Math.min(1.5, window.devicePixelRatio || 1);
@@ -463,7 +473,7 @@ const Burcht = (() => {
   }
 
   const api = {
-    init, start, restore, stop, which, strike, repair, sail,
+    init, start, restore, stop, which, strike, repair, skip, sail,
     get id() { return tile?.id ?? null; }, get broken() { return broken?.t.id ?? null; }, get busy() { return busy; },
     // Voor de host: getallen, welke al gevallen zijn, de kapotte tegel
     get state() { return tile ? { id: tile.id, n: [...F.n], hit: [...F.hit], broken: broken?.t.id ?? null } : null; },

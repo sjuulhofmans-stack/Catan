@@ -1463,7 +1463,7 @@ function renderTurn() {
     } else if (metroPending) {
       sub = `Metropool ${TRACK_LABELS[metroPending.t]}: tik de stad van ${board?.players.find((p) => p.seat === metroPending.seat)?.name ?? "?"} aan`;
     } else if (treasureRoads > 0) {
-      sub = `Schat! Bouw nog ${treasureRoads === 2 ? "2 straten" : "1 straat"}`;
+      sub = `Schat! Bouw nog ${treasureRoads === 1 ? "1 straat" : `${treasureRoads} straten`}`;
     } else if (roverActive()) {
       sub = roverSent ? (piratePick ? "De zeerover vaart…" : "De struikrover springt…")
         : rover.pirateChoosing ? "7! Tegel = struikrover, zeevak = zeerover" : "7! Tik de tegel voor de struikrover aan";

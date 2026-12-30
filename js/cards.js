@@ -19,12 +19,15 @@ const Cards = (() => {
   const PER_BUILD = { dorp: 1, stad: 2 };
   const FLY_MS = 1800;
   const STAGGER_MS = 200;
+  const flightMs = (n) => FLY_MS + (n - 1) * STAGGER_MS + 600; // zo lang duurt het tot alle n kaarten van show() liggen
   const src = (type) => (SVG.has(type) ? `assets/cards/${type}.svg` : `assets/cards/${IMG[type]}.webp`);
-  // Welk kaartje levert een tegel bij deze worp? (null = niets)
+  // Welke grondstof geeft een landtegel? (null = niets)
   // Vulkaan: net als goud een kaart naar keuze (achterkant), nooit een handelsgoed
   // Dwaalbos: gewoon hout (een stad bij Burchten en Barbaren dus hout + papier). Slapende Reus: gewoon steen
-  const yieldOf = (t, sum) => (t.terrain === "meer" ? (Board.hits(t, sum) ? "vis" : null)
-    : t.number !== sum ? null : t.terrain === "vulkaan" ? "goud" : t.terrain === "dwaalbos" ? "hout" : t.terrain === "reus" ? "steen" : IMG[t.terrain] ? t.terrain : null);
+  const SPECIAL = { vulkaan: "goud", dwaalbos: "hout", reus: "steen" };
+  const kindOf = (t) => SPECIAL[t.terrain] ?? (IMG[t.terrain] ? t.terrain : null);
+  // En welk kaartje bij deze worp?
+  const yieldOf = (t, sum) => (t.terrain === "meer" ? (Board.hits(t, sum) ? "vis" : null) : t.number === sum ? kindOf(t) : null);
 
   // Plaatjes alvast laden, zodat de eerste vlucht niet hapert
   [...Object.keys(IMG), ...SVG].forEach((t) => { new Image().src = src(t); });
@@ -173,9 +176,10 @@ const Cards = (() => {
   function startGains(model, builds, seconds) {
     const out = [];
     for (const t of model.tiles) {
-      if (!IMG[t.terrain]) continue;
+      const type = kindOf(t);
+      if (!type) continue;
       for (const vid of t.vertexIds) {
-        if (seconds.includes(vid)) out.push({ seat: builds.get(vid).seat, type: t.terrain, tileId: t.id });
+        if (seconds.includes(vid)) out.push({ seat: builds.get(vid).seat, type, tileId: t.id });
       }
     }
     return out;
@@ -333,5 +337,5 @@ const Cards = (() => {
     }
   }
 
-  return { save, restore, give, show, add, land, clear, gains, startGains, src };
+  return { save, restore, give, show, add, land, clear, gains, startGains, flightMs, src };
 })();

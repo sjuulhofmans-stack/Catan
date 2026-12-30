@@ -480,7 +480,10 @@ const DevCards = (() => {
         ];
       }
       const out = card.animate(frames, { duration: FLY_OUT, easing: "cubic-bezier(0.5, 0, 0.25, 1)", fill: "forwards" });
-      out.onfinish = () => {
+      let landed = false;
+      const land = () => {
+        if (landed) return;
+        landed = true;
         card.remove();
         fx.remove();
         onLand?.();
@@ -497,6 +500,8 @@ const DevCards = (() => {
         onLanded?.();
         next();
       };
+      out.onfinish = land;
+      timers.push(setTimeout(land, FLY_OUT + 800)); // meldt de browser het einde niet, dan toch verder: het spel wacht hierop
     }, FLY_IN + HOLD));
   }
 

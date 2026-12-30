@@ -312,7 +312,7 @@ const Reus = (() => {
     const s = naps.find((q) => q.t.id === tile.id); if (!s) return false;
     const id = api.debug.move ?? turn; turn = 1 - turn;
     const imgs = nb.map((t) => (t.terrain === "reus" ? null : image(`assets/tiles/land/${t.terrain}_${t.variant}.webp`))), S = parts(), bed = bedOf(tile.variant);
-    const me = now = { t: null, raf: 0, hidden: [], ids: new Set(), resolve: null, name: MOVES[id].name };
+    const me = now = { s, t: null, raf: 0, hidden: [], ids: new Set(), resolve: null, name: MOVES[id].name };
     await Promise.all([S, bed, ...imgs].filter(Boolean).map((i) => i.decode().catch(() => {})));
     if (now !== me) return false;
     const act = awake(id, { C: tile.center, S, bed, num: tile.number, m: s.m, seed: (Math.random() * 1e9) | 0, nb: nb.map((t, i) => ({ x: t.center.x, y: t.center.y, num: t.number, img: imgs[i], to: to[i] })) });
@@ -325,7 +325,7 @@ const Reus = (() => {
       const frame = (ms) => {
         if (now !== me) return;
         const t = me.at ?? Math.max(0, (ms - t0) / 1000), k = fx.width / Math.max(1, innerWidth), m = svg.getCTM();
-        if (t >= act.dur) { s.n = 0; s.m = 0; finish(true); return; }
+        if (t >= act.dur) { finish(true); return; }
         while (act.hits[hit] && t >= act.hits[hit][0]) { const p = act.hits[hit++][1]; shake(p); thud(p); }
         if (!roared && t > 1.05) { roared = true; roar(); }
         for (const c of [cx, cl2]) { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, fx.width, fx.height); if (m) c.setTransform(m.a * k, 0, 0, m.d * k, m.e * k, m.f * k); }
@@ -341,11 +341,12 @@ const Reus = (() => {
     now = null;
     cancelAnimationFrame(me.raf);
     me.hidden.forEach((n) => { n.style.visibility = ""; });
-    if (ok) draw(performance.now(), 0);
+    if (ok) { me.s.n = me.s.m = 0; draw(performance.now(), 0); } // slaapt weer: opnieuw tellen
     for (const s of naps) for (const c of [s.body, s.arms]) c.style.visibility = "";
     fx.width = fx.height = low.width = low.height = 0; // geheugen vrij
     me.resolve?.(ok);
   }
+  const skip = () => finish(true); // vangnet: within() in main.js
   function stop() { // menu of nieuw potje
     finish(false);
     CalmClock.cancel(raf);
@@ -353,7 +354,7 @@ const Reus = (() => {
     naps = [];
   }
 
-  const api = { init, start, stop, seven, levels, restore, wake, shuffle, sleep, W, H, sound: true, debug: { move: null, set(n) { naps.forEach((s) => { s.n = n; }); }, get now() { return now; } },
+  const api = { init, start, stop, skip, seven, levels, restore, wake, shuffle, sleep, W, H, sound: true, debug: { move: null, set(n) { naps.forEach((s) => { s.n = n; }); }, get now() { return now; } },
     get busy() { return Boolean(now); }, get count() { return naps.length; } };
   return api;
 })();

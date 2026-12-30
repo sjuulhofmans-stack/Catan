@@ -250,7 +250,8 @@ const Dwaalbos = (() => {
     me.resolve?.(ok);
   }
   const stop = () => finish(false);
+  const skip = () => finish(true); // vangnet: within() in main.js
 
-  const api = { init, wander, stop, alive, sound: true, debug: { to: null }, hides: (id) => Boolean(now?.ids.has(id)), get busy() { return Boolean(now); } };
+  const api = { init, wander, stop, skip, alive, sound: true, debug: { to: null }, hides: (id) => Boolean(now?.ids.has(id)), get busy() { return Boolean(now); } };
   return api;
 })();

@@ -123,7 +123,7 @@ const StressTest = (() => {
       if (krakenPick?.step === "boot") { chooseKrakenBoat(krakenPick.options[0]); await sleep(100); await until(() => !krakenBusy, 20000); }
       moved = "kraken";
     }
-    await until(() => Date.now() >= lockUntil, 6000);
+    await until(() => !busyReason("end") && Date.now() >= lockUntil, 60000); // kaarten landen, vulkaan, Dwaalbos, reus, burcht
     endTurn();
     if (winBusy()) { await until(() => winner.step === "kroon", 30000); Winner.act("verder"); endTurn(); } // iemand wint: verder spelen
     await sleep(3200); // komeet + banier van de beurtwissel
