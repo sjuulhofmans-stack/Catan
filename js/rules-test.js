@@ -35,7 +35,7 @@
   function stand({ builds = {}, knights = {}, ...rest } = {}) {
     const B = new Map(Object.entries(builds)), K2 = new Map(Object.entries(knights));
     return { bb: true, phase: "rolled", turn: 5, setup: null, edges, edge: (id) => edge.get(id),
-      seaEdge: (e) => e.sea || e.tileIds.length < 2, landEdge: (e) => !e.sea,
+      seaEdge: (e) => e.sea || e.tileIds.length < 2, landEdge: (e) => !e.sea, wetEdge: () => false,
       land: (v) => vertex.get(v)?.tileIds.length > 0, volcanoAt: () => false, pirateAt: () => false, roverAt: () => false,
       build: (id) => B.get(id), builds: () => [...B.values()], knight: (id) => K2.get(id), knights: () => [...K2.values()],
       pending: null, roverBusy: false, shipMoved: false, metro: () => false, politics: () => 0, name: (s) => NAMES[s], ...rest };
@@ -64,6 +64,11 @@
   test("een eigen ridder onderbreekt niet", build({ builds: { [E[0]]: p("straat") }, knights: { [V[1]]: k(1) } }, "straat", E[1]));
   test("niet direct aan een eigen boot", build({ builds: { [K[0]]: p("boot") } }, "straat", K[1]), "aansluiten");
   test("niet in open zee", build({}, "straat", open), "op het land");
+  const wet = (...ids) => (e) => e.tileIds.length === 2 && e.tileIds.every((id) => ids.includes(id)); // tsunami
+  const [wetA, wetB] = edge.get(E[0]).tileIds;
+  test("niet tussen twee tegels onder water", build({ builds: { [V[0]]: p("dorp") }, wetEdge: wet(wetA, wetB) }, "straat", E[0]), "onder water");
+  test("wel aan de rand van het water", build({ builds: { [V[0]]: p("dorp") }, wetEdge: wet(wetA) }, "straat", E[0]));
+  test("wel langs de kust van een natte tegel", build({ builds: { [C[0]]: p("dorp") }, wetEdge: wet(...edge.get(K[0]).tileIds) }, "straat", K[0]));
   test("niet op een andere straat", build({ builds: { [E[0]]: p("straat", "b") } }, "straat", E[0]), "Bram");
   test("dertien is het maximum", build({ builds: { [V[0]]: p("dorp"), ...list(13, "straat") } }, "straat", E[0]), "geen straten meer");
 

@@ -1086,6 +1086,8 @@ function rulesView() {
     setup: phase === "setup" ? { dorp: setup?.needDorp ?? setup?.need ?? 0, stad: setup?.needStad ?? 0, ways: setup?.need ?? 0 } : null,
     edges: board.edges, edge: (id) => eById.get(id),
     seaEdge: (e) => Boolean(e.sea || e.coast), landEdge: (e) => !e.sea,
+    // De twee tegels van een rand zijn de tegels die zijn beide hoekpunten delen
+    wetEdge: (e) => flood?.step === "nat" && (vById.get(e.a)?.t ?? []).filter((id) => flood.tiles.includes(id) && vById.get(e.b)?.t?.includes(id)).length === 2,
     land: (vid) => { const v = vById.get(vid); return Boolean(v) && !v.sea; },
     volcanoAt: (vid) => Boolean(vById.get(vid)?.t?.some((id) => tileOf(id)?.terrain === "vulkaan")),
     pirateAt: pirateNear,

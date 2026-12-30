@@ -471,6 +471,7 @@ function rulesView() {
     bb: isBB(), phase, turn: turnSerial, setup: phase === "setup" ? setupNeed() : null,
     edges: allEdges(), edge: edgeById,
     seaEdge: isSeaEdge, landEdge: isLandEdge, land: isLandVertex,
+    wetEdge: (e) => e.tileIds.length === 2 && e.tileIds.every(isWet),
     volcanoAt: (vid) => Volcano.touches(model, vertexById(vid)),
     pirateAt: (vid) => (chained ??= Pirate.hex ? Pirate.vertexIds() : []).includes(vid),
     roverAt: (vid) => Rover.tile != null && Boolean(vertexById(vid)?.tileIds.includes(Rover.tile)),

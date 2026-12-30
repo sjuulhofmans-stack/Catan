@@ -12,7 +12,7 @@ window.TileInfo = (() => {
       points: [
         ["Eerst trekt de zee weg", "Langs een stuk kust valt de zeebodem droog. Dat is het voorteken: over één beurt komt de golf."],
         ["De golf", "Hij spoelt over vier kusttegels naast elkaar, of minder als er geen vier zijn. De burcht, de reus en mist slaat hij over."],
-        ["Niets gaat stuk", "Alle stukken blijven staan. Ook op natte tegels kun je gewoon bouwen, en havens en boten blijven werken."],
+        ["Niets gaat stuk", "Alle stukken blijven staan. Alleen tussen twee natte tegels komt even geen straat, aan de rand van het water wel. Havens en boten blijven werken."],
         ["Eén ronde onder water", "Zolang geven de tegels niets, ook niet als hun getal valt. Elke beurt zakt het water een stukje."],
         ["Vruchtbaar slib: 2×", "Daarna ligt er op een van die tegels slib. De eerste keer dat hij iets oplevert, geeft hij dubbel."],
         ["Wanneer hij komt", "Nooit in de eerste twee rondes. Daarna onverwacht, met minstens 12 beurten ertussen."],

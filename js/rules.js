@@ -7,6 +7,7 @@
 //   setup                  opbouw: { dorp, stad, ways } wat er deze beurt moet komen, anders null
 //   edges, edge(id)        alle randen { id, a, b }, ook in zee
 //   seaEdge(e), landEdge(e)  waar een boot, waar een straat mag (kust = allebei; mist telt als zee)
+//   wetEdge(e)             rand tussen twee tegels die door de tsunami onder water staan
 //   land(vid)              hoekpunt aan land (niet alleen mist of zee)
 //   volcanoAt, pirateAt, roverAt(vid)  hoekpunt aan een vulkaan, het vak van de zeerover, de tegel van de struikrover
 //   build(id), builds()    stuk op een hoekpunt of rand { kind, seat, turn, ... } · alle stukken
@@ -78,6 +79,7 @@ const Rules = (() => {
       if (kind === "boot" && !S.seaEdge(e)) return "Een boot komt op een rand aan of in zee";
       if (kind === "boot" && pirateBlocks(S, e)) return "De zeerover blokkeert die rand: daar geen boot";
       if (kind === "straat" && !S.landEdge(e)) return "Een straat komt op het land (of langs de kust)";
+      if (kind === "straat" && S.wetEdge(e)) return "Die rand staat onder water: wacht tot de tsunami weg is";
     } else {
       if (S.knight(id)) return "Daar staat een ridder"; // eerst de ridder verplaatsen
       if (newTown && !S.land(id)) return "Onder de mist ligt nog niets: eerst ontdekken";

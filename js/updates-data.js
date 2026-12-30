@@ -6,7 +6,7 @@
 // Geschreven voor de vrienden die meespelen: gewone taal, geen techniek.
 window.UPDATES = [
   { d: "2026-12-30", t: "Tsunami, supervulkaan en de laars", w: "Pas op voor de zee, voor de vulkaan en voor wat er tussen de vissen zit.", p: [
-    "De tsunami: af en toe trekt de zee zich terug, en een beurt later spoelen vier kusttegels onder. Niets gaat stuk, maar ze geven een ronde lang niets",
+    "De tsunami: af en toe trekt de zee zich terug, en een beurt later spoelen vier kusttegels onder. Niets gaat stuk, maar ze geven een ronde lang niets en er komt zolang geen straat tussen twee natte tegels",
     "Als het water weg is, ligt er op een van die tegels slib met schelpen en parels: de eerste keer dat zijn getal valt geeft hij dubbel",
     "De supervulkaan: elke derde uitbarsting van een vulkaan volgt er een gigantische knal met drie enorme blokken. Twee tegels krijgen gouden aderen: de volgende keer krijgt elk dorp daar 2 kaarten. Eén tegel wordt een krater en geeft de volgende keer niets. De tsunami, de supervulkaan en de Kraken zet je aan of uit bij de spelregels",
     "Trek je de laars uit de visstapel, dan heb je 1 punt meer nodig om te winnen. In je eigen beurt mag je hem doorgeven aan iemand met evenveel of meer punten",
