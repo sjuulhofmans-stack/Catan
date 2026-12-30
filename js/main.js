@@ -3473,9 +3473,8 @@ document.addEventListener("fullscreenchange", () => {
   });
 });
 
-// ---------- Debuglaag + sneltoetsen ----------
+// ---------- Debuglaag (tegelnamen en hoekpunten, alleen via de D-toets) + sneltoetsen ----------
 const toggleDebug = () => document.body.classList.toggle("show-debug");
-$("btn-debug").addEventListener("click", toggleDebug);
 
 document.addEventListener("keydown", (e) => {
   if (e.target.closest?.("input, select, textarea")) return; // niet tijdens typen (bijv. een naam met een f)
