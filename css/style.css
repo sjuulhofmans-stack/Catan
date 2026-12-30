@@ -844,6 +844,20 @@ body.game-started .player-panel.turn-arrive .pc-hex { animation: turn-arrive 0.9
   0%   { transform: scale(1.12, 0.84); }
   100% { transform: scale(1); }
 }
+/* Tsunami: de struikrover dobbert op een ton zolang zijn tegel onder water staat */
+.rover-barrel { opacity: 0; transition: opacity 0.6s ease; }
+.rover-lift { transition: transform 0.6s ease; }
+.rover-shadow, .rover-body > .rover-mist { transition: opacity 0.6s ease; }
+.rover.afloat .rover-barrel { opacity: 1; }
+.rover.afloat .rover-lift { transform: translateY(-0.17px); }
+.rover.afloat .rover-shadow, .rover.afloat .rover-body > .rover-mist { opacity: 0; }
+.rover.afloat .rover-raft { animation: rover-float 3.4s ease-in-out infinite; }
+@keyframes rover-float {
+  0%, 100% { transform: translateY(0) rotate(-5deg); }
+  25%      { transform: translateY(-0.035px) rotate(1deg); }
+  50%      { transform: translateY(0.01px) rotate(5deg); }
+  75%      { transform: translateY(-0.03px) rotate(-1deg); }
+}
 /* Neerkomen met een klap (js/rover.js impact): platgedrukt, dan terugveren */
 .rover.slam .rover-body { animation: rover-slam 0.7s cubic-bezier(0.2, 1.8, 0.4, 1); }
 @keyframes rover-slam {
@@ -881,6 +895,7 @@ body.game-started .player-panel.turn-arrive .pc-hex { animation: turn-arrive 0.9
   pointer-events: none;
   animation: rover-debris 0.9s cubic-bezier(0.2, 0.7, 0.4, 1) both;
 }
+.rover-debris.wet { fill: #e6fbff; stroke: #6fc4d2; }
 @keyframes rover-debris {
   0%   { opacity: 1; transform: translate(0, 0); }
   70%  { opacity: 1; }

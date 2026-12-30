@@ -1829,7 +1829,7 @@ Glow.init($("glow"), $("board"), $("tokens"), model);
 TurnFx.init($("turnfx"));
 Rover.init($("rover"), $("board"), model, $("rover-hint"));
 Pirate.init($("pirate"), $("board"), model);
-Tsunami.init({ board: $("board"), tokens: $("tokens"), sand: $("tsuzand"), water: $("tsuwater"), fx: $("tsufx"), table: $("table") });
+Tsunami.init({ board: $("board"), tokens: $("tokens"), sand: $("tsuzand"), water: $("tsuwater"), fx: $("tsufx"), table: $("table"), onWet: () => Rover.float() });
 Kraken.init({ board: $("board"), low: $("krakenlaag"), fx: $("krakenfx"), dim: $("krakendim"), pick: $("krakenkies"), table: $("table"), model });
 Weather.init($("weather"), $("board"), model);
 TileLife.init($("life"), $("board"), model, { skipTile: (id) => id === Rover.tile || Dwaalbos.hides(id) || Tsunami.hides(id) });
@@ -2927,6 +2927,8 @@ function giveResources(sum) {
     volcanoBusy = true;
     volcanoTimer = setTimeout(() => safely(() => eruptVolcanoes(sum), stopVolcano), VOLCANO_DELAY_MS);
   }
+  // Vulkaan onder water met dit getal: hij sist alleen
+  for (const t of model.tiles) if (t.terrain === "vulkaan" && t.number === sum && isWet(t.id)) Volcano.hiss(t, model.size);
   // Dwaalbos met dit getal: na de kaarten (en na een vulkaan) ruilt het van plek met een buurtegel
   safely(() => wanderForests(sum), stopWander);
   // Piratenburcht: kapotte tegel herstelt, of een van zijn getallen is geraakt
@@ -3113,6 +3115,7 @@ async function floodStrike() {
   while (alive() && (Rover.busy || Pirate.moving || DevCards.busy || Treasures.busy || Barbarians.busy)) await pause(200);
   if (!alive()) return;
   await within(14000, () => Tsunami.strike(model, flood.tiles, { onHit: () => {
+    for (const t of model.tiles) if (t.terrain === "vulkaan" && flood.tiles.includes(t.id)) Volcano.hiss(t, model.size); // water in de krater
     if (flood.silt && flood.tiles.includes(flood.silt)) { flood.silt = null; Tsunami.setSilt(model, null); } // oud slib spoelt weg
   } }), Tsunami.skip);
   if (!alive()) return;

@@ -152,7 +152,7 @@ const Volcano = (() => {
         const r = q.r0 + (q.r1 - q.r0) * easeOut(k);
         ctx.globalAlpha = q.a * (1 - k) * Math.min(1, q.age * 4);
         const g = ctx.createRadialGradient(q.x, q.y - q.z, 0, q.x, q.y - q.z, r);
-        g.addColorStop(0, q.c); g.addColorStop(1, "rgba(40,34,32,0)");
+        g.addColorStop(0, q.c); g.addColorStop(1, q.c2 || "rgba(40,34,32,0)");
         ctx.fillStyle = g;
         ctx.beginPath(); ctx.arc(q.x, q.y - q.z, r, 0, TAU); ctx.fill();
       } else if (q.kind === "ember") {
@@ -183,6 +183,12 @@ const Volcano = (() => {
       parts.push({ kind: "smoke", x: x + rand(-spread, spread) * u, y: y + rand(-spread, spread) * u * 0.6, z, vx: rand(-0.06, 0.12) * u, vy: rand(-0.03, 0.03) * u, vz: up * u * rand(0.7, 1.3),
         r0: r0 * u, r1: r1 * u * rand(0.8, 1.2), life: life * rand(0.8, 1.2), age: 0, a, c: `rgba(${v + 10},${v},${v - 5},0.9)` });
     }
+    run();
+  }
+  // Witte stoom (tsunami over de vulkaan)
+  function steam(x, y, u, n = 1, up = 0.55) {
+    for (let i = 0; i < n; i++) parts.push({ kind: "smoke", x: x + rand(-0.2, 0.2) * u, y: y + rand(-0.12, 0.12) * u, z: 0, vx: rand(-0.12, 0.18) * u, vy: 0, vz: up * u * rand(0.7, 1.4),
+      r0: 0.1 * u, r1: rand(0.35, 0.6) * u, life: rand(1.3, 2.2), age: 0, a: 0.75, c: "rgba(246,252,255,0.95)", c2: "rgba(235,246,250,0)" });
     run();
   }
   function embers(x, y, u, { n = 20, speed = 1.6, up = 2.2, g = 3.2, life = 1.3, r = 0.03, z = 0 } = {}) {
@@ -228,6 +234,16 @@ const Volcano = (() => {
     o.type = "sine"; o.frequency.setValueAtTime(90, t); o.frequency.exponentialRampToValueAtTime(28, t + len * 0.8);
     og.gain.setValueAtTime(0.9 * size, t); og.gain.exponentialRampToValueAtTime(0.0001, t + len * 0.8);
     o.connect(og).connect(a.destination); o.start(t); o.stop(t + len);
+  }
+  // Sissen: hoge ruis die langzaam wegsterft, met wat gepruttel
+  function hissSound(sec) {
+    const a = ac(); if (!a) return;
+    const t = a.currentTime, src = noise(a, sec), f = a.createBiquadFilter(), g = a.createGain();
+    f.type = "highpass"; f.frequency.setValueAtTime(2200, t); f.frequency.linearRampToValueAtTime(4800, t + sec);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.2, t + 0.08);
+    for (let k = 0.3; k < sec - 0.3; k += 0.16) g.gain.linearRampToValueAtTime(0.2 * (1 - k / sec) * rand(0.5, 1), t + k);
+    g.gain.linearRampToValueAtTime(0.0001, t + sec);
+    src.connect(f).connect(g).connect(a.destination); src.start(t); src.stop(t + sec);
   }
   // Fluitende rots in de lucht
   function whoosh(sec) {
@@ -499,6 +515,17 @@ const Volcano = (() => {
     });
   }
 
+  // Onder water (tsunami): geen uitbarsting maar een sissende stoomwolk. Houdt het spel niet op
+  function hiss(tile, size = 1) {
+    if (!init() || !tile) return;
+    const m = document.getElementById("board").getScreenCTM(), u = (m ? Math.hypot(m.a, m.b) : 60) * size, MS = 2400;
+    wake();
+    const C = screenOf(tile.center.x, tile.center.y);
+    rumbleTile(tile.id, 700);
+    hissSound(MS / 1000 + 0.4);
+    for (let t = 0; t < MS; t += 90) timers.push(setTimeout(() => steam(C.x, C.y, u, t < 700 ? 3 : 1, 0.75 - 0.35 * t / MS), t));
+  }
+
   function stop() {
     timers.forEach(clearTimeout); timers = [];
     items = []; parts = [];
@@ -521,6 +548,6 @@ const Volcano = (() => {
     return `hoek ${n}`;
   }
 
-  const api = { setup, render, mark, vertexOf, touches, erupt, stop, test, debug, sound: true, get busy() { return busy; } };
+  const api = { setup, render, mark, vertexOf, touches, erupt, hiss, stop, test, debug, sound: true, get busy() { return busy; } };
   return api;
 })();

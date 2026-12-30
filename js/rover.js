@@ -94,8 +94,25 @@ const Rover = (() => {
           <circle cx="0.034" cy="-0.735" r="0.014" class="rover-eye"/>
         </g>
       </g>`;
-    outer.append(body);
+    // Tsunami: op een overspoelde tegel dobbert hij op een ton (class afloat, zie float())
+    const raft = el("g", { class: "rover-raft" }), barrel = el("g", { class: "rover-barrel" }), lift = el("g", { class: "rover-lift" });
+    barrel.innerHTML = `
+      <path d="M -0.36 -0.21 Q 0 -0.32 0.36 -0.21 Q 0.43 -0.08 0.36 0.05 Q 0 0.16 -0.36 0.05 Q -0.43 -0.08 -0.36 -0.21 Z" fill="#8a5a2e" stroke="#2e1a0b" stroke-width="0.022"/>
+      <path d="M -0.35 -0.15 Q 0 -0.25 0.35 -0.15" fill="none" stroke="#c08a50" stroke-width="0.035"/>
+      <path d="M -0.39 -0.09 Q 0 -0.15 0.39 -0.09 M -0.38 -0.01 Q 0 0.03 0.38 -0.01" fill="none" stroke="#553417" stroke-width="0.014"/>
+      <path d="M -0.2 -0.25 Q -0.25 -0.08 -0.2 0.1 M 0.2 -0.25 Q 0.25 -0.08 0.2 0.1" fill="none" stroke="#4b4f57" stroke-width="0.045"/>
+      <path d="M -0.52 0.05 Q -0.4 -0.03 -0.27 0.05 T -0.02 0.05 T 0.24 0.05 T 0.52 0.05 Q 0.34 0.21 0 0.21 Q -0.34 0.21 -0.52 0.05 Z" fill="#4db3bd" fill-opacity="0.88"/>
+      <path d="M -0.52 0.05 Q -0.4 -0.03 -0.27 0.05 T -0.02 0.05 T 0.24 0.05 T 0.52 0.05" fill="none" stroke="#effcff" stroke-width="0.03" stroke-linecap="round"/>`;
+    lift.append(body);
+    raft.append(barrel, lift);
+    outer.append(raft);
     return outer;
+  }
+
+  const isWet = (id) => typeof Tsunami !== "undefined" && id != null && Tsunami.hides(id);
+  // Ligt zijn tegel onder water, dan op de ton. Tsunami roept dit aan als het water komt of gaat
+  function float() {
+    if (figure && !moving) figure.classList.toggle("afloat", isWet(tileId));
   }
 
   function syncViewBox() {
@@ -137,6 +154,7 @@ const Rover = (() => {
     const desert = tileById(savedId) ?? model.tiles?.find((t) => t.terrain === "woestijn");
     tileId = desert ? desert.id : null;
     if (!desert) { figure.style.display = "none"; return; }
+    float();
     drawShade(desert);
     placeFigure(spot(desert));
     figure.style.display = "";
@@ -151,7 +169,7 @@ const Rover = (() => {
     moving = false;
     clearShade(false);
     figure.style.display = "none";
-    figure.classList.remove("appear");
+    figure.classList.remove("appear", "afloat");
     tileId = null;
   }
 
@@ -215,6 +233,7 @@ const Rover = (() => {
       clearShade(true);
       drawShade(to);
       placeFigure(spot(to));
+      float();
       figure.style.display = "";
       figure.classList.remove("appear");
       void figure.getBBox();
@@ -229,7 +248,7 @@ const Rover = (() => {
     const t0 = performance.now();
     moving = true;
     clearShade(true); // de oude tegel klaart op zodra hij weg is
-    figure.classList.remove("appear", "land", "slam");
+    figure.classList.remove("appear", "land", "slam", "afloat");
     cancelAnimationFrame(anim);
     const step = (now) => {
       const k = Math.min(1, (now - t0) / LEAP_MS);
@@ -246,6 +265,7 @@ const Rover = (() => {
       if (k < 1) { anim = requestAnimationFrame(step); return; }
       placeFigure(b);
       moving = false;
+      float();
       void figure.getBBox();
       figure.classList.add("slam");
       impact(to);
@@ -256,7 +276,7 @@ const Rover = (() => {
 
   // ---------- De klap: flits, schokgolven, puin en een aardbeving op de tegel ----------
   function impact(t) {
-    const c = t.center, s = model.size;
+    const c = t.center, s = model.size, splash = isWet(t.id) ? " wet" : ""; // op het water: spetters in plaats van puin
     drawShade(t);
     // Tegel, fiche en verduistering schudden samen; de buren beven zachter mee
     const quake = (els, amp, delay = 0) => {
@@ -308,7 +328,7 @@ const Rover = (() => {
       const ang = (i / 9) * Math.PI * 2 + Math.random() * 0.4;
       const r = (0.5 + Math.random() * 0.45) * s;
       const p = spot(t);
-      const chip = el("circle", { class: "rover-debris", cx: p.x, cy: p.y, r: (0.025 + Math.random() * 0.03) * s });
+      const chip = el("circle", { class: "rover-debris" + splash, cx: p.x, cy: p.y, r: (0.025 + Math.random() * 0.03) * s });
       chip.style.setProperty("--dx", `${Math.cos(ang) * r}px`);
       chip.style.setProperty("--dy", `${Math.sin(ang) * r * 0.6 - 0.25 * s}px`);
       chip.style.animationDelay = `${Math.random() * 80}ms`;
@@ -346,7 +366,7 @@ const Rover = (() => {
   }
 
   return {
-    init, reset, hide, choose, cancel, place, ride, settle,
+    init, reset, hide, choose, cancel, place, ride, settle, float,
     get choosing() { return choosing; },
     get busy() { return choosing || moving; },
     get tile() { return tileId; },

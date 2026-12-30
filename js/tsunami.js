@@ -64,7 +64,7 @@ const Tsunami = (() => {
   // Ligging: F = de tegels, coast = hun randen aan zee, d = landinwaarts, u = langs de kust, o = midden van de kustlijn
   const SIDES = [0, 1, 2, 3, 4, 5].map((i) => { const a = (30 + 60 * i) * Math.PI / 180; return { x: Math.cos(a), y: Math.sin(a) }; });
   function place(model, ids) {
-    const land = model.tiles.filter(isLand).map((t) => ({ id: t.id, x: t.center.x, y: t.center.y }));
+    const land = model.tiles.filter(isLand).map((t) => ({ id: t.id, x: t.center.x, y: t.center.y, hot: t.terrain === "vulkaan" }));
     const F = ids.map((id) => land.find((t) => t.id === id)), rest = land.filter((t) => !ids.includes(t.id)), coast = [];
     let ox = 0, oy = 0;
     for (const t of F) for (const d of SIDES) {
@@ -336,6 +336,15 @@ const Tsunami = (() => {
     if (k <= 0.01) return;
     x.save();
     P.F.forEach((t, i) => {
+      if (t.hot) { // vulkaan onder water: luchtbellen en stoom rond de krater
+        const S = glow("244,251,255");
+        for (let n = 0; n < 9; n++) {
+          const q = (clock * (0.28 + rnd(n) * 0.14) + rnd(n * 5 + 1)) % 1, a = n / 9 * TAU, r = 0.24 + 0.38 * q, X = t.x + Math.cos(a) * 0.36 + q * 0.12, Y = t.y + Math.sin(a) * 0.3 - q * 0.42;
+          x.globalAlpha = k * Math.min(1, q * 5) * (1 - q); x.drawImage(S, X - r, Y - r, r * 2, r * 2);
+          const b = (clock * 0.9 + rnd(n * 7)) % 1, B = 0.012 + b * 0.026;
+          x.globalAlpha = k * (1 - b); x.strokeStyle = "#ffffff"; x.lineWidth = 0.012; x.beginPath(); x.arc(t.x + Math.cos(a + 0.4) * (0.4 + rnd(n) * 0.15), t.y + Math.sin(a + 0.4) * (0.4 + rnd(n) * 0.15), B, 0, TAU); x.stroke();
+        }
+      }
       x.strokeStyle = "rgba(255,255,255,.55)"; x.lineWidth = 0.022;
       for (const h of [0, 0.5]) { const q = (clock * 0.35 + i * 0.3 + h) % 1; x.globalAlpha = k * (1 - q) * 0.8; x.beginPath(); x.arc(t.x, t.y, 0.31 + q * 0.17, 0, TAU); x.stroke(); }
       x.globalAlpha = k;
@@ -399,7 +408,7 @@ const Tsunami = (() => {
   let silt = null;      // { id, x, y, t, out (vervaagt) }
   let clock = 0, last = 0, raf = 0, calmId = 0, waiting = null, audio = null;
 
-  function init(elements) { el = elements; } // { board, tokens, sand, water, fx, table }
+  function init(elements) { el = elements; } // { board, tokens, sand, water, fx, table, onWet } (onWet = tegels onder of weer droog)
 
   function build(m, tileIds) {
     model = m;
@@ -429,6 +438,7 @@ const Tsunami = (() => {
   function hitNow() {
     landed = true;
     for (const id of ids) el.tokens.querySelector(`.token[data-tile="${id}"]`)?.classList.add("tsu-wet");
+    el.onWet?.();
     waiting?.onHit?.();
   }
   // Golf in één keer afmaken (vangnet)
@@ -441,7 +451,7 @@ const Tsunami = (() => {
   // Waterstand: left van de total beurten te gaan
   const levelOf = (left, total) => 0.34 + 0.66 * (total > 1 ? (left - 1) / (total - 1) : 1);
   function level(left, total) { goal = levelOf(left, total); wake(); }
-  function drain() { if (!Z || !mode) return; goal = EMPTY; mode = "zakt"; dry(); wake(); }
+  function drain() { if (!Z || !mode) return; goal = EMPTY; mode = "zakt"; dry(); el.onWet?.(); wake(); }
   const dry = () => el.tokens.querySelectorAll(".tsu-wet").forEach((g) => g.classList.remove("tsu-wet"));
 
   // Slib op tegel t (null = weg); wait = seconden tot het zichtbaar wordt
@@ -481,7 +491,7 @@ const Tsunami = (() => {
   function stop() {
     cancelAnimationFrame(raf); CalmClock.cancel(calmId);
     raf = calmId = 0; mode = ""; Z = null; ids = []; key = ""; silt = null; landed = false;
-    if (el) { dry(); el.tokens.querySelectorAll(".tsu-silt, .tsu-silt-out").forEach((g) => g.remove()); for (const n of ["sand", "water", "fx"]) ctxOf(n, null); }
+    if (el) { dry(); el.onWet?.(); el.tokens.querySelectorAll(".tsu-silt, .tsu-silt-out").forEach((g) => g.remove()); for (const n of ["sand", "water", "fx"]) ctxOf(n, null); }
     finish();
   }
 
