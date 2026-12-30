@@ -1032,3 +1032,13 @@ body.editor .ed-scen-tab { font-size: calc(12.5 * var(--u)); border-radius: calc
 body.editor .ed-preview, body.editor .ed-preview-actions { gap: calc(6 * var(--u)); }
 body.editor .ed-scen-scroll { margin: 0 calc(-4 * var(--u)) 0 0; padding: 0 calc(4 * var(--u)) calc(4 * var(--u)) 0; }
 body.editor .ed-scen-bottom { gap: calc(6 * var(--u)); margin: 0; padding: calc(9 * var(--u)) 0 0; background: none; box-shadow: none; }
+
+/* Vraagteken op een bijzondere tegel: opent de uitleg (js/tile-info.js) */
+.ed-swatch-box { position: relative; min-width: 0; }
+body.editor .ed-swatch-box .ed-swatch { width: 100%; height: 100%; }
+body.editor .ed-swatch-info {
+  position: absolute; right: calc(4 * var(--u)); bottom: calc(19 * var(--u)); width: calc(20 * var(--u)); height: calc(20 * var(--u)); padding: 0;
+  border: max(1px, calc(1.5 * var(--u))) solid #fff0bf; border-radius: calc(4 * var(--u)); background: #d9b25a; color: #2a140a;
+  font: 800 calc(14 * var(--u)) / 1 Cinzel, Georgia, serif;
+}
+body.editor .ed-swatch-info:hover { background: #f3d27a; }

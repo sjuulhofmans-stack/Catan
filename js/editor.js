@@ -1317,7 +1317,18 @@ const Editor = (() => {
         if (t.kind === "treasure") b.title = "Schat (op een kruising in zee, verborgen tot een boot hem vindt)";
         b.querySelector(".ed-swatch-name").textContent = t.name;
         b.addEventListener("click", () => select(selected === t.id ? null : t.id));
-        wrap.append(b);
+        if (!TileInfo.has(t.id)) { wrap.append(b); continue; }
+        // Bijzondere tegel: vierkantje met een vraagteken, opent de uitleg (js/tile-info.js)
+        const box = document.createElement("div"), q = document.createElement("button");
+        box.className = "ed-swatch-box";
+        q.type = "button";
+        q.className = "ed-swatch-info";
+        q.textContent = "?";
+        q.title = `Hoe werkt ${t.name}?`;
+        q.setAttribute("aria-label", q.title);
+        q.addEventListener("click", () => TileInfo.open(t.id));
+        box.append(b, q);
+        wrap.append(box);
       }
     }
     fitPalette();

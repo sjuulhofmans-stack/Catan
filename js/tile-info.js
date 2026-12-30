@@ -1,0 +1,116 @@
+// Uitleg van een bijzondere tegel: venster in het midden, de rest van het scherm donker. Bovenin de tekst, daaronder een
+// bordje dat laat zien hoe het werkt (uitleg.html in een iframe; stopt vanzelf als het venster dicht gaat).
+//   TileInfo.has(id)   is er uitleg?      TileInfo.open(id)   venster open      TileInfo.close()
+// Los van de editor, dus ook te gebruiken bij de spelregels (css/tile-info.css erbij laden).
+// Nieuwe tegel? Tekst hieronder in INFO, het bordje in DEMOS van js/uitleg-demo.js. Het vraagteken in de editor komt vanzelf.
+window.TileInfo = (() => {
+  const DEMO_V = 257; // cacheversie van uitleg.html: ophogen als die pagina of iets erin wijzigt
+  const INFO = {
+    vulkaan: {
+      name: "De vulkaan", img: "assets/tiles/land/vulkaan_1.webp",
+      lead: "Een grondstof naar keuze, maar wonen op de rand is gevaarlijk.",
+      points: [
+        ["Jij kiest", "Valt zijn getal, dan pak je een grondstof naar keuze: 1 voor een dorp, 2 voor een stad."],
+        ["Dan barst hij uit", "Na de kaarten gooit het bord een lavasteen. Op elke hoek ligt een cijfer van 1 tot en met 6: daar komt de rots neer."],
+        ["Raak!", "Een dorp verdwijnt en een stad wordt een dorp. Heeft de stad een muur, dan stort die in. Een ridder gaat terug naar de voorraad."],
+        ["Mis", "Is de hoek leeg, dan gebeurt er niets. Een stad met een metropool is beschermd."],
+        ["Niet aan het begin", "In de opbouw mag er geen dorp of stad op een hoek van de vulkaan. Daarna bouw je er op eigen risico."],
+        ["De struikrover houdt hem stil", "Staat hij op de vulkaan, dan geeft die niets, maar barst hij ook niet uit."],
+      ],
+    },
+    dwaalbos: {
+      name: "Het Dwaalbos", img: "assets/tiles/land/dwaalbos_1.webp",
+      lead: "Een bos op wortelpoten. Het geeft hout, en loopt daarna weg.",
+      points: [
+        ["Hout, zoals elk bos", "Valt zijn getal, dan krijgt iedereen met een dorp of stad eraan gewoon hout. Pas daarna gaat het lopen."],
+        ["Op pad", "Het bos ruilt van plek met een willekeurige buurtegel: hout, wol, graan, steen of erts. De getallen verhuizen mee."],
+        ["Jouw stukken blijven staan", "Dorpen, steden, straten en ridders verhuizen niet. Je kunt dus ineens aan een andere tegel wonen, met een ander getal."],
+        ["De struikrover lift mee", "Staat hij op een van de twee tegels, dan gaat hij mee. Staat hij op het bos, dan geeft het niets, maar lopen doet het toch."],
+      ],
+      max: "Hoogstens 3 per kaart.",
+    },
+    burcht: {
+      name: "De Piratenburcht", img: "assets/tiles/land/burcht_1.webp",
+      lead: "Een vesting aan zee met een kanon. Twee getallen, en dan is het raak.",
+      points: [
+        ["Twee torens, twee getallen", "Op de kleine torens staan twee verschillende getallen van 4 tot en met 10, nooit een 7. De burcht zelf geeft niets."],
+        ["Eerste getal: kanon omhoog", "Valt een van de twee, dan wordt dat getal zwart en komt het kanon uit de grote toren."],
+        ["Tweede getal: vuur!", "Het kanon schiet op een willekeurige tegel met een getal waar een dorp of stad aan staat. Daarna liggen er twee nieuwe getallen."],
+        ["Een kapotte tegel", "Je stukken blijven staan. De eerstvolgende keer dat het getal van die tegel valt, geeft hij niets. Daarna is hij weer heel."],
+        ["Nooit meer dan één", "Schiet het kanon opnieuw, dan wordt de vorige kapotte tegel eerst weer heel."],
+        ["Waar hij ligt", "Altijd aan zee, met de poort naar het water. Er komt geen haven tegenaan en de struikrover kan er niet op."],
+      ],
+      max: "Hoogstens 1 per kaart.",
+    },
+    reus: {
+      name: "De Slapende Reus", img: "assets/tiles/land/reus_1.webp",
+      lead: "Hij geeft steen zolang hij slaapt. Maar elke 7 maakt hem onrustiger.",
+      points: [
+        ["Steen, zoals elke groeve", "Valt zijn getal, dan krijgt iedereen met een dorp of stad eraan gewoon steen."],
+        ["Elke 7 telt", "Het maakt niet uit wie hem gooit. Bij de eerste 7 gaat er een oog open, bij de tweede komt er een arm los."],
+        ["De derde 7: wakker!", "Hij staat op en husselt de getallen van de tegels om hem heen. Zijn eigen getal blijft liggen, en een 6 en 8 komen zo mogelijk niet naast elkaar."],
+        ["En weer slapen", "Daarna begint het tellen opnieuw. Pas als hij weer ligt, wordt de struikrover verzet."],
+      ],
+      max: "Hoogstens 3 per kaart.",
+    },
+    mist: {
+      name: "Mist", img: "assets/tiles/mist.svg",
+      lead: "Verborgen land in zee. Wie er het eerst langs vaart, ontdekt wat eronder ligt.",
+      points: [
+        ["Eerst is het zee", "Zolang de mist er hangt, telt de tegel als zee: hij geeft niets en je kunt er alleen met een boot langs."],
+        ["Ontdekken", "Leg een boot of straat op een rand van de misttegel, of verzet er een boot naartoe. De mist trekt dan meteen op."],
+        ["Een verrassing", "Eronder ligt hout, wol, graan, steen, erts of goud, met een willekeurig getal. Een 6 of 8 komt nooit naast een andere 6 of 8."],
+        ["Geen weg terug", "Wat ontdekt is, blijft ontdekt: die boot of straat kun je niet meer terugnemen. Vanaf nu is het gewoon land waar je op kunt bouwen."],
+      ],
+    },
+  };
+
+  let back = null, focus = null;
+
+  function open(id) {
+    const info = INFO[id];
+    if (!info) return;
+    remove();
+    focus = document.activeElement;
+    back = document.createElement("div");
+    back.className = "ti-back";
+    back.innerHTML = `
+      <div class="ti-box" role="dialog" aria-modal="true" aria-labelledby="ti-title">
+        <header class="ti-head">
+          <img src="${info.img}" alt="">
+          <div><h2 id="ti-title">${info.name}</h2><p>${info.lead}${info.max ? ` ${info.max}` : ""}</p></div>
+          <button type="button" class="ti-close" aria-label="Sluiten" title="Sluiten"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+        </header>
+        <dl class="ti-list">${info.points.map(([t, p]) => `<div><dt>${t}</dt><dd>${p}</dd></div>`).join("")}</dl>
+        <iframe class="ti-demo" src="uitleg.html?tegel=${id}&v=${DEMO_V}" title="Zo werkt het" tabindex="-1"></iframe>
+      </div>`;
+    document.body.append(back);
+    back.addEventListener("click", (e) => { if (e.target === back) close(); }); // naast het venster
+    const x = back.querySelector(".ti-close");
+    x.addEventListener("click", close);
+    x.focus({ preventScroll: true });
+    void back.offsetWidth; // zonder dit geen overgang
+    back.classList.add("on");
+  }
+
+  function remove() { back?.remove(); back = null; }
+  function close() {
+    const old = back;
+    if (!old) return;
+    back = null;
+    old.classList.remove("on");
+    old.querySelector("iframe").remove(); // animatie stopt meteen
+    setTimeout(() => old.remove(), 300);
+    focus?.focus?.({ preventScroll: true });
+  }
+
+  // Venster open: toetsen gaan niet naar de pagina eronder, Esc sluit
+  window.addEventListener("keydown", (e) => {
+    if (!back) return;
+    e.stopPropagation();
+    if (e.key === "Escape") close();
+    if (e.key === "Tab") e.preventDefault(); // er is maar één knop
+  }, true);
+
+  return { has: (id) => Object.hasOwn(INFO, id), open, close, get isOpen() { return Boolean(back); }, ids: Object.keys(INFO) };
+})();

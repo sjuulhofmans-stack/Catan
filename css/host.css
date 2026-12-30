@@ -569,4 +569,4 @@ button:disabled { opacity: 1; background: var(--btn-disabled-bg) !important; col
 .h-flood.vol polygon { stroke: none; }
 .h-flood.vol.hot polygon { stroke: #ff6a2a; }
 .h-flood text { font: 800 0.24px Cinzel, Georgia, serif; fill: #fff; stroke: #062c44; stroke-width: 0.05px; paint-order: stroke; text-anchor: middle; dominant-baseline: central; }
-.h-flood:is(.silt, .goud) text { fill: #ffd35a; stroke: #3a1f08; }
+.h-flood.silt text { fill: #ffd35a; stroke: #3a1f08; }
