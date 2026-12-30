@@ -1449,9 +1449,9 @@ function updatePoints() {
     const seat = panel.dataset.seat;
     const n = { dorp: 0, stad: 0, straat: 0, boot: 0 };
     for (const b of builds.values()) if (b.seat === seat && b.kind in n) n[b.kind]++;
-    // Ridders (Burchten en Barbaren): actief / totaal op het bord
+    // Ridders (Burchten en Barbaren): sterren van de actieve ridders / van alle ridders op het bord
     let ka = 0, kt = 0;
-    for (const k of knights.values()) if (k.seat === seat) { kt++; if (k.a) ka++; }
+    for (const k of knights.values()) if (k.seat === seat) { kt += k.l; if (k.a) ka += k.l; }
     n.ridder = `${ka}/${kt}`;
     panel.querySelectorAll(".pc-n").forEach((s) => { s.textContent = String(n[s.dataset.k]); });
     // Voortgangssporen: niveau 0-5 per spoor (stadsverbeteringen volgen in een latere stap)
