@@ -1325,6 +1325,14 @@ body:has(.rover-hint.show) .test-controls { filter: opacity(0); pointer-events: 
 /* Spelers: vier even grote vakken in een vierkant rond het bord */
 .mm-seats { flex: 0 0 calc(540 * var(--m)); display: flex; flex-direction: column; gap: calc(14 * var(--m)); }
 .mm-col-head { display: flex; justify-content: space-between; align-items: center; }
+/* Vakken precies midden in de linkerkolom: evenveel ruimte onder de kop als onder de vakken (de hint hangt in die onderste ruimte);
+   links 8 extra, zodat de afstand tot de paneelrand gelijk is aan die tot de scheidingslijn. Staand en telefoon hebben een eigen indeling */
+@media (min-aspect-ratio: 4/5) and (min-height: 501px) {
+  .mm-seats { display: grid; grid-template: auto 1fr auto 1fr / minmax(0, 1fr); gap: 0; padding-left: calc(8 * var(--m)); }
+  .mm-seats .seat-map { grid-row: 3; }
+  .mm-seats .swatches { gap: calc(6 * var(--m)); } /* anders steekt HOST rechts voorbij het naamveld */
+  #seat-hint { grid-row: 4; align-self: start; margin-top: calc(14 * var(--m)); }
+}
 .seat-map {
   display: grid;
   grid-template-columns: minmax(0, 1fr) calc(48 * var(--m)) minmax(0, 1fr);

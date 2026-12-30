@@ -4,7 +4,7 @@
 // Los van de editor, dus ook te gebruiken bij de spelregels (css/tile-info.css erbij laden).
 // Nieuwe tegel? Tekst hieronder in INFO, het bordje in DEMOS van js/uitleg-demo.js. Het vraagteken in de editor komt vanzelf.
 window.TileInfo = (() => {
-  const DEMO_V = 256; // cacheversie van uitleg.html: ophogen als die pagina of iets erin wijzigt
+  const DEMO_V = 257; // cacheversie van uitleg.html: ophogen als die pagina of iets erin wijzigt
   const INFO = {
     vulkaan: {
       name: "De vulkaan", img: "assets/tiles/land/vulkaan_1.webp",
