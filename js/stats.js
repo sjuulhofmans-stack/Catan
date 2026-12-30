@@ -126,7 +126,7 @@ const Stats = (() => {
       const all = (f) => players().reduce((a, p) => a + f(p.seat), 0);
       const kinds = [["dorpen", (s) => n(s, "dorp")], ["steden", (s) => n(s, "stad")], ["straten", (s) => n(s, "straat")]];
       if (all((s) => n(s, "boot"))) kinds.push(["boten", (s) => n(s, "boot")]);
-      if (V.bb) kinds.push(["ridders", (s) => V.knights.filter((k) => k.seat === s).length]);
+      if (V.bb) kinds.push(["ridder ★", (s) => V.knights.reduce((a, k) => a + (k.seat === s ? k.l : 0), 0)]);
       const list = V.bb
         ? [["bi", V.improvements.flat().reduce((a, b) => a + b, 0), "stads­verbeteringen"], ["bw", V.builds.filter((b) => b.kind === "stad" && b.wall != null).length, "stadsmuren"], ["bm", V.metros.filter(Boolean).length, "metropolen"]]
         : [["bd", V.played(), "ontwikkelings­kaarten"], ["bk", V.played("ridder"), "waarvan ridders"], ["bs", all((s) => n(s, "straat")), "straten samen"]];
