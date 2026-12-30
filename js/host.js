@@ -10,6 +10,7 @@
 //   state.rover = { tile, choosing }: waar de struikrover staat en of hij verzet moet worden
 //     + pirate (zeevak "q,r"), pirateChoosing (na een 7: ook de zeerover mag), victims (hoekpunt-ids: daar mag de zeerover stelen)
 //     + asleep (7 gegooid, maar de rovers slapen nog tot de eerste aanval van de Noormannen)
+//   host -> bord: number { id, n } (getal van een tegel, ook in de lobby), tuning { open } (bezig met getallen: lobby wacht)
 //   host -> bord: pirate { hex } (zeerover naar zeevak "q,r", na bevestigen; Burchten en Barbaren)
 //   bord -> host: state.kraken { hex, busy, step ("vak"|"boot"|null), keys, prey, options }
 //   host -> bord: kraken { hex } (Kraken naar zeevak "q,r") of kraken { boat } (welke boot hij aanvalt), na bevestigen
@@ -81,6 +82,8 @@ function onMessage(msg) {
       if (expansion !== "bb" && (KNIGHT_TOOLS.has(tool) || tool === "muur")) selectTool("dorp");
       renderBoard();
       renderPlayers();
+      renderNum();
+      if (numOpen && !started) send({ type: "tuning", open: true }); // opnieuw verbonden: het bord weet het niet meer
       break;
     case "builds":
       builds = msg.builds;
@@ -163,6 +166,7 @@ function onMessage(msg) {
       renderRover();
       renderDev();
       renderProg();
+      renderNum();
       break;
     }
     case "reject":
@@ -204,20 +208,21 @@ function canPlayDev() {
   return started && (phase === "roll" || phase === "rolled") && devCards.length > 0 && !devUsed;
 }
 
-// Welk paneel staat er onder de spelers: gereedschap, struikrover, kaarten of voortgang
+// Welk paneel staat er onder de spelers: gereedschap, struikrover, getallen, kaarten of voortgang
 function renderPanels() {
-  const choosing = started && choosingNow();
+  const choosing = started && choosingNow(), num = numActive();
   const bb = expansion === "bb";
-  const dev = !choosing && (WIDE.matches ? !bb && devCards.length > 0 : devOpen);
-  const prog = !choosing && !dev && (WIDE.matches ? bb : progOpen);
+  const dev = !choosing && !num && (WIDE.matches ? !bb && devCards.length > 0 : devOpen);
+  const prog = !choosing && !num && !dev && (WIDE.matches ? bb : progOpen);
   $("rover-panel").hidden = !choosing || Boolean(winner);
   renderWinner();
+  $("num-panel").hidden = !num;
   $("dev-panel").hidden = !dev;
   $("prog-panel").hidden = !prog;
-  $("tools").hidden = choosing || (!WIDE.matches && (dev || prog));
+  $("tools").hidden = choosing || num || (!WIDE.matches && (dev || prog));
   $("dev-panel").classList.toggle("has-pick", Boolean(devPick));
   $("prog-panel").classList.toggle("has-pick", Boolean(progPick));
-  renderTabs(choosing);
+  renderTabs();
 }
 
 // Einde van het spel: dezelfde knoppen als onder de kroon op het bord, plus de bladen van de statistieken
@@ -255,7 +260,7 @@ $("win-play").addEventListener("click", () => sendWin("verder"));
 let knightTab = false;
 const lastTool = { bouwen: "dorp", ridders: "ridder" }; // terug op een tabblad: weer hetzelfde gereedschap
 const cardsOpen = () => !WIDE.matches && (devOpen || progOpen);
-function renderTabs(choosing = started && choosingNow()) {
+function renderTabs(choosing = (started && choosingNow()) || numActive()) {
   const tab = cardsOpen() ? "kaarten" : knightTab ? "ridders" : "bouwen";
   const playing = started && (phase === "roll" || phase === "rolled");
   $("tabs").hidden = choosing;
@@ -483,11 +488,12 @@ function renderProgMarks() {
   const layer = $("h-prog");
   if (!layer || !board) return;
   layer.replaceChildren();
-  const c = progActive() && progCard();
-  if (!c) return;
+  const c = !numActive() && progActive() && progCard();
+  if (!c && !numActive()) return;
   const s = board.size;
   const hex = (t, picked) => layer.append(el("polygon", { class: `h-prog-tile${picked ? " picked" : ""}`, points: hexPoints(t.x, t.y, s * 0.9) }));
   const ring = (id, picked, r = 0.27) => { const v = vById.get(id); if (v) layer.append(el("circle", { class: `h-prog-ring${picked ? " picked" : ""}`, cx: v.x, cy: v.y, r: r * s })); };
+  if (numActive()) { numTiles().forEach((t) => hex(t, t.id === numPick)); return; }
   const a = progArgs;
   if (c.how === "tiles") progTiles().forEach((t) => hex(t, a.tiles?.includes(t.id)));
   else if (c.how === "tile") progMerchantTiles().forEach((t) => hex(t, a.tile === t.id));
@@ -1062,6 +1068,7 @@ function rulesView() {
     roverBusy: Boolean(rover.choosing || rover.pirateChoosing), shipMoved,
     metro: (id) => metros.includes(id), politics: (seat) => improvements[seat]?.[1] ?? 0,
     name: (seat) => board.players.find((p) => p.seat === seat)?.name ?? "?",
+    tiles: () => board.tiles, broken: fort?.broken ?? null,
   };
 }
 
@@ -1583,6 +1590,7 @@ function onTap(e) {
   if (started && krakenActive()) { krakenTap(p); return; } // dubbel gegooid: eerst de Kraken
   if (started && stealActive()) { flash("Kies eerst van wie er gestolen is, of Niemand"); return; }
   if (started && roverActive()) { roverTap(p); return; } // na een 7: eerst de struikrover (of de zeerover)
+  if (numActive()) { numTap(p); return; } // getal van een tegel aanpassen
   if (progTap(p)) return; // voortgangskaart met een plek op het bord
   const built = (id) => builds.find((b) => b.id === id);
   if (cardsOpen() && !knightPending) { flash(progPick ? "Deze kaart hoeft geen plek op het bord" : "Kies een kaart, of ga naar Bouwen"); return; }
@@ -1851,5 +1859,55 @@ $("settings").addEventListener("click", (e) => { if (e.target === e.currentTarge
 $("set-pieces").addEventListener("change", (e) => {
   if (!send({ type: "settings", showPieces: e.target.checked })) e.target.checked = !e.target.checked;
 });
+
+// ---------- Getal van een tegel aanpassen (knop in de instellingen, vóór en tijdens het spel) ----------
+// Tik een tegel aan, kies een getal: het bord legt het meteen neer. Blijft open tot "Klaar". Moet er tussendoor iets
+// anders op het bord (rover, Kraken, weggeduwde ridder), dan gaat dat voor en komt dit paneel daarna terug.
+let numOpen = false;
+let numPick = null; // gekozen tegel
+function numActive() { return numOpen && Boolean(board) && !(started && choosingNow()) && !knightPending; }
+const numTiles = () => { const S = rulesView(); return board.tiles.filter((t) => !Rules.number(S, { id: t.id })); };
+
+function openNum(open) {
+  numOpen = open;
+  numPick = null;
+  send({ type: "tuning", open });
+  renderNum();
+}
+
+function renderNum() {
+  renderPanels();
+  renderProgMarks();
+  if (!numActive()) return;
+  const S = rulesView();
+  if (numPick && Rules.number(S, { id: numPick })) numPick = null;
+  const t = tileOf(numPick), no = t && Rules.number(S, { id: t.id, n: 6 }); // 6 en 8 hebben dezelfde regel
+  $("num-pick").textContent = !t ? "Tik een tegel aan" : `${TERRAIN_NAMES[t.terrain] ?? t.terrain} (${t.number})${no ? `. ${no}` : ": kies het nieuwe getal"}`;
+  $("num-grid").replaceChildren(...Rules.NUMBERS.map((n) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = `num-btn${n === 6 || n === 8 ? " hot" : ""}${t?.number === n ? " on" : ""}`;
+    b.textContent = n;
+    b.disabled = !t || (t.number !== n && Boolean(Rules.number(S, { id: t.id, n })));
+    b.addEventListener("click", () => {
+      if (t.number === n) return;
+      navigator.vibrate?.(20);
+      send({ type: "number", id: t.id, n });
+    });
+    return b;
+  }));
+}
+
+function numTap(p) {
+  const t = board.tiles.find((o) => Math.hypot(o.x - p.x, o.y - p.y) < 0.85 * board.size);
+  if (!t) { flash("Tik een tegel met een getal aan"); return; }
+  const err = Rules.number(rulesView(), { id: t.id });
+  if (err) { flash(err); return; }
+  numPick = t.id === numPick ? null : t.id;
+  navigator.vibrate?.(20);
+  renderNum();
+}
+$("btn-numbers").addEventListener("click", () => { $("settings").hidden = true; openNum(true); });
+$("btn-num-done").addEventListener("click", () => openNum(false));
 
 PhoneLink.start({ role: "host", onMessage, onBeat: sendSteals });

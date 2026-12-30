@@ -8,11 +8,11 @@
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Alegreya+Sans:wght@500;700;800&display=swap">
-  <link rel="stylesheet" href="css/host.css?v=244">
+  <link rel="stylesheet" href="css/host.css?v=251">
   <!-- Computer: breed mahonie menu rechts. Zelfde media-query gebruikt js/host.js (WIDE) -->
-  <link id="css-desk" rel="stylesheet" href="css/host-desk.css?v=244" media="(orientation: landscape) and (min-width: 1200px) and (min-height: 560px)">
+  <link id="css-desk" rel="stylesheet" href="css/host-desk.css?v=251" media="(orientation: landscape) and (min-width: 1200px) and (min-height: 560px)">
   <!-- Telefoon en tablet: precies de andere schermen -->
-  <link rel="stylesheet" href="css/host-phone.css?v=244" media="not all and (orientation: landscape) and (min-width: 1200px) and (min-height: 560px)">
+  <link rel="stylesheet" href="css/host-phone.css?v=251" media="not all and (orientation: landscape) and (min-width: 1200px) and (min-height: 560px)">
 </head>
 <body>
   <main id="step-join" class="join">
@@ -137,6 +137,12 @@
         <div id="steal-opts" class="steal-opts" hidden></div>
         <button id="btn-rover-ok" type="button" class="rover-ok" disabled>Bevestigen</button>
       </div>
+      <!-- Getal van een tegel aanpassen (via de instellingen): tegel aantikken, getal kiezen -->
+      <div id="num-panel" class="num-panel" hidden>
+        <span id="num-pick" class="num-pick">Tik een tegel aan</span>
+        <div id="num-grid" class="num-grid"></div>
+        <button id="btn-num-done" type="button" class="settings-done">Klaar</button>
+      </div>
       <!-- Einde van het spel (js/winner.js op het bord): dezelfde knoppen als onder de kroon -->
       <div id="win-panel" class="win-panel" hidden>
         <span id="win-title" class="win-title"></span>
@@ -159,6 +165,13 @@
           </span>
           <input id="set-pieces" type="checkbox" class="switch" checked>
         </label>
+        <button id="btn-numbers" type="button" class="setting setting-btn">
+          <span class="setting-texts">
+            <span class="setting-name">Getal van een tegel aanpassen</span>
+            <span class="setting-desc">Tik daarna een tegel aan en kies het nieuwe getal. Een 6 of 8 kan niet naast een andere 6 of 8.</span>
+          </span>
+          <span class="setting-go" aria-hidden="true">›</span>
+        </button>
         <button id="btn-settings-done" type="button" class="settings-done">Klaar</button>
       </div>
     </div>
@@ -176,8 +189,8 @@
   <script src="js/extern/peerjs-1.5.4.min.js"></script>
   <script src="js/keep-awake.js?v=243"></script>
   <script src="js/phone-link.js?v=243"></script>
-  <script src="js/rules.js?v=241"></script>
-  <script src="js/host.js?v=244"></script>
-  <script src="js/host-ghost.js?v=240"></script>
+  <script src="js/rules.js?v=251"></script>
+  <script src="js/host.js?v=251"></script>
+  <script src="js/host-ghost.js?v=251"></script>
 </body>
 </html>

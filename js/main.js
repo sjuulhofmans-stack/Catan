@@ -318,6 +318,22 @@ function applyHostSettings(msg) {
   sendHostSettings();
 }
 
+// Getal van een tegel aanpassen (host, instellingen): vanaf de lobby tot het eind, niet tijdens een worp of animatie.
+// Regels (6 en 8 nooit naast elkaar): Rules.number. Bewaren gaat vanzelf: de autosave bewaart het getal van elke tegel.
+let hostTuning = false;  // de host is getallen aan het aanpassen: de lobby start dan niet vanzelf
+let swapUntil = 0;       // Uitvinder: zolang de twee fiches vliegen liggen ze nog niet op hun nieuwe tegel
+function changeNumber(msg) {
+  const wait = !gameStarted ? null : phase === "busy" || performance.now() < swapUntil ? "Even wachten: er beweegt nog iets" : busyReason("build")?.host;
+  const err = wait ?? Rules.number(rulesView(), { id: msg.id, n: Number(msg.n) });
+  if (err) { rejectHost(err); return; }
+  const t = model.tiles.find((o) => o.id === msg.id);
+  if (t.number === Number(msg.n)) return;
+  t.number = Number(msg.n);
+  Board.refreshTile($("board"), $("tokens"), t);
+  Glow.setModel(model);
+  sendBoardToHost();
+}
+
 // Ontwikkelingskaarten voor de host: welke doen mee en hoeveel zijn er nog
 function sendDev() {
   Lobby.send("host", { type: "dev", cards: DevCards.info(), busy: DevCards.busy, used: devUsed() });
@@ -457,6 +473,7 @@ function rulesView() {
     roverBusy: Rover.choosing || Pirate.choosing, shipMoved: shipMoveTurn === turnSerial,
     metro: (id) => metros.includes(id), politics: (seat) => improvements.get(seat)?.[1] ?? 0,
     name: (seat) => playerBySeat(seat)?.name ?? "?",
+    tiles: () => model.tiles, broken: Burcht.broken,
   };
 }
 const ownShipsAt = (vid, seat, except = null) => Rules.ownEdgesAt(rulesView(), vid, seat, "boot", except);
@@ -867,6 +884,7 @@ function progCheck(msg, cur) {
         [ta.number, tb.number] = [tb.number, ta.number];
         Glow.setModel(model);
         Progress.swapTokens(model, ta.id, tb.id);
+        swapUntil = performance.now() + 1700;
         sendBoardToHost();
       } };
     }
@@ -2070,7 +2088,7 @@ function openLobby(resumed = null) {
   $("qr").replaceChildren();
   $("qr-host").replaceChildren();
   $("open-host").removeAttribute("href"); // grijs tot de room er is
-  hostWasJoined = hostSeen = false;
+  hostWasJoined = hostSeen = hostTuning = false;
   for (const s in diceWasJoined) delete diceWasJoined[s];
   const host =gameConfig?.players.find((p) => p.seat === gameConfig.host);
   $("slot-host-name").textContent = host ? `Host (${host.name})` : "Host";
@@ -2104,7 +2122,7 @@ function openLobby(resumed = null) {
       else renderSlots(Lobby.getSlots()); // zet de regel onder de codes
     },
     onSlots: renderSlots,
-    onJoin: (side) => { if (side === "host") sendBoardToHost(); },
+    onJoin: (side) => { if (side === "host") { hostTuning = false; sendBoardToHost(); } }, // is hij nog bezig met getallen, dan meldt hij dat zelf weer
     onMessage: handleMessage,
     onStatus: (text) => { $("lobby-status").textContent = text; },
   });
@@ -2139,6 +2157,8 @@ function renderSlots(slots) {
   if (!sides.length) {
     $("lobby-status").textContent = slots.host ? "Hosttelefoon verbonden. Klik op Nu starten."
       : withPhones ? "" : "Verbind eerst de hosttelefoon.";
+  } else if (needed.every((r) => slots[r]) && hostTuning) {
+    $("lobby-status").textContent = "De host past nog getallen aan…";
   } else if (needed.every((r) => slots[r])) {
     $("lobby-status").textContent = "Iedereen is er! Het spel start…";
     autoStartTimer = setTimeout(startGame, 2000);
@@ -3445,6 +3465,8 @@ const SIDE_OF_SEAT = { tl: "links", bl: "links", tr: "rechts", br: "rechts" };
 
 function handleMessage(side, msg) {
   if (side === "host" && msg.type === "settings") { applyHostSettings(msg); return; } // mag altijd, ook vóór het spel
+  if (side === "host" && msg.type === "number") { changeNumber(msg); return; }
+  if (side === "host" && msg.type === "tuning") { hostTuning = Boolean(msg.open); if (!gameStarted) renderSlots(Lobby.getSlots()); return; }
   if (side === "host") { handleHostMessage(msg); return; }
   // Eén dobbeltelefoon: die bedient iedereen; anders alleen de kant van de speler aan de beurt
   if (playDiceMode() !== "one" && SIDE_OF_SEAT[currentPlayer()?.seat] !== side) return;

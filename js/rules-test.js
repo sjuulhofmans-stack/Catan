@@ -177,6 +177,18 @@
   test("eerst de weggeduwde ridder neerzetten", knight({ builds: road, pending: { seat: "b", options: [V[2]] } }, "build", V[0]), "weggeduwde ridder van Bram");
   test("weggeduwde ridder op een vrije plek", knight({ pending: { seat: "b", options: [V[2]] } }, "relocate", null, V[2]));
 
+  line("h2", "Getal van een tegel");
+  const number = (nums, id, n, more = {}) => Rules.number(stand({ tiles: () => Object.entries(nums).map(([id, number]) => ({ id, number })), broken: null, ...more }), { id, n });
+  test("een gewoon getal", number({ "0,0": 4, "1,0": 6 }, "0,0", 9));
+  test("een 6 zonder 6 of 8 ernaast", number({ "0,0": 4, "1,0": 5, "2,0": 8 }, "0,0", 6));
+  test("een 6 naast een 8 niet", number({ "0,0": 4, "1,-1": 8 }, "0,0", 6), "6 of 8 naast");
+  test("een 8 naast een 8 niet", number({ "0,0": 4, "0,1": 8 }, "0,0", 8), "6 of 8 naast");
+  test("schuin ertegenover is geen buur", number({ "0,0": 4, "1,1": 8 }, "0,0", 6));
+  test("een 6 mag zelf een 8 worden", number({ "0,0": 6, "1,0": 5 }, "0,0", 8));
+  test("geen 7", number({ "0,0": 4 }, "0,0", 7), "geen 7");
+  test("een tegel zonder getal niet", number({ "0,0": null }, "0,0", 5), "geen getal");
+  test("een kapotgeschoten tegel niet", number({ "0,0": 4 }, "0,0", 5, { broken: "0,0" }), "kapotgeschoten");
+
   const sum = document.getElementById("sum");
   sum.className = bad ? "bad" : "ok";
   sum.textContent = bad ? `${bad} van de ${good + bad} tests gaan fout` : `Alle ${good} tests goed`;

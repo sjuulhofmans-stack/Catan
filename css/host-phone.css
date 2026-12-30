@@ -116,6 +116,9 @@ body.exp-bb.tab-ridders #btn-undo { order: 21; }
 .rover-title { color: #ffc0b5; }
 .win-panel { flex: none; min-height: calc(2 * var(--row) + 6px + 45px); }
 
+.num-panel { flex: none; min-height: calc(2 * var(--row) + 6px + 45px); justify-content: space-between; }
+.num-btn { height: min(42px, var(--row)); }
+
 .settings-box { background: linear-gradient(160deg, #57261a, #3a170e); border-color: var(--line); }
 .setting { background: var(--dark); border-color: #7a5a26; }
 .setting-desc { font: 500 15px/1.25 "Alegreya Sans", system-ui, sans-serif; color: var(--ink); }
@@ -154,6 +157,7 @@ body.exp-bb.tab-ridders #btn-undo { order: 21; }
   .info-card b { font-size: 13px; }
   .prog-imp { height: calc(var(--row) * 0.65); font-size: 13px; }
   .rover-panel { flex: 1; min-height: 0; padding: 8px 10px; }
+  .num-panel { flex: 1; min-height: 0; }
   .win-panel { flex: 1; min-height: 0; gap: 5px; padding: 6px 8px; }
   .win-btn { min-height: 36px; font-size: 14px; }
   .win-tab { min-height: 30px; font: 800 11.5px/1 "Alegreya Sans", system-ui, sans-serif; }

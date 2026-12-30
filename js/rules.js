@@ -15,8 +15,9 @@
 //   roverBusy              struikrover of zeerover wordt al verzet
 //   shipMoved              deze beurt al een boot verzet
 //   metro(id), politics(seat), name(seat)
+//   tiles(), broken        alle tegels { id: "q,r", number (null = geen fiche) } · id van de kapotgeschoten tegel of null
 //
-// build, move, lift, remove, wall en knight geven null (mag) of de reden waarom niet.
+// build, move, lift, remove, wall, knight en number geven null (mag) of de reden waarom niet.
 const Rules = (() => {
   const EDGE_KINDS = new Set(["straat", "boot"]);
   const NAMES = { dorp: "een dorp", stad: "een stad", straat: "een straat", boot: "een boot" };
@@ -278,7 +279,25 @@ const Rules = (() => {
     return S.build(to) ? "Daar staat al iets" : null;
   }
 
-  return { EDGE_KINDS, NAMES, MAX, WALL_MAX, KNIGHT_PER_LEVEL, KNIGHT_NAMES,
-    build, lift, move, remove, wall, knight,
+  // ---------- Getal van een tegel aanpassen (host, instellingen) ----------
+  // Zonder n: mag deze tegel een ander getal krijgen? Met n: mag het dit getal worden? Een 6 of 8 nooit naast een 6 of 8.
+  const NUMBERS = [2, 3, 4, 5, 6, 8, 9, 10, 11, 12];
+  const hot = (n) => n === 6 || n === 8;
+  function touching(a, b) { // buurtegels, aan de id's "q,r" te zien
+    const [q, r] = a.split(",").map(Number), [q2, r2] = b.split(",").map(Number), dq = q - q2, dr = r - r2;
+    return Math.max(Math.abs(dq), Math.abs(dr), Math.abs(dq + dr)) === 1;
+  }
+  function number(S, { id, n = null }) {
+    const t = S.tiles().find((o) => o.id === id);
+    if (!t || t.number == null) return "Op deze tegel ligt geen getal";
+    if (S.broken === id) return "Die tegel is kapotgeschoten: wacht tot hij weer heel is";
+    if (n === null) return null;
+    if (!NUMBERS.includes(n)) return "Kies een getal van 2 tot en met 12, geen 7";
+    if (hot(n) && S.tiles().some((o) => hot(o.number) && touching(o.id, id))) return "Er ligt al een 6 of 8 naast deze tegel";
+    return null;
+  }
+
+  return { EDGE_KINDS, NAMES, NUMBERS, MAX, WALL_MAX, KNIGHT_PER_LEVEL, KNIGHT_NAMES,
+    build, lift, move, remove, wall, knight, number,
     connects, wayOpen, ownEdgesAt, reach, refuge, free, count, knightCount, foreignAt };
 })();
