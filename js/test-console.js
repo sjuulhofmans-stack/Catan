@@ -1,7 +1,8 @@
-// Testconsole (alleen op het testbord): toets T opent een invoerregel midden op het scherm waarin je een monster of
-// ramp meteen afspeelt, of een tegel verandert. Alles loopt via de echte spelroute (main.js), dus de stand en de host
-// kloppen daarna ook. Nieuwe opdracht? Eén regel in COMMANDS; run() geeft een tekst terug als het niet kan.
-// subs = wat er achter de naam kan staan (tegel hout, gooi 8); de knop "Alles" zet alles op een rij.
+// Testconsole (alleen op het testbord): toets T opent een invoerregel midden op het scherm waarin je een monster, ramp,
+// lichtdans, weer of zeedier meteen afspeelt, of een tegel verandert. Alles loopt via de echte spelroute (main.js), dus de
+// stand en de host kloppen daarna ook. Nieuwe opdracht? Eén regel in COMMANDS; run() geeft een tekst terug als het niet kan.
+//   subs = wat er achter de naam kan staan (tegel hout, gooi 8), als functie als het pas in het potje vaststaat
+//   tab = blad onder de knop "Alles"; also = andere woorden waarop je hem vindt; any = mag ook als het spel even stilligt
 // Gebruikt net als js/stress-test.js de variabelen van main.js en laadt daarna.
 const TestConsole = (() => {
   const NAMES = {
@@ -12,29 +13,49 @@ const TestConsole = (() => {
   const OMEN_MS = 4500; // zo lang ligt de zeebodem droog voor de golf komt
   const ROWS = 6;
 
+  const TABS = ["Monsters", "Worp en tegels", "Sfeer", "Lichtdansen"];
+  const BIRDS = { meeuw: "een vlucht meeuwen", gans: "ganzen in een strakke V", zwaan: "een paar zwanen", aalscholver: "aalscholvers achter elkaar", ooievaar: "zwevende ooievaars" };
   const COMMANDS = [
-    { name: "tsunami", info: "de zee trekt zich terug, daarna de golf", run: tsunami },
-    { name: "dwaalbos", info: "het bos ruilt van plek met een buurtegel", run: dwaalbos },
-    { name: "burcht", info: "het kanon komt omhoog en vuurt", run: burcht },
-    { name: "vulkaan", info: "uitbarsting op een willekeurige hoek", run: () => vulkaan(), title: "Vulkaan op hoek",
+    { name: "tsunami", tab: 0, info: "de zee trekt zich terug, daarna de golf", also: ["vloedgolf"], run: tsunami },
+    { name: "dwaalbos", tab: 0, info: "het bos ruilt van plek met een buurtegel", run: dwaalbos },
+    { name: "burcht", tab: 0, info: "het kanon komt omhoog en vuurt", also: ["piratenburcht", "kanon"], run: burcht },
+    { name: "vulkaan", tab: 0, info: "uitbarsting op een willekeurige hoek", run: () => vulkaan(), title: "Vulkaan op hoek",
       subs: [1, 2, 3, 4, 5, 6].map((n) => ({ arg: `${n}`, info: `de rots valt op hoek ${n}`, run: () => vulkaan(n) })) },
-    { name: "reus", info: "de reus wordt wakker en husselt de getallen", run: reus },
-    { name: "kraken", info: "grijpt een boot, raak of mis", run: () => kraken(), title: "Kraken",
+    { name: "reus", tab: 0, info: "de reus wordt wakker en husselt de getallen", run: reus },
+    { name: "kraken", tab: 0, info: "grijpt een boot, raak of mis", run: () => kraken(), title: "Kraken",
       subs: [{ arg: "raak", info: "de boot gaat de diepte in", run: () => kraken(true) }, { arg: "mis", info: "de boot blijft drijven", run: () => kraken(false) }] },
-    { name: "noormannen", info: "het schip vaart naar de poort en valt aan", run: noormannen },
-    { name: "gooi", info: "gooi een vast getal", fill: true, title: "Gooien",
+    { name: "noormannen", tab: 0, info: "het schip vaart naar de poort en valt aan", run: noormannen },
+    { name: "gooi", tab: 1, info: "gooi een vast getal", fill: true, title: "Gooien",
       subs: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => ({ arg: `${n}`, info: n === 7 ? "daarna de struikrover verzetten" : `iedereen krijgt zijn opbrengst van de ${n}`, run: () => gooi(n) })) },
-    { name: "tegel", info: "verander een tegel", fill: true, title: "Tegel veranderen",
+    { name: "tegel", tab: 1, info: "verander een tegel", fill: true, title: "Tegel veranderen",
       subs: Object.entries(NAMES).map(([kind, label]) => ({ arg: kind, info: `klik daarna een tegel aan: ${label}`, run: () => startPick(kind) })) },
+    { name: "weer", tab: 2, info: "ander weer boven het eiland", fill: true, any: true, title: "Weer",
+      subs: [["helder", "een paar wolken"], ["bewolkt", "veel wolkenschaduwen"], ["bui", "regen boven het eiland", "regen"], ["mist", "mistslierten boven zee"]]
+        .map(([arg, info, ...also]) => ({ arg, info, also, any: true, run: () => { Weather.debug.now(arg); } })) },
+    { name: "walvis", tab: 2, info: "komt boven in de open zee", any: true, run: () => animal("walvis"), title: "Walvis",
+      subs: [["spuit", "spuit twee keer en duikt"], ["staart", "slaat met zijn staart op het water"], ["wit", "de zeldzame witte walvis"]]
+        .map(([arg, info]) => ({ arg, info, any: true, run: () => animal("walvis", arg) })) },
+    { name: "dolfijnen", tab: 2, info: "een groepje springt langs", any: true, run: () => animal("dolfijnen") },
+    { name: "vissen", tab: 2, info: "een school onder water", any: true, run: () => animal("vissen") },
+    { name: "vogels", tab: 2, info: "een vlucht trekt over", any: true, run: () => animal("vogels"), title: "Vogels",
+      subs: Object.entries(BIRDS).map(([arg, info]) => ({ arg, info, any: true, run: () => animal("vogels", arg) })) },
+    { name: "winnaar", tab: 2, info: "wie aan de beurt is wint: telling, kroon, knoppen", also: ["kroon"], run: () => { Winner.test(); }, title: "Winnaar",
+      subs: () => (gameConfig?.players ?? []).map((p) => ({ arg: clean(p.name), label: p.name, info: `${p.name} wint`, run: () => { Winner.test(p.seat); } })) },
+    { name: "dans", tab: 3, info: "willekeurige lichtdans op een willekeurig getal", also: ["lichtdans"], run: () => dance(), title: "Lichtdans",
+      subs: Glow.dances.map((d) => ({ arg: d, info: "lichtdans op een willekeurig getal", run: () => dance(d) })) },
+    { name: "donker", tab: 3, info: "willekeurige donkere dans van de 7", run: () => darkDance(), title: "Donkere dans",
+      subs: Glow.SEVENS.map(({ name }) => ({ arg: name.toLowerCase(), label: name, info: "donkere dans, eindigt bij de struikrover", run: () => darkDance(name) })) },
   ];
-  for (const c of COMMANDS) for (const s of c.subs ?? []) s.name = `${c.name} ${s.arg}`;
+  const subsOf = (c) => (typeof c.subs === "function" ? c.subs() : c.subs ?? []).map((s) => ({ ...s, name: `${c.name} ${s.arg}` }));
 
   const tileOf = (id) => model.tiles.find((t) => t.id === id);
   const near = (t) => model.tiles.filter((o) => Hex.distance(o, t) === 1);
 
   // ---------- Kan het nu? ----------
   let laidUntil = 0; // burcht en reus komen na het leggen eerst op (canvas neemt het plaatje over)
-  function waiting() {
+  function waiting(any = false) {
+    if (!document.body.classList.contains("board-settled")) return "het bord wordt neergelegd";
+    if (any) return null; // sfeer waar het spel niets van merkt
     if (phase !== "roll" && phase !== "rolled") return "het spel is nog niet zover";
     if (performance.now() < laidUntil) return "de tegel wordt neergelegd";
     return busyReason("calm")?.text ?? null;
@@ -161,6 +182,26 @@ const TestConsole = (() => {
     roll();
   }
 
+  // ---------- Sfeer ----------
+  // Alleen licht: het spel wacht er niet op, en een echte worp breekt hem af (clearAfterRoll). Een volgende dans mag er dus meteen overheen
+  function dance(name = null) {
+    const numbers = model.tiles.map((t) => t.number).filter((n) => n != null);
+    if (!numbers.length) return "geen tegel met een getal op dit bord";
+    const old = Glow.debug.force;
+    Glow.debug.force = name;
+    Glow.play(numbers[Math.floor(Math.random() * numbers.length)]);
+    Glow.debug.force = old;
+  }
+  function darkDance(name = null) {
+    const old = Glow.debug.seven;
+    Glow.debug.seven = name;
+    Glow.play(7);
+    Glow.debug.seven = old;
+  }
+  function animal(kind, variant) {
+    if (!SeaLife.showNow(kind, variant)) return "er is nu geen plek in de open zee, probeer het zo nog eens";
+  }
+
   // ---------- Tegel veranderen ----------
   // Havenpoort van de burcht: de kant met de meeste vrije zee, liefst niet waar al een haven ligt (-1 = geen zee)
   function gateOf(t) {
@@ -269,8 +310,6 @@ const TestConsole = (() => {
     box.className = "tc-back hidden";
     box.innerHTML = '<div class="tc-box" role="dialog" aria-label="Testconsole"><div class="tc-line"><input type="text" class="tc-input" aria-label="Opdracht" placeholder="Wat wil je zien?" autocomplete="off" spellcheck="false"><button type="button" class="tc-all-btn" aria-expanded="false">Alles</button></div><div class="tc-all" hidden></div><ul class="tc-rows"></ul><p class="tc-note"></p></div>';
     [input, rows, note, all, allBtn] = [".tc-input", ".tc-rows", ".tc-note", ".tc-all", ".tc-all-btn"].map((s) => box.querySelector(s));
-    const group = (title, list) => `<b>${title}</b><div>${list.map((c) => `<button type="button" data-name="${c.name}">${c.arg ?? c.name}</button>`).join("")}</div>`;
-    all.innerHTML = group("Afspelen", COMMANDS.filter((c) => c.run)) + COMMANDS.filter((c) => c.subs).map((c) => group(c.title, c.subs)).join("");
     input.addEventListener("input", () => { showAll(false); pickAt = 0; pastAt = past.length; say(""); suggest(); });
     input.addEventListener("keydown", onKey);
     box.addEventListener("pointerdown", (e) => {
@@ -278,6 +317,8 @@ const TestConsole = (() => {
       if (e.target === input) return;
       e.preventDefault(); // de balk houdt de focus, dus Enter werkt meteen
       if (e.target.closest(".tc-all-btn")) { showAll(all.hidden); return; }
+      const leaf = e.target.closest("[data-tab]");
+      if (leaf) { tab = Number(leaf.dataset.tab); showAll(true); return; }
       // Aanklikken vult alleen in; afspelen gaat met Enter (gebruikerswens)
       const li = e.target.closest("li"), name = li ? items[Number(li.dataset.i)].name : e.target.closest("[data-name]")?.dataset.name;
       if (!name) return;
@@ -286,7 +327,21 @@ const TestConsole = (() => {
     });
     $("table").append(box);
   }
+  // Alle opdrachten bij elkaar, per blad (alles tegelijk past niet op een klein scherm)
+  let tab = 0;
+  function renderAll() {
+    const el = (tag, cls, ...kids) => { const n = document.createElement(tag); if (cls) n.className = cls; n.append(...kids); return n; };
+    const button = (text, key, value, cls) => { const b = el("button", cls, text); b.type = "button"; b.dataset[key] = value; return b; };
+    const chips = (title, list) => [el("b", "", title), el("div", "", ...list.map((c) => button(c.label ?? c.arg ?? c.name, "name", c.name)))];
+    const mine = COMMANDS.filter((c) => c.tab === tab), play = mine.filter((c) => c.run);
+    all.replaceChildren(
+      el("div", "tc-tabs", ...TABS.map((t, i) => button(t, "tab", i, i === tab ? "on" : ""))),
+      ...(play.length ? chips("Afspelen", play) : []),
+      ...mine.filter((c) => c.subs).flatMap((c) => chips(c.title, subsOf(c))),
+    );
+  }
   function showAll(on) {
+    if (on) renderAll();
     all.hidden = !on; rows.hidden = on;
     allBtn.setAttribute("aria-expanded", on);
   }
@@ -295,6 +350,7 @@ const TestConsole = (() => {
     if (!box) build();
     stopPick();
     setSideMenu(false);
+    if (Winner.testing) Winner.reset(); // winnaar uit de console: weg voor de volgende opdracht
     input.value = ""; pickAt = 0; pastAt = past.length;
     say(""); suggest(); showAll(false);
     box.classList.remove("hidden");
@@ -311,8 +367,8 @@ const TestConsole = (() => {
   let message = "";
   function say(text) { message = text; showNote(); }
   function showNote() {
-    const w = waiting();
-    const text = message || (w ? `Even wachten: ${w}` : "Enter = afspelen, pijltjes = kiezen, Esc = sluiten");
+    const w = waiting(all.hidden && items[pickAt]?.any), more = all.hidden ? items.length - ROWS : 0;
+    const text = message || (w ? `Even wachten: ${w}` : `Enter = afspelen, Esc = sluiten${more > 0 ? `, pijltjes = nog ${more} meer` : ", pijltjes = kiezen"}`);
     if (note.textContent !== text) note.textContent = text;
     note.classList.toggle("warn", Boolean(message || w));
   }
@@ -321,9 +377,14 @@ const TestConsole = (() => {
   function suggest() {
     const q = clean(input.value), raw = input.value.trimStart().toLowerCase();
     const parent = COMMANDS.find((c) => c.subs && raw.startsWith(`${c.name} `)); // "gooi " = kies een getal
-    items = (parent?.subs ?? COMMANDS).filter((c) => c.name.startsWith(q));
-    // "hout" typen: dan de tegel aanbieden
-    if (!parent && q) items.push(...COMMANDS.flatMap((c) => c.subs ?? []).filter((c) => c.arg.startsWith(q)));
+    if (parent) items = subsOf(parent).filter((c) => c.name.startsWith(q));
+    else {
+      // Eerst de opdrachten zelf (heb je er een helemaal getypt, dan ook wat erachter kan), dan alles waar het woord op past:
+      // "hout" = tegel hout, "meeuw" = vogels meeuw
+      const hit = (c) => (c.arg ?? c.name).startsWith(q) || c.also?.some((a) => a.startsWith(q));
+      const found = [...COMMANDS.filter(hit), ...COMMANDS.filter((c) => c.name === q).flatMap(subsOf), ...(q ? COMMANDS.flatMap(subsOf).filter(hit) : [])];
+      items = found.filter((c, i) => found.findIndex((o) => o.name === c.name) === i);
+    }
     pickAt = Math.max(0, Math.min(pickAt, items.length - 1));
     const from = Math.max(0, Math.min(pickAt - ROWS + 1, items.length - ROWS)); // hooguit ROWS regels, de keuze blijft in beeld
     rows.replaceChildren(...items.slice(from, from + ROWS).map((c, k) => {
@@ -334,16 +395,18 @@ const TestConsole = (() => {
       li.append(b, s);
       return li;
     }));
+    showNote(); // hangt van de keuze af
   }
   function fill(text) { input.value = text; pickAt = 0; suggest(); }
 
   function choose(c) {
     if (!c) return;
     if (c.fill) { fill(`${c.name} `); return; }
-    execute(c.name, c.run);
+    execute(c.name, c.run, c.any);
   }
-  function execute(text, run) {
-    if (waiting()) { say(""); return; } // de regel onder de balk zegt al waarop
+  function execute(text, run, any = false) {
+    if (waiting(any)) { say(""); return; } // de regel onder de balk zegt al waarop
+    if (!any) Glow.stop(); // een lichtdans uit de console (een echte is dan altijd al klaar)
     const err = run();
     if (err) { say(err); return; }
     past = [...past.filter((p) => p !== text), text];

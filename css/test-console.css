@@ -2,7 +2,7 @@
 .tc-back { position: absolute; inset: 0; z-index: 18; display: grid; place-items: center; }
 .tc-back.hidden { display: none; }
 .tc-box {
-  width: min(92vw, max(72vmin, 300px));
+  width: min(92vw, max(72vmin, 440px));
   padding: clamp(8px, 1.8vmin, 24px);
   background: #2a1710;
   border: 2px solid #c9a14a;
@@ -25,11 +25,15 @@
 .tc-box button:hover { background: #5c3820; }
 .tc-all-btn { flex: none; padding: 0 1em; }
 .tc-box .tc-all-btn[aria-expanded="true"] { background: #ffd166; color: #2a1710; }
-/* Knop "Alles": alle opdrachten bij elkaar */
+/* Knop "Alles": alle opdrachten bij elkaar, verdeeld over vier bladen */
+.tc-tabs { grid-column: 1 / -1; display: flex; gap: 0.3em; border-bottom: 2px solid #8a6a2e; }
+.tc-box .tc-tabs button { flex: 1 1 auto; padding: 0.35em 0.5em; border-bottom: 0; border-radius: 0.4em 0.4em 0 0; color: #c9b48c; background: #1f110b; }
+.tc-box .tc-tabs button:hover { background: #3d2418; }
+.tc-box .tc-tabs button.on { color: #2a1710; background: #d9b25a; border-color: #d9b25a; }
 .tc-all { display: grid; grid-template-columns: auto 1fr; gap: 0.5em 0.9em; align-items: baseline; margin: 0.7em 0; }
 .tc-all[hidden], .tc-rows[hidden] { display: none; }
 .tc-all > b { padding-left: 0.4em; font-size: 0.9em; color: #c9b48c; }
-.tc-all > div { display: flex; flex-wrap: wrap; gap: 0.3em; }
+.tc-all > div:not(.tc-tabs) { display: flex; flex-wrap: wrap; gap: 0.3em; }
 .tc-all button { padding: 0.15em 0.6em; }
 .tc-rows { list-style: none; margin: 0.5em 0; padding: 0; }
 .tc-rows li { display: flex; gap: 1em; align-items: baseline; padding: 0.3em 0.7em; border-radius: 0.4em; cursor: pointer; }
@@ -39,6 +43,9 @@
 .tc-rows span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tc-note { margin: 0; padding: 0 0.7em; font-size: 0.85em; color: #c9b48c; }
 .tc-note.warn { color: #ffb45c; font-weight: 700; }
+
+/* Laag scherm (telefoon liggend): breder, dan past het blad met alle dansen ook */
+@media (max-height: 420px) { .tc-box { width: min(94vw, 640px); } }
 
 /* Tegel aanklikken */
 .tc-pick { position: absolute; inset: 0; z-index: 18; cursor: default; }

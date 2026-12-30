@@ -1413,15 +1413,19 @@ body.sv-blast :is(#board, #tokens, #seabed, #pieces, #rover, #pirate) * { animat
   padding-bottom: calc(8 * var(--m));
   border-bottom: 1px solid var(--mm-card-line);
 }
-/* Tsunami en Supervulkaan naast elkaar op één regel; staand (en op een staande telefoon) gewoon twee regels */
-.mm-duo { display: flex; gap: calc(16 * var(--m)); }
-.mm-duo .mm-row + .mm-row { flex: 1; min-width: 0; gap: calc(10 * var(--m)); }
+/* Punten, Tsunami, Supervulkaan en Kraken in een blok van twee bij twee: zo kosten ze samen maar twee regels.
+   Staand: Punten op een eigen regel en de andere drie naast elkaar, met het label erboven */
+.mm-duo { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: calc(7 * var(--m)) calc(16 * var(--m)); }
+.mm-trio { display: contents; }
+.mm-trio .mm-seg button { padding: 0; flex: 1 1 0; min-width: 0; }
 @media not all and (max-aspect-ratio: 4/5) {
-  .mm-duo .mm-seg button { padding: 0 calc(12 * var(--m)); min-width: 0; }
   .mm-rules { gap: calc(7 * var(--m)); }
   .mm-rules .mm-row { padding-bottom: calc(6 * var(--m)); }
+  .mm-duo .mm-stepper button { width: calc(40 * var(--m)); }
+  .mm-duo .mm-stepper output { width: calc(52 * var(--m)); }
+  .mm-trio .mm-row:nth-child(odd) { gap: calc(10 * var(--m)); } /* rechterkolom: Tsunami en Kraken */
+  .mm-trio .mm-row:nth-child(odd) .mm-label { flex-basis: calc(98 * var(--m)); }
 }
-.mm-duo .mm-row + .mm-row .mm-label { flex-basis: auto; }
 .mm-label { flex: 0 0 calc(195 * var(--m)); margin: 0; font-size: calc(15 * var(--m)); font-weight: 600; color: var(--mm-muted); white-space: nowrap; }
 .mm-val { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(18 * var(--m)); font-weight: 600; }
 .mm-btn-row { width: calc(160 * var(--m)); flex: none; margin-left: auto; }
@@ -1567,9 +1571,10 @@ a.mm-copy-btn:not([href]) { background: #4b4643; color: #a39c97; border-color: #
   .mm-rules { gap: calc(8 * var(--m)); }
   .mm-row { gap: calc(10 * var(--m)); padding-bottom: calc(8 * var(--m)); }
   .mm-duo { display: contents; }
-  .mm-duo .mm-row + .mm-row { flex: none; }
+  .mm-trio { display: grid; grid-template-columns: 1fr 1.3fr 1fr; gap: calc(12 * var(--m)); }
+  .mm-trio .mm-row { flex-wrap: wrap; row-gap: calc(5 * var(--m)); }
   .mm-label { flex-basis: calc(116 * var(--m)); white-space: normal; line-height: 1.2; }
-  .mm-duo .mm-row + .mm-row .mm-label { flex-basis: calc(116 * var(--m)); }
+  .mm-trio .mm-label { flex-basis: 100%; }
   .mm-label-map { padding-right: 0; }
   .mm-thumb { width: calc(56 * var(--m)); height: calc(40 * var(--m)); }
   .mm-val { font-size: calc(16 * var(--m)); }

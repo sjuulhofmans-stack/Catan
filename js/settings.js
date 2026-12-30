@@ -19,6 +19,7 @@ const Settings = (() => {
   const DEFAULT_ACTIVE = { 2: ["tl", "br"], 3: ["tl", "tr", "br"], 4: ["tl", "tr", "bl", "br"] };
   const POINTS_MIN = 10;
   const POINTS_MAX = 30;
+  const DANGERS = ["tsunami", "supervulkaan", "kraken"]; // spelregels met Uit en Aan (#<naam>-mode in index.html), standaard aan
   const STORAGE_KEY = "hexbord-settings";
   const CM_MIN = 30, CM_MAX = 300, CM_DEFAULT = 98; // beeldhoogte op tafel (tafel is 98 cm breed)
 
@@ -41,6 +42,7 @@ const Settings = (() => {
       scale: { real: false, cm: CM_DEFAULT },
       tsunami: true, // af en toe spoelt een golf vier kusttegels over (js/tsunami.js)
       supervulkaan: true, // elke derde uitbarsting van een vulkaan is een superuitbarsting (js/supervulkaan.js)
+      kraken: true,       // wie dubbel gooit stuurt de Kraken op de boten van een ander af (js/kraken.js)
       expansion: "basis", // "basis" of "bb" (Burchten en Barbaren: steden, ridders, Noormannen)
     };
   }
@@ -74,8 +76,7 @@ const Settings = (() => {
         fixHost(s);
         fixScale(s);
         s.expansion = s.expansion === "bb" ? "bb" : "basis";
-        s.tsunami = s.tsunami !== false;
-        s.supervulkaan = s.supervulkaan !== false;
+        for (const k of DANGERS) s[k] = s[k] !== false;
         return s;
       }
     } catch { /* geen of kapotte opslag */ }
@@ -176,7 +177,7 @@ const Settings = (() => {
     $("scale-stepper").classList.toggle("off", !state.scale.real);
     // Uitbreiding: bij Burchten en Barbaren doen de ontwikkelingskaarten niet mee
     document.querySelectorAll("#expansion button").forEach((b) => b.classList.toggle("selected", b.dataset.exp === state.expansion));
-    for (const k of ["tsunami", "supervulkaan"]) document.querySelectorAll(`#${k}-mode button`).forEach((b) => b.classList.toggle("selected", (b.dataset.on === "1") === state[k]));
+    for (const k of DANGERS) document.querySelectorAll(`#${k}-mode button`).forEach((b) => b.classList.toggle("selected", (b.dataset.on === "1") === state[k]));
     $("screen-settings").classList.toggle("exp-bb", state.expansion === "bb");
     $("btn-devcards").disabled = state.expansion === "bb";
   }
@@ -225,7 +226,7 @@ const Settings = (() => {
       const b = e.target.closest("[data-exp]");
       if (b) setExpansion(b.dataset.exp);
     });
-    for (const k of ["tsunami", "supervulkaan"]) $(`${k}-mode`).addEventListener("click", (e) => {
+    for (const k of DANGERS) $(`${k}-mode`).addEventListener("click", (e) => {
       const b = e.target.closest("[data-on]");
       if (!b) return;
       state[k] = b.dataset.on === "1";
@@ -278,6 +279,7 @@ const Settings = (() => {
       expansion: state.expansion,
       tsunami: state.tsunami,
       supervulkaan: state.supervulkaan,
+      kraken: state.kraken,
     };
   }
 

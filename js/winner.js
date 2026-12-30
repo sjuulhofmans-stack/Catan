@@ -57,7 +57,8 @@ const Winner = (() => {
     if (game !== gameSerial) { game = gameSerial; order = new Map(); }
     track();
     // Misklik: in dezelfde beurt met Terug weer onder het doel, dan telt de overwinning niet
-    if (winner?.step === "klaar" && winner.turn === turnSerial && pointsOf(winner.seat) < goalOf(winner.seat)) { winner = null; mark(); broadcastState(); }
+    // (een winnaar uit de testconsole telt nooit)
+    if (winner?.step === "klaar" && (winner.test || (winner.turn === turnSerial && pointsOf(winner.seat) < goalOf(winner.seat)))) { winner = null; mark(); broadcastState(); }
     const now = performance.now(), key = `${turnSerial} ${pointsOf(curSeat())} ${buildHistory.length} ${laars}`;
     const calm = due() && boardCalm() && !knightPending && !plunderPending && !Barbarians.busy;
     if (!calm || key !== seen) { quietSince = calm ? now : 0; seen = key; return; }
@@ -77,14 +78,17 @@ const Winner = (() => {
     return true;
   }
 
-  function start() {
-    const p = currentPlayer();
-    winner = { seat: p.seat, turn: turnSerial, points: pointsOf(p.seat), step: "anim" };
+  // seat = testconsole: deze speler wint nu, met het puntendoel op de teller. Punten die hij nog niet heeft, vliegen als
+  // eerste uit zijn spelershoek
+  function start(seat = null) {
+    const p = seat ? playerBySeat(seat) : currentPlayer(), goal = seat ? goalOf(seat) : 0;
+    const spots = () => { const w = where(p.seat); return { ...w, sources: [...Array(Math.max(0, goal - w.sources.length)).fill(w.score), ...w.sources] }; };
+    winner = { seat: p.seat, turn: turnSerial, points: Math.max(goal, pointsOf(p.seat)), step: "anim", ...(seat && { test: true }) };
     stopTimer();
     setSideMenu(false);
     show();
     try {
-      WinFx.play({ name: p.name, color: p.color, top: p.seat[0] === "t", where: () => where(p.seat),
+      WinFx.play({ name: p.name, color: p.color, top: p.seat[0] === "t", where: spots,
         onScore: () => panelOf(p.seat)?.querySelector(".pc-hex")?.animate([{ transform: "none" }, { transform: "scale(1.35)", offset: 0.35 }, { transform: "none" }], { duration: 500, easing: "ease-out" }),
         onDone: () => step("kroon") });
     } catch (err) { console.warn("Winnaarsanimatie overgeslagen:", err); WinFx.stop(); step("kroon"); } // het spel ligt stil tot "kroon": nooit blijven hangen
@@ -141,8 +145,8 @@ const Winner = (() => {
   }
   // Nieuw potje of menu
   function reset() { winner = null; quietSince = 0; WinFx.stop(); show(); }
-  // Testen: de animatie voor een speler, met de punten die hij nu heeft (daarna Bord bekijken → Verder spelen)
-  function test(seat = curSeat()) { track(); const p = playerBySeat(seat); WinFx.play({ name: p.name, color: p.color, top: seat[0] === "t", where: () => where(seat), onDone: () => setTimeout(WinFx.stop, 4000) }); }
+  // Testconsole (winnaar): alles zoals bij een echte winst, met de knoppen op het bord en de host. Na Verder spelen is hij weer weg
+  function test(seat = curSeat()) { track(); start(seat); }
 
-  return { claim, act, state, reset, mark, test };
+  return { claim, act, state, reset, mark, test, get testing() { return winBusy() && Boolean(winner.test); } };
 })();

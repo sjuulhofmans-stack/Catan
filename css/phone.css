@@ -73,7 +73,8 @@
   .mm-row:has(#expansion) .mm-label, .mm-row:has(#tile-scale) .mm-label { flex-basis: 100%; }
   .mm-row.mm-row-dice { row-gap: calc(4 * var(--m)); }
   .mm-row { gap: calc(8 * var(--m)); }
-  .mm-label, .mm-duo .mm-row + .mm-row .mm-label { flex-basis: calc(108 * var(--m)); font-size: calc(13.5 * var(--m)); }
+  .mm-label { flex-basis: calc(108 * var(--m)); font-size: calc(13.5 * var(--m)); }
+  .mm-trio .mm-row { row-gap: calc(4 * var(--m)); }
   .mm-val { font-size: calc(14 * var(--m)); }
   .mm-row .mm-btn { padding: 0 calc(10 * var(--m)); font-size: calc(14 * var(--m)); }
   #timer-mode button { padding: 0; flex: 1 1 0; font-size: calc(13.5 * var(--m)); }
@@ -154,11 +155,12 @@
   .mm-row:has(#expansion) { grid-area: 1 / 2; }
   .mm-row:has(#tile-scale) { grid-area: 2 / 2; }
   .mm-row.mm-row-dice { grid-area: 3 / 2; }
-  .mm-duo { grid-area: 4 / 2; display: flex; align-items: center; gap: calc(12 * var(--m)); }
-  .mm-duo .mm-row, .mm-duo .mm-row + .mm-row { flex: 1 1 0; min-width: 0; gap: calc(6 * var(--m)); }
+  .mm-duo { display: contents; }
+  .mm-trio { grid-area: 4 / 2; display: grid; grid-template-columns: 1fr 1.3fr 1fr; gap: calc(12 * var(--m)); }
+  .mm-trio .mm-row, .mm-trio .mm-row:nth-child(odd) { --mm-h: calc(36 * var(--m)); grid-column: auto; flex-wrap: wrap; gap: calc(3 * var(--m)); }
+  .mm-trio .mm-info { width: calc(20 * var(--m)); height: calc(20 * var(--m)); font-size: calc(13 * var(--m)); }
   .mm-label { flex-basis: calc(82 * var(--m)); font-size: calc(12 * var(--m)); line-height: 1.2; white-space: normal; }
-  .mm-duo .mm-row .mm-label, .mm-duo .mm-row + .mm-row .mm-label { flex-basis: auto; font-size: calc(11.5 * var(--m)); }
-  .mm-duo .mm-seg button { padding: 0 calc(4 * var(--m)); min-width: 0; font-size: calc(13 * var(--m)); }
+  .mm-trio .mm-label, .mm-trio .mm-row:nth-child(odd) .mm-label { flex-basis: 100%; }
   .mm-label-map { padding-right: 0; }
   .mm-thumb { width: calc(42 * var(--m)); height: calc(32 * var(--m)); }
   .mm-val { font-size: calc(14 * var(--m)); }

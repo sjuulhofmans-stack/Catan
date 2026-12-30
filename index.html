@@ -6,7 +6,7 @@
   <title>De kolonisten van Gennep</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800;900&family=Alegreya+Sans:wght@500;800&display=swap">
-  <link rel="stylesheet" href="css/style.css?v=263">
+  <link rel="stylesheet" href="css/style.css?v=265">
   <link rel="stylesheet" href="css/cards.css?v=134">
   <link rel="stylesheet" href="css/devcards.css?v=134">
   <link rel="stylesheet" href="css/treasures.css?v=191">
@@ -19,9 +19,9 @@
   <link rel="stylesheet" href="css/winner.css?v=224">
   <link rel="stylesheet" href="css/ship-leap.css?v=236">
   <link rel="stylesheet" href="css/boot.css?v=237">
-  <link rel="stylesheet" href="css/tile-info.css?v=262">
-  <link rel="stylesheet" href="css/test-console.css?v=263">
-  <link rel="stylesheet" href="css/phone.css?v=258">
+  <link rel="stylesheet" href="css/tile-info.css?v=265">
+  <link rel="stylesheet" href="css/test-console.css?v=264">
+  <link rel="stylesheet" href="css/phone.css?v=265">
 </head>
 <body>
   <canvas id="sea" aria-hidden="true"></canvas>
@@ -119,27 +119,36 @@
             <button type="button" data-sec="300">5:00</button>
           </div>
         </div>
-        <div class="mm-row">
-          <span class="mm-label">Punten om te winnen</span>
-          <div class="mm-stepper">
-            <button id="points-down" type="button" aria-label="Minder punten">−</button>
-            <output id="target-points-value"></output>
-            <button id="points-up" type="button" aria-label="Meer punten">+</button>
-          </div>
-        </div>
         <div class="mm-duo">
           <div class="mm-row">
-            <span class="mm-label mm-label-info">Tsunami<button type="button" class="mm-info" data-info="tsunami" aria-label="Hoe werkt de tsunami?" title="Hoe werkt de tsunami?">?</button></span>
-            <div id="tsunami-mode" class="mm-seg mm-seg-fill">
-              <button type="button" data-on="0">Uit</button>
-              <button type="button" data-on="1">Aan</button>
+            <span class="mm-label">Punten om te winnen</span>
+            <div class="mm-stepper">
+              <button id="points-down" type="button" aria-label="Minder punten">−</button>
+              <output id="target-points-value"></output>
+              <button id="points-up" type="button" aria-label="Meer punten">+</button>
             </div>
           </div>
-          <div class="mm-row">
-            <span class="mm-label mm-label-info">Super&shy;vulkaan<button type="button" class="mm-info" data-info="supervulkaan" aria-label="Hoe werkt de supervulkaan?" title="Hoe werkt de supervulkaan?">?</button></span>
-            <div id="supervulkaan-mode" class="mm-seg mm-seg-fill">
-              <button type="button" data-on="0">Uit</button>
-              <button type="button" data-on="1">Aan</button>
+          <div class="mm-trio">
+            <div class="mm-row">
+              <span class="mm-label mm-label-info">Tsunami<button type="button" class="mm-info" data-info="tsunami" aria-label="Hoe werkt de tsunami?" title="Hoe werkt de tsunami?">?</button></span>
+              <div id="tsunami-mode" class="mm-seg mm-seg-fill">
+                <button type="button" data-on="0">Uit</button>
+                <button type="button" data-on="1">Aan</button>
+              </div>
+            </div>
+            <div class="mm-row">
+              <span class="mm-label mm-label-info">Supervulkaan<button type="button" class="mm-info" data-info="supervulkaan" aria-label="Hoe werkt de supervulkaan?" title="Hoe werkt de supervulkaan?">?</button></span>
+              <div id="supervulkaan-mode" class="mm-seg mm-seg-fill">
+                <button type="button" data-on="0">Uit</button>
+                <button type="button" data-on="1">Aan</button>
+              </div>
+            </div>
+            <div class="mm-row">
+              <span class="mm-label mm-label-info">Kraken<button type="button" class="mm-info" data-info="kraken" aria-label="Hoe werkt de Kraken?" title="Hoe werkt de Kraken?">?</button></span>
+              <div id="kraken-mode" class="mm-seg mm-seg-fill">
+                <button type="button" data-on="0">Uit</button>
+                <button type="button" data-on="1">Aan</button>
+              </div>
             </div>
           </div>
         </div>
@@ -414,15 +423,15 @@
   <script src="js/calm-clock.js?v=263"></script>
   <script src="js/boat-types.js?v=134"></script>
   <script src="js/boats.js?v=252"></script>
-  <script src="js/sea-life.js?v=202"></script>
+  <script src="js/sea-life.js?v=264"></script>
   <script src="js/menu-sea.js?v=194"></script>
-  <script src="js/glow.js?v=246"></script>
+  <script src="js/glow.js?v=264"></script>
   <script src="js/turn-fx.js?v=134"></script>
   <script src="js/rover.js?v=253"></script>
   <script src="js/pirate.js?v=202"></script>
   <script src="js/kraken.js?v=242"></script>
   <script src="js/ambush.js?v=202"></script>
-  <script src="js/weather.js?v=179"></script>
+  <script src="js/weather.js?v=264"></script>
   <script src="js/tile-life.js?v=179"></script>
   <script src="js/mist.js?v=179"></script>
   <script src="js/cards.js?v=258"></script>
@@ -430,8 +439,8 @@
   <script src="js/treasures.js?v=244"></script>
   <script src="js/lobby.js?v=243"></script>
   <script src="js/keep-awake.js?v=243"></script>
-  <script src="js/tile-info.js?v=263"></script>
-  <script src="js/settings.js?v=258"></script>
+  <script src="js/tile-info.js?v=265"></script>
+  <script src="js/settings.js?v=265"></script>
   <script src="js/dice.js?v=245"></script>
   <script src="js/start-fx.js?v=134"></script>
   <script src="js/music.js?v=245"></script>
@@ -450,13 +459,13 @@
   <script src="js/boot.js?v=237"></script>
   <script src="js/rules.js?v=251"></script>
   <script src="js/pieces.js?v=254"></script>
-  <script src="js/main.js?v=263"></script>
-  <script src="js/winner.js?v=244"></script>
+  <script src="js/main.js?v=265"></script>
+  <script src="js/winner.js?v=264"></script>
   <script src="js/autosave.js?v=258"></script>
-  <script src="js/updates-data.js?v=262"></script>
+  <script src="js/updates-data.js?v=265"></script>
   <script src="js/updates.js?v=186"></script>
   <script src="js/stress-test.js?v=252"></script>
-  <script src="js/test-console.js?v=263"></script>
+  <script src="js/test-console.js?v=264"></script>
   <script src="js/fit.js?v=209"></script>
 </body>
 </html>
