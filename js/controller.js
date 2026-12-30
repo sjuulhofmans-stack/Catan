@@ -111,7 +111,7 @@ function onMessage(msg) {
       showJoin();
       break;
     case "state":
-      ui = { phase: msg.phase, player: msg.player, unlockAt: Date.now() + (msg.lockMs || 0), setup: msg.setup || null, treasureRoads: msg.treasureRoads || 0, metroWait: Boolean(msg.metroWait), winner: msg.winner?.name ?? null, shared: msg.diceMode === "one" };
+      ui = { phase: msg.phase, player: msg.player, unlockAt: Date.now() + (msg.lockMs || 0), setup: msg.setup || null, wait: msg.wait?.button ?? null, winner: msg.winner?.name ?? null, shared: msg.diceMode === "one" };
       render();
       break;
   }
@@ -190,8 +190,9 @@ function renderButton() {
   if (ui.winner) {
     setButtonText(btn, "Beurt eindigen", `${ui.winner} wint!`);
     btn.disabled = true;
-  } else if (ui.metroWait) {
-    setButtonText(btn, ui.phase === "roll" ? "Dobbelen" : "Beurt eindigen", "host plaatst eerst de metropool");
+  } else if (ui.wait) {
+    // Het bord zegt waarom het nog even wacht (busyReason in main.js)
+    setButtonText(btn, ui.phase === "roll" ? "Dobbelen" : "Beurt eindigen", ui.wait);
     btn.disabled = true;
   } else if (ui.phase === "roll") {
     setButtonText(btn, "Dobbelen", "tik om te gooien");
@@ -212,10 +213,6 @@ function renderButton() {
       setButtonText(btn, "Beurt eindigen", `nog ${left} s`);
       btn.disabled = true;
       countdownTimer = setTimeout(renderButton, 200);
-    } else if (ui.treasureRoads > 0) {
-      // Schat: eerst de gratis straten bouwen (host)
-      setButtonText(btn, "Beurt eindigen", `host bouwt eerst ${ui.treasureRoads === 2 ? "2 straten" : "1 straat"}`);
-      btn.disabled = true;
     } else {
       setButtonText(btn, "Beurt eindigen", "klaar? geef de beurt door");
       btn.disabled = false;

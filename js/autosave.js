@@ -46,9 +46,7 @@ const Autosave = (() => {
   // ---------- Bewaren ----------
   function calm() {
     return gameStarted && withPhones && performance.now() > quietUntil && builds.size > 0
-      && (phase === "setup" || phase === "roll" || phase === "rolled")
-      && !(winBusy() || rollBusy || attackBusy || volcanoBusy || wanderBusy || giantBusy || krakenBusy || krakenPick || fortBusy || Burcht.busy
-        || Rover.busy || Pirate.choosing || Pirate.moving || Barbarians.busy || DevCards.busy || Treasures.busy);
+      && (phase === "setup" || phase === "roll" || phase === "rolled") && !busyReason("save");
   }
 
   function snapshot() {

@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="css/stats.css?v=220">
   <link rel="stylesheet" href="css/side-menu.css?v=223">
   <link rel="stylesheet" href="css/winner.css?v=224">
+  <link rel="stylesheet" href="css/ship-leap.css?v=234">
   <link rel="stylesheet" href="css/phone.css?v=231">
 </head>
 <body>
@@ -290,6 +291,8 @@
     <div id="bba-dark" aria-hidden="true"></div>
     <div id="rover-hint" class="rover-hint"><b>Rover verplaatsen</b><span>klik op een tegel</span><span>Esc = annuleren</span></div>
 
+    <!-- Schip gegooid (js/ship-leap.js): donker + de uitvergrote steen; het schip zelf vaart in #shipleap-top -->
+    <div id="shipleap" class="ship-leap" aria-hidden="true"></div>
     <!-- Dobbelstenen boven het bord (js/dice.js zet er per worp een klein canvas per steen in) -->
     <div id="dice-layer" class="dice-layer" aria-hidden="true"></div>
     <!-- Vulkaan barst uit: lava, rots, vuurbal (js/volcano.js) -->
@@ -302,6 +305,7 @@
     <section class="player-panel corner-br" data-seat="br"></section>
     <!-- Burchten en Barbaren: overzicht links tussen de spelers (steden, ridders, veilig), main.js updateOverview -->
     <section id="bb-overview" class="bb-ov" hidden aria-label="Steden en ridders"></section>
+    <div id="shipleap-top" class="ship-leap" aria-hidden="true"></div>
     <!-- Noormannenaanval: krachtmeting, linten, kaarten, brand (schermpixels, boven de spelershoeken) -->
     <svg id="bba" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
 
@@ -400,10 +404,11 @@
   <script src="js/treasures.js?v=200"></script>
   <script src="js/lobby.js?v=200"></script>
   <script src="js/settings.js?v=148"></script>
-  <script src="js/dice.js?v=193"></script>
+  <script src="js/dice.js?v=234"></script>
   <script src="js/start-fx.js?v=134"></script>
   <script src="js/music.js?v=151"></script>
-  <script src="js/barbarians.js?v=204"></script>
+  <script src="js/barbarians.js?v=234"></script>
+  <script src="js/ship-leap.js?v=234"></script>
   <script src="js/barbarian-attack.js?v=157"></script>
   <script src="js/progress.js?v=215"></script>
   <script src="js/volcano.js?v=171"></script>
@@ -412,12 +417,12 @@
   <script src="js/burcht.js?v=200"></script>
   <script src="js/stats.js?v=224"></script>
   <script src="js/win-fx.js?v=224"></script>
-  <script src="js/main.js?v=231"></script>
+  <script src="js/main.js?v=234"></script>
   <script src="js/winner.js?v=224"></script>
-  <script src="js/autosave.js?v=229"></script>
+  <script src="js/autosave.js?v=233"></script>
   <script src="js/updates-data.js?v=232"></script>
   <script src="js/updates.js?v=186"></script>
-  <script src="js/stress-test.js?v=224"></script>
+  <script src="js/stress-test.js?v=234"></script>
   <script src="js/fit.js?v=209"></script>
 </body>
 </html>

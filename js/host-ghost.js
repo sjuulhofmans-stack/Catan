@@ -54,8 +54,7 @@ window.HostGhost = (() => {
   // Wat zou een klik op punt p neerzetten? -> { kind, id, ok, seat?, l?, a? } of null (niets te tonen)
   function find(p) {
     if (!started || !board || !buildSeat || !["setup", "roll", "rolled"].includes(phase)) return null;
-    if (barbarians?.plunder || barbarians?.attacking || metroPending || choosingNow()) return null;
-    if (volcano?.busy || wander || giants?.busy || kraken?.busy || fort?.busy) return null;
+    if (buildWait || barbarians?.plunder || metroPending || choosingNow()) return null; // het bord neemt nu niets aan
 
     // Voortgangskaart met een plek op het bord
     const card = progActive() && progCard();

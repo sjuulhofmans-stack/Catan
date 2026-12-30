@@ -127,6 +127,7 @@ let fortSkip = null;         // tegel die bij deze worp niets geeft omdat hij ka
 let wanderBusy = false;      // het Dwaalbos gaat zo op pad of loopt (sectie "Dwaalbos"): niet bouwen, geen beurt eindigen
 let giantBusy = false;       // derde 7: de Slapende Reus wordt zo wakker of is wakker (sectie "Slapende Reus"): niet bouwen, geen beurt eindigen
 let rollBusy = false;        // van de worp tot en met de kaarten (of de keuze na een 7): dan wordt er niet bewaard (js/autosave.js)
+let shipBusy = false;        // schip gegooid: het vaart van de steen naar het spoor en doet daar zijn stap (js/ship-leap.js)
 let turnNo = 0;              // hoeveelste beurt van het gewone spel (0 = nog in de opbouw)
 let krakenBusy = false;      // de Kraken wordt zo verzet, zwemt of valt aan (sectie "Kraken"): niet bouwen, geen beurt eindigen
 let krakenPick = null;       // { step: "vak", keys, prey } kies een zeevak, of { step: "boot", options, resolve } kies welke boot
@@ -134,6 +135,56 @@ let stealPending = null;     // struikrover of zeerover verzet: { turn, thief, o
 let stealAsks = [];          // laatste vragen zonder antwoord { id, thief, options }: een antwoord dat pas na de beurt aankomt telt zo ook nog
 let winner = null;           // { seat, turn, points, step: "anim" | "kroon" | "bord" | "klaar" } (js/winner.js)
 const winBusy = () => Boolean(winner) && winner.step !== "klaar"; // winnaar in beeld: het spel ligt stil tot "Verder spelen"
+
+// ---------- Waarom wacht het spel? ----------
+// De enige plek waar staat wat het spel ophoudt. Bord, telefoons, host en autosave vragen het aan busyReason(wat):
+//   build = bouwen via de host, roll = dobbelen, end = beurt eindigen, save = bewaren (js/autosave.js),
+//   calm = rustig moment voor sfeer en de winnaar (boardCalm)
+// Nieuw onderdeel dat het spel even stillegt? Zet het hier in de lijst; de knoppen gaan dan vanzelf uit en weer aan
+// (watchBusy stuurt elke verandering door). Bovenaan gaat voor. text = kleine regel op de knop; host = melding op de host
+// als die anders is dan "Even wachten: <text>".
+const WAITS = [
+  { stops: "build roll end save calm", on: () => winBusy(), text: "er is een winnaar" },
+  { stops: "roll end", on: () => metroWait(), text: "host plaatst eerst de metropool" },
+  { stops: "build roll end save calm", on: () => attackBusy || (Barbarians.busy && Barbarians.pos >= 7), text: "de Noormannen vallen aan" },
+  { stops: "end save calm", on: () => shipBusy, text: "de Noormannen komen dichterbij" },
+  { stops: "build roll end save calm", on: () => volcanoBusy, text: "de vulkaan barst uit" },
+  { stops: "build roll end save calm", on: () => wanderBusy, text: "het Dwaalbos gaat op pad" },
+  { stops: "build roll end save calm", on: () => giantBusy, text: "de reus is wakker" },
+  { stops: "build roll end save calm", on: () => fortBusy === "herstel", text: "de tegel wordt weer heel" },
+  { stops: "build roll end save calm", on: () => fortBusy, text: "het kanon van de Piratenburcht" },
+  { stops: "build roll end save calm", on: () => krakenBusy, text: "de Kraken is in de buurt" }, // na de rest: hij wacht op alles hierboven
+  { stops: "build save calm", on: () => krakenPick, text: "eerst de Kraken verzetten", host: "Eerst de Kraken verzetten" }, // beurt eindigen mag: dan blijft hij liggen
+  { stops: "roll end save calm", on: () => DevCards.busy, text: "er wordt een kaart gespeeld" },
+  { stops: "end save calm", on: () => Treasures.busy, text: "er duikt een schat op" },
+  { stops: "roll save calm", on: () => Rover.choosing || Pirate.choosing, text: "eerst de rover verzetten" }, // beurt eindigen mag: dan blijft hij staan
+  { stops: "end", on: () => treasureRoads > 0 && Lobby.getSlots().host, text: () => `host bouwt eerst ${treasureRoads === 2 ? "2 straten" : "1 straat"}` },
+  { stops: "save calm", on: () => rollBusy || Rover.busy || Pirate.moving || Barbarians.busy || Burcht.busy, text: "er beweegt nog iets" },
+].map((w) => ({ ...w, stops: new Set(w.stops.split(" ")) }));
+
+// -> { text, host } of null (niets houdt het op)
+function busyReason(what) {
+  const w = WAITS.find((x) => x.stops.has(what) && x.on());
+  if (!w) return null;
+  const text = typeof w.text === "function" ? w.text() : w.text;
+  return { text, host: w.host ?? `Even wachten: ${text}` };
+}
+
+// Voor het state-bericht: waarom de knop (dobbelen of beurt eindigen) en het bouwen nu wachten
+function waitState() {
+  // Host weggevallen terwijl hij een stad moest kiezen (plundering): de knop moet het doen, endTurn() kiest dan de eerste
+  const stuck = plunderPending && !Lobby.getSlots().host;
+  const button = stuck ? null : phase === "roll" ? busyReason("roll") : phase === "rolled" ? busyReason("end") : null;
+  return { button: button?.text ?? null, build: busyReason("build")?.text ?? null };
+}
+// Niet elk onderdeel meldt zelf dat het begint of klaar is (kaart, schat, schip bij de poort). Zonder dit bleef een
+// knop grijs, of leek hij te werken terwijl het bord de tik weigerde.
+let waitSent = "";
+function watchBusy() {
+  if (gameStarted && JSON.stringify(waitState()) !== waitSent) broadcastState();
+}
+setInterval(watchBusy, 250);
+
 let turnSerial = 0;    // telt elke beurtwissel; ongedaan maken en weghalen alleen binnen de huidige beurt (staat hier: sendBuilds gebruikt hem al bij het laden)
 // Hostinstelling "stukken tonen" (zie sendHostSettings; staat hier: sendBoardToHost draait al bij het laden)
 const SHOW_PIECES_KEY = "hexbord-stukken-tonen";
@@ -397,13 +448,8 @@ function handleHostMessage(msg) {
   }
   // Noormannen: de host kiest welke stad geplunderd wordt; tijdens de aanval verder niets bouwen
   if (msg.type === "plunder") { choosePlunder(msg.id); broadcastState(); return; }
-  if (attackBusy) { rejectHost("Even wachten: de Noormannen vallen aan"); return; }
-  if (volcanoBusy) { rejectHost("Even wachten: de vulkaan barst uit"); return; }
-  if (wanderBusy) { rejectHost("Even wachten: het Dwaalbos gaat op pad"); return; }
-  if (giantBusy) { rejectHost("Even wachten: de reus is wakker"); return; }
-  if (krakenBusy) { rejectHost("Even wachten: de Kraken is in de buurt"); return; }
-  if (krakenPick) { rejectHost("Eerst de Kraken verzetten"); return; }
-  if (fortBusy) { rejectHost(fortBusy === "herstel" ? "Even wachten: de kapotte tegel wordt weer heel" : "Even wachten: het kanon van de Piratenburcht"); return; }
+  const wait = busyReason("build");
+  if (wait) { rejectHost(wait.host); return; }
   if (phase === "startroll" || phase === "busy") { rejectHost("Eerst wordt gedobbeld wie begint"); return; }
   // Metropool verdiend: eerst de stad kiezen (anders overschrijft de volgende metropool deze keuze); Terug mag wel
   if (metroPending && msg.type !== "metro" && msg.type !== "undo") { rejectHost(`Tik eerst de stad voor de metropool ${TRACK_LABELS[metroPending.t]} aan`); return; }
@@ -1871,6 +1917,7 @@ function startGame() {
   MenuSea.fade(); // bootjes en dieren achter het menu vervagen
   $("test-controls").hidden = dicePhoneJoined(); // testbord, of geen dobbeltelefoon verbonden: dobbelknop op het bord
   resetTurns();
+  ShipLeap.stop(); shipBusy = false;
   Barbarians.reset(); // Noormannenschip terug naar het begin van het spoor
   stopAttack(); defenders.clear(); // Noormannenaanval: overlay weg, geen beschermers
   stopVolcano(); // geen uitbarsting meer bezig
@@ -2292,6 +2339,8 @@ function highlightTurn() {
 }
 
 function broadcastState() {
+  const wait = waitState();
+  waitSent = JSON.stringify(wait);
   Stats.sync(); // beurttijd: ziet zelf wanneer een beurt begint of eindigt
   const p = currentPlayer();
   Lobby.broadcast({
@@ -2309,7 +2358,7 @@ function broadcastState() {
     stealId: stealNow()?.id ?? null, // hoort bij het antwoord: de host stuurt het opnieuw tot het bord het bevestigt
     winner: Winner.state(), // einde van het spel: naam, punten en welke knoppen de host toont
     devBusy: DevCards.busy, // er wordt een ontwikkelingskaart gespeeld
-    metroWait: metroWait(), // telefoon: eerst plaatst de host de metropool
+    wait, // waarom de knop op de telefoon (button) en het bouwen op de host (build) nu wachten: tekst of null
     treasureRoads, // schat: zoveel straten moet de speler aan de beurt nog bouwen
     // Noormannenspoor (n / 7); attacking = krachtmeting loopt; plunder = de host kiest welke stad een dorp wordt
     barbarians: isBB() ? { pos: Barbarians.pos, attacks: Barbarians.attacks, attacking: attackBusy,
@@ -2340,8 +2389,9 @@ function renderTestControls() {
 
   const left = Math.ceil((lockUntil - Date.now()) / 1000);
   const st = setupStatus();
-  if (metroWait()) {
-    setButtonText(btn, phase === "roll" ? "Dobbelen" : "Beurt eindigen", "eerst de metropool plaatsen");
+  const wait = waitState().button;
+  if (wait) {
+    setButtonText(btn, phase === "roll" ? "Dobbelen" : "Beurt eindigen", wait);
     btn.disabled = true;
   } else if (phase === "roll" || phase === "startroll") {
     setButtonText(btn, "Dobbelen", phase === "startroll" ? "wie begint?" : "");
@@ -2352,24 +2402,6 @@ function renderTestControls() {
   } else if (st) {
     setButtonText(btn, "Beurt eindigen", st.ready ? "" : `host zet ${[st.needDorp && `${st.needDorp} dorp`, st.needStad && `${st.needStad} stad`, `${st.need} straat`].filter(Boolean).join(" + ")}`);
     btn.disabled = !st.ready;
-  } else if (volcanoBusy) {
-    setButtonText(btn, "Beurt eindigen", "de vulkaan barst uit");
-    btn.disabled = true;
-  } else if (wanderBusy) {
-    setButtonText(btn, "Beurt eindigen", "het Dwaalbos gaat op pad");
-    btn.disabled = true;
-  } else if (giantBusy) {
-    setButtonText(btn, "Beurt eindigen", "de reus is wakker");
-    btn.disabled = true;
-  } else if (fortBusy) {
-    setButtonText(btn, "Beurt eindigen", fortBusy === "herstel" ? "de tegel wordt weer heel" : "het kanon van de Piratenburcht");
-    btn.disabled = true;
-  } else if (krakenBusy) { // als laatste: hij wacht op alles hierboven
-    setButtonText(btn, "Beurt eindigen", "de Kraken komt boven");
-    btn.disabled = true;
-  } else if (treasureRoads > 0 && Lobby.getSlots().host) {
-    setButtonText(btn, "Beurt eindigen", `eerst ${treasureRoads === 2 ? "2 straten" : "1 straat"} van de schat`);
-    btn.disabled = true;
   } else if (left > 0) {
     setButtonText(btn, "Beurt eindigen", `nog ${left} s`);
     btn.disabled = true;
@@ -2408,18 +2440,9 @@ $("btn-test-action").addEventListener("click", (e) => {
 function endTurn() {
   if (!gameStarted) return;
   if (phase === "setup") { endSetupTurn(); return; }
-  if (phase !== "rolled" || Date.now() < lockUntil || winBusy()) return;
-  if (metroWait()) return; // eerst de metropool plaatsen
-  if (DevCards.busy) { showToast("Even wachten: er wordt een ontwikkelingskaart gespeeld"); return; }
-  if (Treasures.busy) { showToast("Even wachten: er duikt een schat op"); return; }
+  if (phase !== "rolled" || Date.now() < lockUntil) return;
   if (plunderPending && !Lobby.getSlots().host) choosePlunder(plunderPending.options[0]); // geen host meer: dan de eerste stad
-  if (attackBusy || Barbarians.busy && Barbarians.pos >= 7) { showToast("Even wachten: de Noormannen vallen aan"); return; }
-  if (volcanoBusy) { showToast("Even wachten: de vulkaan barst uit"); return; }
-  if (wanderBusy || giantBusy || krakenBusy || fortBusy) return; // Dwaalbos, reus, Kraken of het kanon van de Piratenburcht is bezig
-  if (treasureRoads > 0 && Lobby.getSlots().host) {
-    showToast(`Eerst ${treasureRoads === 2 ? "de 2 straten" : "de straat"} van de schat bouwen`);
-    return;
-  }
+  if (busyReason("end")) return;
   if (Winner.claim()) return; // genoeg punten: eerst de winnaar
   treasureRoads = 0;
   stopTimer();
@@ -2668,10 +2691,7 @@ function updateTimer() {
 // ---------- Dobbelen ----------
 function roll() {
   if (!gameStarted || phase !== "roll") return;
-  if (metroWait()) return; // eerst de metropool plaatsen
-  // Ridder vóór het dobbelen: eerst de kaart en de struikrover afmaken
-  if (DevCards.busy) { showToast("Even wachten: er wordt een ontwikkelingskaart gespeeld"); return; }
-  if (Rover.choosing || Pirate.choosing) { showToast("Eerst de struikrover of zeerover verzetten, dan dobbelen"); return; }
+  if (busyReason("roll")) return; // metropool plaatsen, kaart die nog speelt, rover verzetten
   if (metroPending) { resolveMetroPending(); sendBuilds(); } // geen host meer om te kiezen: de eerste stad (vóór een aanval van de Noormannen)
   // Het bord bepaalt de uitslag; de stenen worden zo gegooid dat ze daarop landen
   // Goudmaker (voortgangskaart): de speler heeft de rode en de gele steen zelf gekozen
@@ -2696,11 +2716,26 @@ function roll() {
     showToast(resultText);
     // Schip op de gebeurtenissteen: de Noormannen varen een plek dichterbij (js/barbarians.js)
     // Bereikt het de poort, dan eerst de aanval (krachtmeting) en pas daarna opbrengst/lichtdans/7
-    const attack = lastRoll.event === "schip" && isBB() ? Barbarians.advance({ onAttack: barbarianAttack }) : null;
-    if (lastRoll.event === "schip" && isBB()) broadcastState();
-    afterRoll(d1 + d2, attack);
+    afterRoll(d1 + d2, lastRoll.event === "schip" && isBB() ? shipComes() : null);
   };
   if (!throwDice(player, ev ? [d1, d2, ev] : [d1, d2], landed)) landed();
+}
+// Schip gegooid: eerst aandacht voor de steen (het schip komt eruit en vaart naar het spoor), dan pas de stap.
+// Klaar als de stap (en een eventuele aanval) voorbij is; daarna begint de lichtdans.
+async function shipComes() {
+  const game = gameSerial;
+  // Vaart het schip nog terug van de vorige aanval, dan komt deze stap er vanzelf achteraan (queued)
+  if (!Barbarians.busy) {
+    shipBusy = true;
+    lockUntil += ShipLeap.MS; // de lichtdans begint later, dus beurt eindigen ook
+    broadcastState();
+    await ShipLeap.play(Dice.lift(2, ShipLeap.BIG)).catch((err) => { console.warn("Schip uit de steen:", err); ShipLeap.stop(); });
+    if (gameSerial !== game || !gameStarted) return;
+  }
+  const attack = Barbarians.advance({ onAttack: barbarianAttack });
+  broadcastState();
+  await (attack ?? new Promise((res) => setTimeout(res, shipBusy ? Barbarians.SAIL_MS : 0)));
+  if (gameSerial === game) shipBusy = false;
 }
 // Gebeurtenissteen (Burchten en Barbaren): wat elk vlak betekent. Schip = de Noormannen een boei dichterbij
 // (stap Noormannenspoor), poort = voortgangskaart in die kleur voor wie ver genoeg is (stap voortgangskaarten).
@@ -3053,8 +3088,7 @@ function shipNear(p, r) {
 // Rustig moment in het spel: geen worp, alle animaties klaar en niemand hoeft iets te kiezen (js/ambush.js)
 function boardCalm() {
   return gameStarted && (phase === "roll" || phase === "rolled") &&
-    !(winBusy() || rollBusy || attackBusy || volcanoBusy || fortBusy || wanderBusy || giantBusy || krakenBusy || krakenPick || treasureRoads || metroPending) &&
-    !(DevCards.busy || Treasures.busy || Rover.busy || Rover.choosing || Pirate.choosing || Pirate.moving);
+    !busyReason("calm") && !treasureRoads && !metroPending;
 }
 
 // Mag het piratenschip langs punt p varen? Niet langs de zeerover, de Kraken, een boot of een schat
@@ -3429,8 +3463,10 @@ function handleMessage(side, msg) {
   if (side === "host") { handleHostMessage(msg); return; }
   // Eén dobbeltelefoon: die bedient iedereen; anders alleen de kant van de speler aan de beurt
   if (playDiceMode() !== "one" && SIDE_OF_SEAT[currentPlayer()?.seat] !== side) return;
+  const before = `${phase} ${turnSerial}`;
   if (msg.type === "roll") { if (phase === "startroll") startRoll(); else roll(); }
   if (msg.type === "endTurn") endTurn();
+  if (`${phase} ${turnSerial}` === before) broadcastState(); // geweigerd: de telefoon zette zijn knop al uit, dus de stand opnieuw
 }
 
 // Meldingen bovenaan het bord staan uit (gebruikerswens 2026-12-15: dubbelop met de animaties).
@@ -3540,6 +3576,7 @@ function goToMainMenu() {
   Treasures.clear();
   treasureRoads = 0;
   gameSerial++;
+  ShipLeap.stop(); shipBusy = false;
   Barbarians.reset();
   stopAttack(); defenders.clear();
   stopVolcano();

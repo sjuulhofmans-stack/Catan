@@ -214,6 +214,7 @@ function onMessage(msg) {
       volcano = msg.volcano || null; // vulkaan barst uit: { busy, tile, n }
       renderVolcano();
       wander = Boolean(msg.wander);
+      buildWait = msg.wait?.build ?? null;
       fort = msg.fort || null;     // Piratenburcht: { id, n, hit, broken, busy }
       giants = msg.giants || null; // Slapende Reus: { busy, n: { tegel-id: zevens } }
       renderGiants();
@@ -268,6 +269,7 @@ let devBusy = false;       // bord speelt nog een kaart af
 let barbarians = null;     // Burchten en Barbaren: Noormannenspoor { pos, attacks } (null = basisspel)
 let giants = null;         // Slapende Reus: hoe onrustig hij slaapt, en of hij wakker is
 let fort = null;           // Piratenburcht: getallen op de torens, wat al viel, de kapotte tegel
+let buildWait = null;      // waarom het bord nu geen stukken aanneemt (busyReason in main.js): tekst of null
 let wander = false;        // het Dwaalbos loopt naar een andere plek
 let volcano = null;        // vulkaan barst uit: { busy, tile, n } (null = niets aan de hand)
 let devUsed = false;       // deze beurt al een kaart gespeeld (max. 1 per beurt; testbord: altijd false)
