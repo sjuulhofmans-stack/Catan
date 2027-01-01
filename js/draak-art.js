@@ -193,5 +193,5 @@ const DraakArt = (() => {
   const draw = (g, look, s) => KINDS[look.kind].draw(g, s, { p: COLORS[look.color], tex: tex(look.color) });
   const ground = (g, kind) => { g.save(); GROUND[kind](g, seed(kind === "oud" ? 11 : 16)); g.restore(); };
 
-  return { AIM, KINDS: Object.keys(KINDS), COLORS: Object.keys(COLORS), ground, draw };
+  return { AIM, KINDS: Object.keys(KINDS), COLORS: Object.keys(COLORS), ground, draw, PAL: COLORS, tex, curve, body, head, wing }; // vanaf PAL: voor de vliegende draak (js/draak-einde.js)
 })();

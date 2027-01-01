@@ -2,7 +2,7 @@
 // hoe een draak eruitziet in js/draak-art.js.
 // Lagen: #draak-nest (per draak een canvas boven de struikrover, onder de stukken; ademt via CalmClock), #draak (svg: brandende tegels,
 // stilstaand), #draakfx (vuur over het bord, in rust 0×0), #draak-spoor (links) = hoe ver hij is, #draak-levens (rechts) = zijn levens,
-// #draak-einde = gewonnen of verloren.
+// #draak-einde = gewonnen of verloren (js/draak-einde.js, tekent mee in de lus hieronder).
 // Een scenario mag meer draken hebben: s.nests = [{ lair, kind, color }], elk met een eigen canvas en een eigen stand.
 const Draak = (() => {
   const NS = "http://www.w3.org/2000/svg";
@@ -115,7 +115,7 @@ const Draak = (() => {
       let b = beasts.get(look.lair);
       if (!b || b.look.kind !== look.kind || b.look.color !== look.color) {
         b?.el.remove();
-        b = { el: document.createElement("canvas"), look: { ...look }, a: 0, f: 0, dead: gone ? 1 : 0, lost: 0, lostT: [0, 0, 0], rot: null, puffs: [], hitAt: -9, up: -9, blow: false };
+        b = { el: document.createElement("canvas"), look: { ...look }, a: 0, f: 0, fade: 1, dead: gone ? 1 : 0, lost: 0, lostT: [0, 0, 0], rot: null, puffs: [], hitAt: -9, up: -9, blow: false };
         box.append(b.el);
         beasts.set(look.lair, b);
         b.fresh = true;
@@ -137,10 +137,10 @@ const Draak = (() => {
     return Math.atan2(at("y") - t.center.y, at("x") - t.center.x);
   }
 
-  // Eén lus: rustig via CalmClock, op volle snelheid zolang er vuur is
+  // Eén lus: rustig via CalmClock, op volle snelheid zolang er vuur is of het einde speelt
   function run() {
     if (raf || calm || !beasts.size) return;
-    if (jets.length) raf = requestAnimationFrame((n) => { raf = 0; frame(n); });
+    if (jets.length || DraakEinde.busy) raf = requestAnimationFrame((n) => { raf = 0; frame(n); });
     else calm = CalmClock.next((n) => { calm = 0; frame(n); }, 1);
   }
   function halt() {
@@ -154,6 +154,8 @@ const Draak = (() => {
     if (m) {
       for (const b of beasts.values()) drawBeast(b, m, dt);
       drawFire(m, dt);
+      DraakEinde.frame(m, dt);
+      if (ours && DraakEinde.on && !DraakEinde.busy) { ours = false; CalmClock.hold(false); } // einde gespeeld: de sfeer loopt weer
     }
     run();
   }
@@ -178,12 +180,13 @@ const Draak = (() => {
     b.el.style.left = `${b.tile.center.x * m.a + m.e - css / 2}px`;
     b.el.style.top = `${b.tile.center.y * m.d + m.f - css / 2}px`;
     // In rust ademt hij alleen: 15 beelden per seconde is genoeg. Versteend en klaar: niets meer te tekenen
-    const still = !b.blow && clock - b.hitAt > 0.7 && b.a === (b.awake && !b.gone ? 1 : 0) && b.f === 0 && b.dead === (b.gone ? 1 : 0)
+    const still = b.fade === b.shown && !b.blow && clock - b.hitAt > 0.7 && b.a === (b.awake && !b.gone ? 1 : 0) && b.f === 0 && b.dead === (b.gone ? 1 : 0)
       && clock > b.up && b.lostT.every((v, i) => v === (i < b.lost ? 1 : 0)) && Math.abs(turn(b.rot, b.aim ?? b.home)) < 0.001;
-    if (still && b.drawn > 0 && ((b.gone && b.cold) || clock - b.drawn < 0.06)) return;
-    if (jets.length && b.drawn > 0 && clock - b.drawn < 0.03) return; // tijdens het vuur de draak 30, het vuur zelf op volle snelheid
+    if (still && b.drawn > 0 && (((b.gone || !b.fade) && b.cold) || clock - b.drawn < 0.06)) return;
+    if ((jets.length || DraakEinde.busy) && b.drawn > 0 && clock - b.drawn < 0.03) return; // tijdens het vuur de draak 30, het vuur zelf op volle snelheid
     dt = Math.max(dt, Math.min(0.1, clock - b.drawn));
-    b.cold = still && b.gone;
+    b.cold = still && (b.gone || !b.fade);
+    b.shown = b.fade;
     b.drawn = clock;
     const step = (v, to, speed) => v + clamp(to - v, -dt * speed, dt * speed);
     const ht = clock - b.hitAt, K = px / 2 / VIEW;
@@ -205,7 +208,8 @@ const Draak = (() => {
     L.globalCompositeOperation = "source-over";
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, px, px); g.drawImage(b.bg, 0, 0);
     const shake = ht < 0.5 ? Math.sin(ht * 70) * K * 0.04 * (1 - ht * 2) : 0;
-    g.drawImage(b.layer, shake, 0);
+    g.globalAlpha = b.fade; g.drawImage(b.layer, shake, 0); g.globalAlpha = 1;
+    if (!b.fade) { b.puffs = []; return; } // weggevlogen of in goud veranderd: een leeg nest
     g.setTransform(K, 0, 0, K, px / 2, px / 2);
     // Keel licht op vlak voor het vuur
     if (b.blow && !b.spit) { g.globalCompositeOperation = "lighter"; g.globalAlpha = ease(b.f) * 0.9; for (const p of b.mouths) dot(g, HOT, p.x, p.y, 0.22); g.globalAlpha = 1; g.globalCompositeOperation = "source-over"; }
@@ -300,13 +304,13 @@ const Draak = (() => {
     if (b) { b.hitAt = clock; b.hitColor = color; b.up = Math.max(b.up, clock + 3); run(); }
   }
 
-  // Gewonnen of verloren: twee keer de tekst, zodat beide kanten van de tafel hem kunnen lezen. null = weg
-  function finish(result) {
-    const box = $id("draak-einde");
-    box.className = result ? `on ${result}` : "";
-    if (!result) return;
-    const html = result === "won" ? "<b>De draak is verslagen!</b><span>Jullie hebben samen gewonnen</span>" : "<b>Gennep staat in brand</b><span>De draak heeft gewonnen</span>";
-    box.innerHTML = `<div class="boven">${html}</div><div>${html}</div>`;
+  // Gewonnen of verloren ("won" | "lost") met een einde uit DraakEinde.ENDS. null = weg
+  function finish(result, end, { players, isle } = {}) {
+    DraakEinde.stop();
+    if (!result || !beasts.size) { if (beasts.size) calmDown(); return; }
+    DraakEinde.start({ result, end, players, isle, model, beasts: [...beasts.values()], nest: box });
+    if (!ours) { ours = true; CalmClock.hold(true); }
+    CalmClock.cancel(calm); calm = 0; run();
   }
 
   // Lopende animaties weg (vangnet en nieuw potje); hide() haalt ook de draak zelf weg

@@ -138,12 +138,21 @@ const Samen = (() => {
     if (draak.life <= 0) later(() => { if (draak?.life <= 0) end("won"); }, HIT_WAIT_MS);
     else if (draak.pos >= draak.track) { draakBusy = true; later(() => { draakBusy = false; end("lost"); }, HIT_WAIT_MS); }
   }
+  // Gewonnen en verloren hebben elk drie eindes (js/draak-einde.js): loten, maar nooit hetzelfde als de vorige keer
+  const END_KEY = "hexbord-draak-einde"; // { won, lost }: het laatste einde
+  function pickEnd(result) {
+    let past = {};
+    try { past = JSON.parse(localStorage.getItem(END_KEY)) ?? {}; } catch { /* nog niets, of opslag geblokkeerd */ }
+    const end = pickOf(DraakEinde.ENDS[result].filter((e) => e !== past[result]));
+    try { localStorage.setItem(END_KEY, JSON.stringify({ ...past, [result]: end })); } catch { /* opslag geblokkeerd */ }
+    return end;
+  }
   function end(result) {
     if (winner) return;
     stopTimer();
     setSideMenu(false);
     winner = { seat: null, turn: turnSerial, points: 0, coop: result, step: "kroon" };
-    Draak.finish(result);
+    Draak.finish(result, pickEnd(result), { players: gameConfig.players, isle: draak.isle });
     Winner.refresh();
   }
 
@@ -151,5 +160,5 @@ const Samen = (() => {
   const state = () => (draak ? { life: draak.life, max: draak.max, pos: draak.pos, track: draak.track, fires: draak.fires, lair: draak.lair, busy: draakBusy,
     camps: gameConfig.players.filter((p) => hasCamp(p.seat)).map((p) => p.seat) } : null);
 
-  return { config, start, preview, draw, onIsle, hasCamp, mayHit, hit, attack, undoHit, hitThisTurn, round, seven, rolled, state, looks };
+  return { config, start, preview, draw, onIsle, hasCamp, mayHit, hit, attack, undoHit, hitThisTurn, round, seven, rolled, state, looks, pickEnd };
 })();

@@ -35,7 +35,7 @@ De uitleg per onderdeel (keuzes van de gebruiker, maten, hoe te testen, links na
 | [docs/potje.md](docs/potje.md) | begin, beurten, winnen, bouwregels, boten, autosave, spelershoeken, statistieken, de laars, testbord, testconsole (`main` `rules` `autosave` `stats` `titles` `profiles` `group` `winner` `win-fx` `start-fx` `turn-fx` `boot` `test-console`) |
 | [docs/kaarten.md](docs/kaarten.md) | grondstofkaarten, vis, visgronden, ontwikkelingskaarten, speciale kaarten, schatten (`cards` `fishgrounds` `devcards` `treasures`) |
 | [docs/telefoons.md](docs/telefoons.md) | verbinding, berichten, dobbeltelefoon, host op telefoon en computer, spookstuk (`lobby` `phone-link` `keep-awake` `controller` `host` `host-ghost`) |
-| [docs/samen.md](docs/samen.md) | samenwerken: De Draak van Gennep (`draak` `draak-art` `samen`) |
+| [docs/samen.md](docs/samen.md) | samenwerken: De Draak van Gennep (`draak` `draak-art` `draak-einde` `samen`) |
 | [docs/menu.md](docs/menu.md) | menuschermen, menu op de telefoon, instellingen, muziek, updatemenu, logo (`settings` `music` `updates` `fit`) |
 | [docs/editor.md](docs/editor.md) | kaarteditor, scenario's, online kaarten (`editor` `scenarios` `online-maps`), uitleg van tegels (`tile-info` `uitleg-demo`) |
 

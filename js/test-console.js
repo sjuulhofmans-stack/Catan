@@ -30,6 +30,8 @@ const TestConsole = (() => {
       subs: [{ arg: "raak", info: "de boot gaat de diepte in", run: () => kraken(true) }, { arg: "mis", info: "de boot blijft drijven", run: () => kraken(false) }] },
     { name: "draak", tab: 0, info: "spuwt vuur op een tegel (bij Samenwerken)", run: () => draakTest(), title: "Draak",
       subs: () => DraakArt.KINDS.flatMap((kind) => DraakArt.COLORS.map((color) => ({ arg: `${kind} ${color}`, info: `${kind === "drie" ? "driekoppige" : "opgerolde"} draak in ${color}`, run: () => draakTest({ kind, color }) }))) },
+    { name: "drakeneinde", tab: 0, info: "een einde van Samenwerken, alleen beeld; nog eens = weg", run: () => draakEinde(), title: "Drakeneinde",
+      subs: () => Object.entries(DraakEinde.ENDS).flatMap(([result, list]) => list.map((end) => ({ arg: end, info: result === "won" ? "gewonnen" : "verloren", run: () => draakEinde(result, end) }))) },
     { name: "noormannen", tab: 0, info: "het schip vaart naar de poort en valt aan", run: noormannen },
     { name: "gooi", tab: 1, info: "gooi een vast getal", fill: true, title: "Gooien",
       subs: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => ({ arg: `${n}`, info: n === 7 ? "daarna de struikrover verzetten" : `iedereen krijgt zijn opbrengst van de ${n}`, run: () => gooi(n) })) },
@@ -107,6 +109,16 @@ const TestConsole = (() => {
     draakBusy = true;
     broadcastState();
     safely(() => Draak.breathe(draak.lair, [ids[Math.floor(Math.random() * ids.length)]], () => {}), () => { draakBusy = false; });
+    return undefined;
+  }
+
+  function draakEinde(result, end) {
+    if (!draak?.nests) return "geen draak op dit bord, start eerst Samenwerken";
+    if (winBusy()) return "het potje is al klaar";
+    if (!end && DraakEinde.on) { Draak.finish(null); Draak.show(draak); return undefined; }
+    if (!end) { result = draak.life <= 0 || Math.random() < 0.5 ? "won" : "lost"; end = pickOf(DraakEinde.ENDS[result]); }
+    Draak.show(result === "won" ? { ...draak, life: 0 } : draak); // gewonnen: hij ligt versteend
+    Draak.finish(result, end, { players: gameConfig.players, isle: draak.isle });
     return undefined;
   }
 

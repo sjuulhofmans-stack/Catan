@@ -1,6 +1,6 @@
 # Samenwerken: De Draak van Gennep
 
-Gebruikerswens 2027-01-01: een scenario waarin je samen speelt. Eerst dit ene, na het proefpotje meer. De draken en het vuur zijn echt getekend (zie Draken); alleen het einde is nog eenvoudig. Daarvoor liggen acht varianten klaar (A t/m D gewonnen, E t/m H verloren), nog geen keuze gemaakt: https://claude.ai/artifact/PoXTipWQp42WG2YLUDtsdV
+Gebruikerswens 2027-01-01: een scenario waarin je samen speelt. Eerst dit ene, na het proefpotje meer. De draken, het vuur en de eindes zijn echt getekend.
 
 ## Regels (keuzes van de gebruiker)
 - 3 of 4 spelers, winnen of verliezen samen. Geen punten, geen held.
@@ -22,8 +22,16 @@ Uit zes varianten (https://claude.ai/artifact/Sf1LvvCX9bdRtMdEk1MAb3) zijn het *
 - **Gedrag**: tot de helft van het spoor slaapt hij, daarna ligt hij wakker. Bij een 7 draait hij zich naar de tegel en spuwt vuur over het bord. De Driekoppige verliest bij elk derde deel van zijn levens een kop (met Terug groeit die weer aan) en pakt twee tegels tegelijk als ze dezelfde kant op liggen. Verslagen = versteend.
 - **Licht**: één canvas per nest (`#draak-nest`), in rust 15 beelden per seconde via `CalmClock`, versteend tekent hij niets meer. Het vuur (`#draakfx`, hoogstens 960 breed) is in rust 0×0 en zet de sfeer even stil (`CalmClock.hold`).
 
+## Eindes (gebruikerskeuze 2027-01-01)
+Uit acht varianten (https://claude.ai/artifact/PoXTipWQp42WG2YLUDtsdV) koos de gebruiker er zes: **gewonnen A, B of D** (`vuurwerk`, `goud`, `zonsopgang`), **verloren E, F of G** (`tegels`, `vlucht`, `brand`). **Elke keer een ander, geloot**: nooit hetzelfde als de vorige keer (`Samen.pickEnd`, localStorage `hexbord-draak-einde`). Vier vaandels (C) en Het oog (H) staan alleen op die pagina.
+- **De echte draak speelt mee**: bij winst ligt hij al versteend (goud: hij barst, zonsopgang: zijn nest groeit dicht), bij verlies spuwt hij zelf of vliegt hij weg (`b.fade`: leeg nest). De tekst staat er twee keer, voor beide kanten van de tafel.
+- **Blijft bewegen** zolang het in beeld is, maar na het hoofddeel (`len`) rustig via `CalmClock`, en dan loopt ook de sfeer weer. Bord bekijken zet het stil.
+- **Licht**: geen eigen lus (`Draak.frame` roept `DraakEinde.frame` aan). Het beeld is hoogstens 960 breed (de vlucht 1280); de tekst staat scherp op een eigen canvas en wordt één keer getekend. Gemeten op 1920×1080: 44 tot 60 fps, rust 61. Meet altijd zonder andere testbrowsers ernaast en niet vlak na de start.
+- **Meer draken**: elk einde werkt met alle nesten in `draak.nests` (met twee draken getest op fouten, nog niet op uiterlijk). Een einde erbij: een functie in `MAKE` die `{ text, len, style, draw(g, t) }` geeft, en de naam in `ENDS`.
+
 ## Code
-- `js/draak.js` (`Draak`): de kaart (`map()`, via `Scenarios.build`), de draken op het bord, het vuur (`breathe`), treffers (`strike`), `#draak-spoor` links, `#draak-levens` rechts, `#draak-einde`.
+- `js/draak.js` (`Draak`): de kaart (`map()`, via `Scenarios.build`), de draken op het bord, het vuur (`breathe`), treffers (`strike`), `#draak-spoor` links, `#draak-levens` rechts.
+- `js/draak-einde.js` (`DraakEinde`): de zes eindes in `#draak-einde`.
 - `js/draak-art.js` (`DraakArt`): alleen het tekenen van een draak, zonder spelkennis.
 - `js/samen.js` (`Samen`): de regels. Laadt na main.js. `isCoop()` = `gameConfig.coop`.
 - main.js: `draak` = spelstand (bewaard in autosave), `draakBusy` staat in `WAITS`. `coopMap` gaat vóór `playMap`, zonder de gekozen kaart te vergeten.
@@ -31,4 +39,4 @@ Uit zes varianten (https://claude.ai/artifact/Sf1LvvCX9bdRtMdEk1MAb3) zijn het *
 - Host: knop **Aanval** (`#btn-attack`, `body.coop`), bericht `attack`; Terug haalt de treffer weg. De stand gaat mee als `draak` in het bericht `state`.
 
 ## Testen
-Console op het bord: `draak.pos = draak.track - 1` en dan de ronde uitspelen (verliezen), `draak.life = 1` en aanvallen (winnen), `Samen.seven()` (vuur). In de testconsole: `draak` (vuur, alleen beeld) en `draak oud paars` of `draak drie ijs` (soort en kleur wisselen).
+Console op het bord: `draak.pos = draak.track - 1` en dan de ronde uitspelen (verliezen), `draak.life = 1` en aanvallen (winnen), `Samen.seven()` (vuur). In de testconsole: `draak` (vuur, alleen beeld) en `draak oud paars` of `draak drie ijs` (soort en kleur wisselen), `drakeneinde` of `drakeneinde goud` (een einde, nog eens = weg).
