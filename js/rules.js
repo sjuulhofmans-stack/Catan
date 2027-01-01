@@ -25,7 +25,7 @@ const Rules = (() => {
   const NAMES = { dorp: "een dorp", stad: "een stad", straat: "een straat", boot: "een boot" };
   const PLURAL = { dorp: "dorpen", stad: "steden", straat: "straten", boot: "boten" };
   // Voorraad per speler: zoveel stukken mogen tegelijk op het bord staan (een stad maakt zijn dorp weer vrij)
-  const MAX = { dorp: 5, stad: 4, straat: 13, boot: 15 };
+  const MAX = { dorp: 5, stad: 4, straat: 15, boot: 15 };
   const WALL_MAX = 3;
   const KNIGHT_PER_LEVEL = 2; // per speler max. 2 gewone, 2 sterke en 2 machtige ridders
   const KNIGHT_NAMES = ["", "gewone", "sterke", "machtige"];

@@ -77,7 +77,7 @@
   test("wel aan de rand van het water", build({ builds: { [V[0]]: p("dorp") }, wetEdge: wet(wetA) }, "straat", E[0]));
   test("wel langs de kust van een natte tegel", build({ builds: { [C[0]]: p("dorp") }, wetEdge: wet(...edge.get(K[0]).tileIds) }, "straat", K[0]));
   test("niet op een andere straat", build({ builds: { [E[0]]: p("straat", "b") } }, "straat", E[0]), "Bram");
-  test("dertien is het maximum", build({ builds: { [V[0]]: p("dorp"), ...list(13, "straat") } }, "straat", E[0]), "geen straten meer");
+  test("vijftien is het maximum", build({ builds: { [V[0]]: p("dorp"), ...list(15, "straat") } }, "straat", E[0]), "geen straten meer");
 
   line("h2", "Dorp en stad");
   test("aan een eigen straat", build({ builds: { [E[0]]: p("straat") } }, "dorp", V[0]));
