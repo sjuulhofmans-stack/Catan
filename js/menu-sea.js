@@ -1,6 +1,8 @@
 // Leven op de zee achter de menuschermen: dezelfde bootjes (js/boats.js) en dieren (js/sea-life.js) als in het spel,
-// maar op eigen canvassen in #menu-sea en zonder eiland: de bootjes steken gewoon over. Begint het potje, dan
-// vervaagt alles (fade); startGame() laat Boats en SeaLife daarna op het bord beginnen, dan zijn deze canvassen weer leeg.
+// maar op eigen canvassen in #menu-sea: de bootjes steken gewoon over. Langs de randen liggen een paar eilandjes van
+// gewone tegels (islands), met dezelfde kust (Sea.shoreLayer) en schapen (TileLife) als het bord; af en toe komt er
+// om en om een tornado of een tsunami langs (js/tornado.js, js/tsunami.js, zonder geluid). Begint het potje, dan
+// vervaagt alles (fade); startGame() laat Boats, SeaLife en TileLife daarna op het bord beginnen, dan zijn deze canvassen weer leeg.
 const MenuSea = (() => {
   const VIEW = 17; // zoveel bordeenheden is de langste kant van het scherm (ongeveer de maat van het standaardbord)
   // Doet zich voor als de bord-SVG: midden van het scherm = (0,0)
@@ -10,9 +12,86 @@ const MenuSea = (() => {
       return { a: k, d: k, e: innerWidth / 2, f: innerHeight / 2 };
     },
   };
-  const model = { size: 1, tiles: [], harbors: [], seaHexes: [] };
-  const el = () => document.getElementById("menu-sea");
-  const scene = (id) => ({ canvas: document.getElementById(id), svg: view, model, specials: ["zeerover", "noormannen"] });
+  const model = { size: 1, tiles: [], vertices: [], harbors: [], seaHexes: [] };
+  const $ = (id) => document.getElementById(id);
+  const el = () => $("menu-sea");
+  const scene = (id) => ({ canvas: $(id), svg: view, model, specials: ["zeerover", "noormannen"], skipTile: (t) => Tsunami.hides(t) });
+  const pick = (list) => list[Math.floor(Math.random() * list.length)];
+  const between = (a, b) => a + Math.random() * (b - a);
+
+  // ---------- Eilandjes ----------
+  // Hoekeilanden steken buiten beeld; het kleine eiland ligt los in zee en valt weg als er geen plek voor is.
+  // at(W, H) = plek van tegel (0, 0) in bordeenheden, W en H = halve breedte en hoogte van het scherm.
+  const KINDS = ["hout", "wol", "graan", "steen", "erts"];
+  const ISLANDS = [
+    { at: (W, H) => [-W + 0.45, H - 0.35], hexes: [[0, 0], [0, -1], [1, -1], [1, 0], [0, -2], [2, -1], [-1, 0], [-1, -1]] }, // linksonder
+    { at: (W, H) => [W - 0.45, -H + 0.35], hexes: [[0, 0], [0, 1], [-1, 1], [-1, 0], [0, 2], [-2, 1], [1, 0], [1, 1]] },    // rechtsboven
+    { at: (W, H) => [W - 3.3, H - 2.3], hexes: [[0, 0], [1, 0], [1, -1]], loose: true },                                    // klein, rechts
+  ];
+  function islands() {
+    const { a: k } = view.getScreenCTM(), W = innerWidth / k / 2, H = innerHeight / k / 2;
+    const tiles = [], vertices = new Map();
+    let bag = [];
+    ISLANDS.forEach(({ at, hexes, loose }, n) => {
+      const [ox, oy] = at(W, H), pos = hexes.map((h) => { const p = Hex.toPixel({ q: h[0], r: h[1] }, 1); return { x: p.x + ox, y: p.y + oy }; });
+      if (loose && (W < 6 || pos.some((p) => tiles.some((t) => Math.hypot(t.center.x - p.x, t.center.y - p.y) < 2.9)))) return;
+      pos.forEach((center, i) => {
+        if (!bag.length) bag = KINDS.map((v) => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map((e) => e[1]); // alle soorten om de beurt
+        const q = hexes[i][0] + n * 50, r = hexes[i][1], id = `${q},${r}`; // elk eiland ver uit elkaar in het raster
+        const vertexIds = Hex.corners(center, 1).map((p) => {
+          const v = `${Math.round(p.x * 100)},${Math.round(p.y * 100)}`;
+          if (!vertices.has(v)) vertices.set(v, { id: v, x: p.x, y: p.y, tileIds: [] });
+          vertices.get(v).tileIds.push(id);
+          return v;
+        });
+        // number: er ligt geen fiche, maar Tsunami.pick ziet een tegel zonder getal als woestijn
+        tiles.push({ id, q, r, s: -q - r, island: n, terrain: bag.pop(), variant: 1 + Math.floor(Math.random() * 6), number: 5, center, corners: Hex.corners(center, 1), vertexIds,
+          seen: Math.abs(center.x) < W - 0.3 && Math.abs(center.y) < H - 0.3 });
+      });
+    });
+    Object.assign(model, { tiles, vertices: [...vertices.values()] });
+    const svg = $("menu-tiles"), w = 2.008, h = Hex.SQRT3 * 1.004;
+    svg.setAttribute("viewBox", `${-W} ${-H} ${2 * W} ${2 * H}`);
+    svg.innerHTML = tiles.map((t) => `<image href="assets/tiles/land/${t.terrain}_${t.variant}.webp" x="${t.center.x - w / 2}" y="${t.center.y - h / 2}" width="${w}" height="${h}" preserveAspectRatio="none"/>`).join("");
+  }
+
+  // ---------- Tornado en tsunami ----------
+  const FIRST = [35, 60], EVERY = [70, 130], OMEN = 6500; // s tot de eerste en tussen twee; ms voorteken
+  let timer = 0, serial = 0, turn = 0, shore = null;
+  const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const plan = (range) => { clearTimeout(timer); timer = setTimeout(event, between(...range) * 1000); };
+  async function event(kind = turn++ % 2 ? "tsunami" : "tornado") {
+    clearTimeout(timer);
+    const mine = serial, alive = () => mine === serial;
+    if (!document.hidden) await (kind === "tsunami" ? tsunami : tornado)(alive);
+    if (alive()) plan(EVERY);
+  }
+  async function tsunami(alive) {
+    const ids = Tsunami.pick(model, [], (id) => !model.tiles.find((t) => t.id === id).seen);
+    if (!ids) return;
+    Tsunami.omen(model, ids);
+    await pause(OMEN);
+    if (!alive()) return;
+    await Tsunami.strike(model, ids);
+    for (const left of [2, 1]) { await pause(6000); if (alive()) Tsunami.level(left, 3); }
+    await pause(5000);
+    if (alive()) Tsunami.drain();
+  }
+  async function tornado(alive) {
+    // drie tegels in beeld, aan elkaar
+    const seen = model.tiles.filter((t) => t.seen), next = (a, b) => Hex.distance(a, b) === 1, ways = [];
+    for (const a of seen) for (const b of seen) for (const c of seen) if (a !== c && next(a, b) && next(b, c)) ways.push([a, b, c]);
+    if (!ways.length) return;
+    const way = pick(ways), P = way[0].center, l = Math.hypot(P.x, P.y) || 1, end = pick(way.slice(0, 2)).id;
+    Tornado.omen(model, way.map((t) => t.id));
+    await pause(OMEN);
+    if (!alive()) return;
+    // hij komt van zee, uit het midden van het scherm
+    await Tornado.strike(model, { start: { x: P.x - (P.x / l) * 2.6, y: P.y - (P.y / l) * 2.6 }, stops: way.map((t) => ({ id: t.id, kind: t.terrain })), end, homes: [], stacks: [] });
+  }
+  // Wat js/tsunami.js en js/tornado.js van het bord willen weten: er zijn geen fiches, en het menu schudt niet
+  const board = { ...view, querySelector: () => null, querySelectorAll: () => [] };
+  const stage = () => ({ board, tokens: board, quiet: true, table: { getBoundingClientRect: () => el().getBoundingClientRect(), animate() {} } });
 
   // ---------- Zeerover en Noormannen ----------
   // Dezelfde tekeningen als in het spel (Pirate.art, Barbarians.art), één keer omgezet naar plaatjes. Wat beweegt
@@ -67,14 +146,48 @@ const MenuSea = (() => {
     };
   }
 
+  let on = false, sizing = 0;
   function start() {
     addShips();
+    on = true; serial++;
+    Tsunami.use({ ...stage(), sand: $("menu-sand"), water: $("menu-water"), fx: $("menu-wave") });
+    Tornado.use({ ...stage(), low: $("menu-storm-low"), fx: $("menu-storm") });
+    clear();
+    islands();
+    shore = Sea.shoreLayer($("menu-shore"), view, model);
     Boats.start(scene("menu-boats"));
     SeaLife.start(scene("menu-life"));
+    TileLife.stop();
+    TileLife.start(scene("menu-tile-life"));
     el().classList.add("on");
+    plan(FIRST);
   }
 
-  const fade = () => el().classList.remove("on");
+  function clear() {
+    shore?.clear(); shore = null;
+    $("menu-tiles").replaceChildren();
+    el().querySelectorAll(".still").forEach((c) => c.remove());
+  }
 
-  return { start, fade };
+  // Ander venster: de eilandjes liggen aan de randen, dus opnieuw neerleggen
+  addEventListener("resize", () => { clearTimeout(sizing); sizing = setTimeout(() => { if (on) start(); }, 250); });
+
+  // Tsunami en tornado gaan meteen terug naar het bord; wat ervan te zien was blijft als stilstaand plaatje mee vervagen
+  function fade() {
+    on = false; serial++;
+    clearTimeout(timer);
+    for (const id of ["menu-sand", "menu-water", "menu-storm-low", "menu-wave", "menu-storm"]) {
+      const c = $(id);
+      if (!c.width) continue;
+      const still = c.cloneNode();
+      still.removeAttribute("id"); still.className = "still";
+      still.getContext("2d").drawImage(c, 0, 0);
+      c.after(still);
+    }
+    Tsunami.use(); Tornado.use();
+    el().classList.remove("on");
+    setTimeout(() => { if (!on) clear(); }, 900); // onzichtbaar: geen lagen laten staan tijdens het spel
+  }
+
+  return { start, fade, event }; // event("tornado" | "tsunami") = nu laten zien (testen)
 })();

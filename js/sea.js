@@ -635,12 +635,12 @@ const Sea = (() => {
     return loops;
   }
 
-  function liteShore(model) {
-    if (!lite) return;
-    lite.anims.forEach((a) => a.cancel());
-    lite.anims = [];
-    lite.shore.textContent = "";
-    lite.box = null;
+  function liteShore(model, L = lite) {
+    if (!L) return;
+    L.anims.forEach((a) => a.cancel());
+    L.anims = [];
+    L.shore.textContent = "";
+    L.box = null;
     const tiles = model.tiles || [];
     if (!tiles.length) return;
     const S = model.size;
@@ -652,7 +652,7 @@ const Sea = (() => {
     const M = 3.4 * S;
     x0 -= M; y0 -= M; x1 += M; y1 += M;
     const w = x1 - x0, h = y1 - y0;
-    lite.box = { x0, y0, w, h };
+    L.box = { x0, y0, w, h };
     const id = `sl${++liteSeq}`;
     const region = `filterUnits="userSpaceOnUse" x="${f2(x0)}" y="${f2(y0)}" width="${f2(w)}" height="${f2(h)}"`;
     const mregion = `maskUnits="userSpaceOnUse" x="${f2(x0)}" y="${f2(y0)}" width="${f2(w)}" height="${f2(h)}"`;
@@ -691,29 +691,38 @@ const Sea = (() => {
       const t = Math.min(1, Math.max(0, (0.6 - r) / 0.56));
       rings.push({ r, amp: 0.7 * Math.pow(t * t * (3 - 2 * t), 1.4) });
     }
-    lite.shore.innerHTML = html;
+    L.shore.innerHTML = html;
 
     // Animaties: piek op 50 % van de periode; fase zo dat verre lijnen eerder oplichten (golf loopt naar de kust)
     // (negatieve vertraging = verder in de cyclus beginnen; lijn op afstand r piekt (r / WAVE_SPACING) periode eerder)
-    const run = (el, frames, r) => lite.anims.push(el.animate(frames, { duration: WAVE_PERIOD, iterations: Infinity, delay: -((r / WAVE_SPACING) % 1) * WAVE_PERIOD, easing: "linear" }));
-    run(lite.shore.querySelector(".sl-swash"), [{ opacity: 0.05, offset: 0 }, { opacity: 0.05, offset: 0.4 }, { opacity: 0.75, offset: 0.62, easing: "ease-out" }, { opacity: 0.05, offset: 1 }], 0);
-    lite.shore.querySelectorAll(".sl-ring").forEach((el, i) => {
+    const run = (el, frames, r) => L.anims.push(el.animate(frames, { duration: WAVE_PERIOD, iterations: Infinity, delay: -((r / WAVE_SPACING) % 1) * WAVE_PERIOD, easing: "linear" }));
+    run(L.shore.querySelector(".sl-swash"), [{ opacity: 0.05, offset: 0 }, { opacity: 0.05, offset: 0.4 }, { opacity: 0.75, offset: 0.62, easing: "ease-out" }, { opacity: 0.05, offset: 1 }], 0);
+    L.shore.querySelectorAll(".sl-ring").forEach((el, i) => {
       const a = rings[i].amp;
       run(el, [{ opacity: 0, offset: 0 }, { opacity: 0, offset: 0.25 }, { opacity: a, offset: 0.5, easing: "ease-in-out" }, { opacity: 0, offset: 0.8 }, { opacity: 0, offset: 1 }], rings[i].r);
     });
-    litePlace();
+    litePlace(L);
   }
 
   // Kustlagen op de plek van het bord leggen (scherm-px uit de schermmatrix van de bord-SVG)
-  function litePlace() {
-    if (!lite || !lite.box || !boardSvg) return;
-    const m = boardSvg.getScreenCTM();
+  function litePlace(L = lite) {
+    const at = L?.svg || boardSvg;
+    if (!L?.box || !at) return;
+    const m = at.getScreenCTM();
     if (!m) return;
-    const b = lite.box, st = lite.shore.style;
+    const b = L.box, st = L.shore.style;
     st.left = `${m.a * b.x0 + m.e}px`;
     st.top = `${m.d * b.y0 + m.f}px`;
     st.width = `${m.a * b.w}px`;
     st.height = `${m.d * b.h}px`;
+  }
+
+  // Dezelfde kust op een eigen plek (eilandjes achter het menu, js/menu-sea.js): host = leeg element, svg = wat de
+  // schermmatrix geeft. Werkt in elke modus. Geeft { clear } terug
+  function shoreLayer(host, svg, model) {
+    const L = { shore: host, box: null, anims: [], svg };
+    liteShore(model, L);
+    return { clear() { L.anims.forEach((a) => a.cancel()); L.anims = []; host.textContent = ""; } };
   }
 
   // ---------- Videozee (proef; Sea.setMode("video")) ----------
@@ -1010,5 +1019,5 @@ const Sea = (() => {
       clips: Object.fromEntries(Object.entries(clips).map(([k, c]) => [k, c && { valid: c.sig === sigOf(k), p0: c.p0.toFixed(2), duration: c.video.duration }])) }),
   };
 
-  return { init, setBoard, setFishgrounds, setShore, resize: updateBoard, setMode, get mode() { return mode; }, debug };
+  return { init, setBoard, setFishgrounds, setShore, shoreLayer, resize: updateBoard, setMode, get mode() { return mode; }, debug };
 })();

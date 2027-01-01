@@ -179,6 +179,7 @@ const SeaLife = (() => {
 
   // Dingen die stilliggen in zee: zeerover, Kraken en schatten
   function obstacles() {
+    if (menu) return model.tiles.map((t) => ({ x: t.center.x, y: t.center.y, r: 0.95 })); // eilandjes achter het menu
     const out = [];
     for (const key of [Pirate.hex, Kraken.hex]) {
       const hex = key && model.seaHexes?.find((h) => `${h.q},${h.r}` === key);
@@ -198,7 +199,7 @@ const SeaLife = (() => {
   function findTrack(side, { gap, pad, len, m, secs, tilt = 0.35, avoid }) {
     const z = zone(side, gap, pad, avoid);
     if (!z) return null;
-    const obs = menu ? [] : obstacles();
+    const obs = obstacles();
     for (let i = 0; i < 60; i++) {
       const h = (Math.random() < 0.5 ? 1 : -1) * Math.PI / 2 + rand(-tilt, tilt);
       const c = { x: side * rand(z.inner, z.outer), y: rand(z.b.y0, z.b.y1) };
@@ -504,7 +505,7 @@ const SeaLife = (() => {
     const g = { seed: rand(0, 100), life: KRAKEN_S, up: 0, update: updateKraken, draw: drawKraken };
     if (variant || Math.random() < LURE_CHANCE) {
       const z = zone(side, 1, 0.95);
-      const prey = z && Boats.passing((C, boat) => C.x * side > z.inner && C.x * side < z.outer && clear(z, C, 0.9, []) && !boatComing(C, 1.2, KRAKEN_S + 3, boat));
+      const prey = z && Boats.passing((C, boat) => C.x * side > z.inner && C.x * side < z.outer && clear(z, C, 0.9, obstacles()) && !boatComing(C, 1.2, KRAKEN_S + 3, boat));
       if (prey) return { ...g, x: prey.C.x, y: prey.C.y, prey, hit: variant ? variant === "raak" : Math.random() < 0.5 };
       if (variant) return null;
     }

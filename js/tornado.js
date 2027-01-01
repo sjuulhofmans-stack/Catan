@@ -291,12 +291,15 @@ const Tornado = (() => {
   }
 
   // ---------- Verloop ----------
-  let el = null, model = null;
+  let el = null, home = null, guest = null, model = null;
   let mode = "";       // "" | voor | storm | gift | zon
   let near = [], W = null, sunAt = null, leaving = null; // leaving = { t } de wolk van het voorteken lost op terwijl de tornado komt
   let t = 0, clock = 0, last = 0, raf = 0, calmId = 0, waiting = null, spun = 0, held = false, audio = null, playing = [];
 
-  function init(elements) { el = elements; } // { board, tokens, low, fx, table }
+  function init(elements) { home = elements; el = guest || home; } // { board, tokens, low, fx, table }
+  // Tijdelijk op andere canvassen (eilandjes achter het menu, js/menu-sea.js); zonder argument weer het bord.
+  // elements.quiet = geen geluid, en de bootjes en schapen blijven bewegen
+  function use(elements = null) { stop(); guest = elements; el = guest || home; }
   const middle = (P) => ({ x: P.reduce((s, p) => s + p.x, 0) / P.length, y: P.reduce((s, p) => s + p.y, 0) / P.length });
   const centerOf = (id) => model.tiles.find((o) => o.id === id).center;
   const go = (m) => { mode = m; t = 0; wake(); };
@@ -313,7 +316,7 @@ const Tornado = (() => {
     W = { start: route.start, stops: route.stops.map((s) => ({ ...pt(s.id), kind: s.kind })), end: pt(route.end), homes: route.homes, stacks: route.stacks, top: topOf() };
     leaving = near.length ? { t: 0 } : null; spun = 0;
     CalmClock.cancel(calmId); calmId = 0;
-    CalmClock.hold(true); held = true; // bootjes en schapen staan stil tijdens de tocht: scheelt ±15 beelden per seconde
+    if (!el.quiet) { CalmClock.hold(true); held = true; } // bootjes en schapen staan stil tijdens de tocht: scheelt ±15 beelden per seconde
     go("storm");
     howl();
     return new Promise((resolve) => { waiting = { resolve, onGift }; });
@@ -407,7 +410,7 @@ const Tornado = (() => {
   // ---------- Geluid (Web Audio, geen bestanden) ----------
   // Huilende wind die aanzwelt en wegsterft, daarna drie tonen als de kaarten landen
   function howl() {
-    if (!api.sound) return;
+    if (!api.sound || el.quiet) return;
     try {
       audio ||= new (window.AudioContext || window.webkitAudioContext)();
       if (audio.state === "suspended") audio.resume();
@@ -430,6 +433,6 @@ const Tornado = (() => {
   }
   function hush() { for (const s of playing) try { s.stop(); } catch { /* al klaar */ } playing = []; }
 
-  const api = { init, omen, strike, skip, restore, stop, sound: true, get mode() { return mode; } };
+  const api = { init, use, omen, strike, skip, restore, stop, sound: true, get mode() { return mode; } };
   return api;
 })();

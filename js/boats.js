@@ -69,7 +69,7 @@ const Boats = (() => {
       ...model.harbors.map((h) => Math.hypot(h.x / s + h.nx * PIER_LEN, h.y / s + h.ny * PIER_LEN) + 0.1),
     );
     COAST_R = far + 0.25;
-    CLEAR_R = far + 0.15;
+    CLEAR_R = menu ? 0 : far + 0.15; // achter het menu geen eiland in het midden: gewoon recht, om de eilandjes heen
     blocks = blocksNow();
     blockKey = keyOf(blocks);
     spots = []; ghosts = []; tileGap = null;
@@ -520,18 +520,19 @@ const Boats = (() => {
     return pool[Math.floor(Math.random() * pool.length)];
   }
 
-  // Achter het menu: geen eiland en geen havens, dus van de ene kant van het scherm in een flauwe bocht naar de andere
+  // Achter het menu: alleen wat eilandjes langs de rand en geen havens, dus van de ene kant van het scherm in een flauwe bocht naar de andere
   function spawnCrossing(underway = false) {
     const b = screenBox();
     if (!b) return;
     const type = BoatTypes.byId[pickType()], pad = 0.9;
-    for (let tries = 0; tries < 20; tries++) {
+    for (let tries = 0; tries < 80; tries++) {
       const dir = Math.random() < 0.5 ? 1 : -1;
       const y = () => rand(b.y0 + 0.6, b.y1 - 0.6);
       const x = (f) => (dir > 0 ? b.x0 - pad + f * (b.x1 - b.x0 + 2 * pad) : b.x1 + pad - f * (b.x1 - b.x0 + 2 * pad));
       const ya = y(), yb = y(), bend = rand(-0.8, 0.8);
       const at = (f) => ({ x: x(f), y: ya + (yb - ya) * f + bend * Math.sin(Math.PI * f) });
       const path = spline([0, 0.25, 0.5, 0.75, 1].map(at));
+      if (!hullClear(path, type)) continue; // over een eilandje
       const s = underway ? path.len * rand(0.1, 0.75) : 0;
       const p = sample(path, s + 0.001);
       if (typeof SeaLife !== "undefined" && SeaLife.near(p, 3)) continue;
@@ -556,10 +557,11 @@ const Boats = (() => {
   // Ook de kust waar de zee zich terugtrekt of de tsunami komt (Tsunami.dry) telt zolang als land.
   const keyOf = (list) => list.map((b) => `${b.x.toFixed(2)},${b.y.toFixed(2)}`).join("|");
   function blocksNow() {
-    if (menu) return typeof SeaLife !== "undefined" ? SeaLife.blocks : [];
+    const dry = typeof Tsunami !== "undefined" ? Tsunami.dry.map((c) => ({ ...c, r: model.size || 1 })) : [];
+    if (menu) return [...(typeof SeaLife !== "undefined" ? SeaLife.blocks : []), ...dry];
     const keys = [typeof Pirate !== "undefined" && Pirate.hex, typeof Kraken !== "undefined" && Kraken.hex].filter(Boolean);
     return keys.map((k) => model.seaHexes?.find((h) => `${h.q},${h.r}` === k)).filter(Boolean).map((h) => ({ x: h.center.x, y: h.center.y, r: model.size || 1 }))
-      .concat(typeof Tsunami !== "undefined" ? Tsunami.dry.map((c) => ({ ...c, r: model.size || 1 })) : []);
+      .concat(dry);
   }
   const vanish = (boat) => { boat.fading ||= 0.001; boat.fadeRate = 1.7; }; // ligt er middenin: snel weg
 

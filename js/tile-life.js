@@ -13,6 +13,7 @@ const TileLife = (() => {
   const TOKEN_R = 0.38;   // rond het fiche geen schapen, kringen of glinsteringen
   const EDGE_R = 0.72;    // binnen de tegel blijven
 
+  let game; // canvas, svg en model van het bord; start(scene) kan ook ergens anders (achter het menu, js/menu-sea.js)
   let canvas, ctx, svg, model;
   let running = false, raf = 0, last = 0, clock = 0;
   let tilesRef = null, life = [];
@@ -24,14 +25,16 @@ const TileLife = (() => {
   const rand = (a, b) => a + Math.random() * (b - a);
 
   function init(el, boardSvg, boardModel, { skipTile, pots } = {}) {
-    canvas = el;
-    ctx = canvas.getContext("2d");
-    svg = boardSvg;
-    model = boardModel;
-    if (skipTile) excluded = skipTile;
+    game = { canvas: el, svg: boardSvg, model: boardModel, skipTile: skipTile || (() => false) };
+    if (!running) use(game);
     if (pots) potsOf = pots;
     window.addEventListener("resize", resize);
-    canvas.width = canvas.height = 0; // pas groot bij start(): 0×0 geeft het (GPU-)geheugen vrij
+    el.width = el.height = 0; // pas groot bij start(): 0×0 geeft het (GPU-)geheugen vrij
+  }
+
+  function use(scene) {
+    ({ canvas, svg, model, skipTile: excluded } = scene);
+    ctx = canvas.getContext("2d");
   }
 
   function resize() {
@@ -78,8 +81,10 @@ const TileLife = (() => {
     schools = typeof FishGrounds === "undefined" ? [] : (model.fishgrounds || []).map((f) => ({ f, fish: FishGrounds.school(f) }));
   }
 
-  function start() {
-    if (running || !canvas) return;
+  function start(scene = game) {
+    if (!scene || (running && canvas === scene.canvas)) return;
+    if (running) stop();
+    use(scene);
     running = true;
     resize();
     build();

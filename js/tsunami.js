@@ -401,14 +401,17 @@ const Tsunami = (() => {
   }
 
   // ---------- Verloop ----------
-  let el = null, model = null;
+  let el = null, home = null, guest = null, model = null;
   let mode = "";        // "" | voor (zee trekt terug) | golf | nat | zakt (loopt leeg)
   let Z = null, ids = [], key = "";
   let goal = 1, fishK = 0, dirty = true, landed = false;
   let silt = null;      // { id, x, y, t, out (vervaagt) }
   let clock = 0, last = 0, raf = 0, calmId = 0, waiting = null, audio = null;
 
-  function init(elements) { el = elements; } // { board, tokens, sand, water, fx, table, onWet } (onWet = tegels onder of weer droog)
+  function init(elements) { home = elements; el = guest || home; } // { board, tokens, sand, water, fx, table, onWet } (onWet = tegels onder of weer droog)
+  // Tijdelijk op andere canvassen (eilandjes achter het menu, js/menu-sea.js); zonder argument weer het bord.
+  // elements.quiet = geen geluid
+  function use(elements = null) { stop(); guest = elements; el = guest || home; }
 
   function build(m, tileIds) {
     model = m;
@@ -572,7 +575,7 @@ const Tsunami = (() => {
   }
   // Aanzwellend gebulder tot de klap (T1), daarna bruisend water dat wegtrekt
   function roar() {
-    if (!api.sound) return;
+    if (!api.sound || el.quiet) return;
     try {
       audio ||= new (window.AudioContext || window.webkitAudioContext)();
       if (audio.state === "suspended") audio.resume();
@@ -590,7 +593,7 @@ const Tsunami = (() => {
     } catch { /* geen geluid */ }
   }
 
-  const api = { init, pick, omen, strike, skip, level, drain, setSilt, restore, stop, sound: true,
+  const api = { init, use, pick, omen, strike, skip, level, drain, setSilt, restore, stop, sound: true,
     hides: (id) => landed && Boolean(mode) && mode !== "zakt" && ids.includes(id), // geen schapen of vogels onder water
     // Zeevakken voor de kust zolang de zee weg is of de golf komt: bootjes blijven daar weg (js/boats.js)
     get dry() { return (mode === "voor" || mode === "golf") && Z ? Z.P.coast.map((c) => ({ x: c.x + c.nx * 0.866, y: c.y + c.ny * 0.866 })) : []; },
