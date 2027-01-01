@@ -2062,16 +2062,16 @@ $("btn-settings-next").addEventListener("click", () => {
 
 // Vanuit de scenario's in de editor ("Start als testbord"): testbord met deze kaart en de opgeslagen
 // instellingen; meteen naar de lobby om de hosttelefoon te verbinden
-// (via setTimeout: pas als dit hele script geladen is, want de beurtvariabelen staan verderop)
+// (pas als alle scripts geladen zijn: newBoard() en openLobby() gebruiken ook samen.js en autosave.js)
 if (location.hash === "#testbord") {
   history.replaceState(null, "", location.pathname + location.search);
   showScreen(null); // geen hoofdmenu laten zien
-  setTimeout(() => {
+  document.addEventListener("DOMContentLoaded", () => {
     withPhones = false;
     applyConfig(Settings.getConfig());
     newBoard();
     openLobby();
-  }, 0);
+  }, { once: true });
 }
 
 // ---------- Lobby ----------
