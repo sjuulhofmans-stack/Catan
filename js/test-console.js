@@ -6,7 +6,7 @@
 // Gebruikt net als js/stress-test.js de variabelen van main.js en laadt daarna.
 const TestConsole = (() => {
   const NAMES = {
-    dwaalbos: "Dwaalbos", burcht: "Piratenburcht", vulkaan: "Vulkaan", reus: "Slapende Reus", goud: "Goud", meer: "Meer",
+    dwaalbos: "Dwaalbos", burcht: "Piratenburcht", vulkaan: "Vulkaan", roulette: "Roulette", reus: "Slapende Reus", goud: "Goud", meer: "Meer",
     hout: "Hout", wol: "Wol", graan: "Graan", steen: "Steen", erts: "Erts", woestijn: "Woestijn",
   };
   const BARE = new Set(["woestijn", "meer", "burcht"]); // zonder gewoon fiche
@@ -18,6 +18,7 @@ const TestConsole = (() => {
   const COMMANDS = [
     { name: "tsunami", tab: 0, info: "de zee trekt zich terug, daarna de golf", also: ["vloedgolf"], run: tsunami },
     { name: "dwaalbos", tab: 0, info: "het bos ruilt van plek met een buurtegel", run: dwaalbos },
+    { name: "roulette", tab: 0, info: "het rad draait, met een nieuw getal", also: ["rad", "wiel"], run: roulette },
     { name: "burcht", tab: 0, info: "het kanon komt omhoog en vuurt", also: ["piratenburcht", "kanon"], run: burcht },
     { name: "vulkaan", tab: 0, info: "uitbarsting op een willekeurige hoek", run: () => vulkaan(), title: "Vulkaan op hoek",
       subs: [1, 2, 3, 4, 5, 6].map((n) => ({ arg: `${n}`, info: `de rots valt op hoek ${n}`, run: () => vulkaan(n) })) },
@@ -89,6 +90,18 @@ const TestConsole = (() => {
       await wanderForests(t.number, 0);
       if (gameStarted && gameSerial === game) Board.setRolled($("tokens"), model, []); // er is niet echt gegooid
     }, stopWander);
+  }
+
+  function roulette() {
+    const all = model.tiles.filter((t) => t.terrain === "roulette");
+    if (!all.length) return "geen roulettetegel op dit bord, typ eerst: tegel roulette";
+    const t = all.find((o) => o.id !== Rover.tile && pays(o.id));
+    if (!t) return "de roulettetegel kan nu niet draaien (struikrover, water of kapot)";
+    safely(async () => {
+      const game = gameSerial;
+      await spinRoulettes(t.number, 0);
+      if (gameStarted && gameSerial === game) Board.setRolled($("tokens"), model, []); // er is niet echt gegooid
+    }, stopRoulette);
   }
 
   function burcht() {
@@ -228,7 +241,7 @@ const TestConsole = (() => {
   }
 
   // Nieuw fiche: liefst geen 6 of 8 naast een andere 6 of 8
-  const mild = (kind, n) => kind !== "vulkaan" || !superOn() || (n >= 4 && n <= 10); // een supervulkaan heeft een getal van 4 t/m 10
+  const mild = (kind, n) => (kind !== "roulette" && (kind !== "vulkaan" || !superOn())) || (n >= 4 && n <= 10); // een supervulkaan en de roulettetegel hebben een getal van 4 t/m 10
   function freshNumber(t) {
     const hot = near(t).some((o) => o.number === 6 || o.number === 8);
     const list = [2, 3, 4, 5, 6, 8, 9, 10, 11, 12].filter((n) => mild(t.terrain, n) && (!hot || (n !== 6 && n !== 8)));

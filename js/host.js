@@ -139,6 +139,7 @@ function onMessage(msg) {
       volcano = msg.volcano || null; // vulkaan barst uit: { busy, tile, n }
       renderVolcano();
       wander = Boolean(msg.wander);
+      roulette = Boolean(msg.roulette);
       flood = msg.flood || null;   // tsunami: { step, tiles, left, silt, busy }
       fury = msg.fury || null;     // supervulkaan: { n: { vulkaan: uitbarstingen }, marks: [{ tile, kind }] }
       renderFlood();
@@ -203,6 +204,7 @@ let buildWait = null;      // waarom het bord nu geen stukken aanneemt (busyReas
 let fury = null;           // supervulkaan: hoe vaak elke vulkaan al uitbarstte, vruchtbare tegels en krater
 let flood = null;          // tsunami: tegels waar hij komt of die onder water staan, en de tegel met slib
 let wander = false;        // het Dwaalbos loopt naar een andere plek
+let roulette = false;      // de roulettetegel draait
 let volcano = null;        // vulkaan barst uit: { busy, tile, n } (null = niets aan de hand)
 let devUsed = false;       // deze beurt al een kaart gespeeld (max. 1 per beurt; testbord: altijd false)
 let devOpen = false;
@@ -850,7 +852,7 @@ function renderFlood() {
 }
 
 // ---------- Struikrover ----------
-const TERRAIN_NAMES = { hout: "Hout", wol: "Wol", graan: "Graan", steen: "Steen", erts: "Erts", goud: "Goud", woestijn: "Woestijn", meer: "Meer", vulkaan: "Vulkaan", dwaalbos: "Dwaalbos", reus: "Slapende Reus", burcht: "Piratenburcht" };
+const TERRAIN_NAMES = { hout: "Hout", wol: "Wol", graan: "Graan", steen: "Steen", erts: "Erts", goud: "Goud", woestijn: "Woestijn", meer: "Meer", vulkaan: "Vulkaan", roulette: "Roulette", dwaalbos: "Dwaalbos", reus: "Slapende Reus", burcht: "Piratenburcht" };
 const tileOf = (id) => board?.tiles.find((t) => t.id === id);
 const canRoverGo = (t) => t && t.land && t.id !== rover.tile;
 
@@ -1090,6 +1092,7 @@ function rulesView() {
     wetEdge: (e) => flood?.step === "nat" && (vById.get(e.a)?.t ?? []).filter((id) => flood.tiles.includes(id) && vById.get(e.b)?.t?.includes(id)).length === 2,
     land: (vid) => { const v = vById.get(vid); return Boolean(v) && !v.sea; },
     volcanoAt: (vid) => Boolean(vById.get(vid)?.t?.some((id) => tileOf(id)?.terrain === "vulkaan")),
+    rouletteAt: (vid) => Boolean(vById.get(vid)?.t?.some((id) => tileOf(id)?.terrain === "roulette")),
     pirateAt: pirateNear,
     roverAt: (vid) => rover.tile != null && Boolean(vById.get(vid)?.t?.includes(rover.tile)),
     build: (id) => pieces.get(id), builds: () => builds,
@@ -1413,6 +1416,8 @@ function renderTurn() {
       sub = fort.busy === "herstel" ? "De kapotte tegel geeft niets en wordt weer heel" : fort.busy === "vuur" ? "Het kanon van de Piratenburcht vuurt!" : "Het kanon van de Piratenburcht staat zo paraat";
     } else if (wander) {
       sub = "Het Dwaalbos gaat op pad…";
+    } else if (roulette) {
+      sub = "De roulettetegel draait…";
     } else if (krakenActive()) {
       sub = roverSent ? "De Kraken komt…" : kraken.step === "boot" ? "Kraken: tik de boot aan die hij aanvalt" : "Dubbel! Tik een zeevak voor de Kraken aan";
     } else if (kraken?.busy) {

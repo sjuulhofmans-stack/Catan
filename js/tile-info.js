@@ -4,7 +4,7 @@
 // Ook voor een spelregel (tsunami, supervulkaan, Kraken): een knop met data-info="<id>" opent het venster vanzelf (css/tile-info.css erbij laden).
 // Nieuwe tegel? Tekst hieronder in INFO, het bordje in DEMOS van js/uitleg-demo.js. Het vraagteken in de editor komt vanzelf.
 window.TileInfo = (() => {
-  const DEMO_V = 269; // cacheversie van uitleg.html: ophogen als die pagina of iets erin wijzigt
+  const DEMO_V = 270; // cacheversie van uitleg.html: ophogen als die pagina of iets erin wijzigt
   const INFO = {
     tsunami: { // geen tegel maar een spelregel: vraagteken in de instellingen (index.html)
       name: "De tsunami", img: "assets/tsunami.svg",
@@ -62,6 +62,19 @@ window.TileInfo = (() => {
         ["Op pad", "Het bos ruilt van plek met een willekeurige buurtegel: hout, wol, graan, steen of erts. De getallen verhuizen mee."],
         ["Jouw stukken blijven staan", "Dorpen, steden, straten en ridders verhuizen niet. Je kunt dus ineens aan een andere tegel wonen, met een ander getal."],
         ["De struikrover lift mee", "Staat hij op een van de twee tegels, dan gaat hij mee. Staat hij op het bos, dan geeft het niets, maar lopen doet het toch."],
+      ],
+      max: "Hoogstens 3 per kaart.",
+    },
+    roulette: {
+      name: "De Roulettetegel", img: "assets/tiles/land/roulette_1.webp",
+      lead: "Zes hoeken, zes verschillende opbrengsten. En steeds weer een andere.",
+      points: [
+        ["Kijk naar je hoek", "Op elke hoek ligt iets anders: hout, graan, steen, wol, erts of goud. Goud is een grondstof naar keuze."],
+        ["Zijn getal valt", "Een dorp krijgt 1 en een stad 2 van de grondstof waar hij aan staat."],
+        ["Dan draait het rad", "Het stopt altijd ergens anders. Jouw dorp of stad blijft staan, maar staat ineens aan een andere grondstof."],
+        ["Een nieuw getal", "Elke keer een ander getal: 4, 5, 6, 8, 9 of 10. Nooit een 7, want die is van de struikrover."],
+        ["De struikrover houdt hem stil", "Staat hij op het rad, dan geeft het niets en draait het niet."],
+        ["Niet aan het begin", "In de opbouw mag er geen dorp of stad aan. Daarna wel."],
       ],
       max: "Hoogstens 3 per kaart.",
     },

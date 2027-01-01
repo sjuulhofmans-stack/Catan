@@ -131,7 +131,7 @@ const Burcht = (() => {
   // ---------- Kapotte tegel ----------
   const COL = {
     hout: ["#2f7a28", "#1c4a1c", "#6b4320", "#4a2f18"], wol: ["#6fbf3f", "#4b8a2c", "#7a5530", "#9bd45f"], graan: ["#e8b93a", "#c98f1e", "#7a5530", "#f3d56a"],
-    steen: ["#c9653a", "#9a4526", "#e08a5a", "#5a2a18"], erts: ["#6a678c", "#46435f", "#9a98b8", "#2f2c40"], goud: ["#f2c94c", "#b8861e", "#7a5530", "#fff0a0"], vulkaan: ["#3a2f2c", "#6b2a22", "#1c1614", "#e2622a"],
+    steen: ["#c9653a", "#9a4526", "#e08a5a", "#5a2a18"], erts: ["#6a678c", "#46435f", "#9a98b8", "#2f2c40"], goud: ["#f2c94c", "#b8861e", "#7a5530", "#fff0a0"], roulette: ["#d8b878", "#8a6230", "#6fae4a", "#4a3218"], vulkaan: ["#3a2f2c", "#6b2a22", "#1c1614", "#e2622a"],
   };
   COL.dwaalbos = COL.hout; COL.reus = COL.steen;
   function shards() { // binnenring puin, buitenring schollen

@@ -36,7 +36,7 @@
     const B = new Map(Object.entries(builds)), K2 = new Map(Object.entries(knights));
     return { bb: true, phase: "rolled", turn: 5, setup: null, edges, edge: (id) => edge.get(id),
       seaEdge: (e) => e.sea || e.tileIds.length < 2, landEdge: (e) => !e.sea, wetEdge: () => false,
-      land: (v) => vertex.get(v)?.tileIds.length > 0, volcanoAt: () => false, pirateAt: () => false, roverAt: () => false,
+      land: (v) => vertex.get(v)?.tileIds.length > 0, volcanoAt: () => false, rouletteAt: () => false, pirateAt: () => false, roverAt: () => false,
       build: (id) => B.get(id), builds: () => [...B.values()], knight: (id) => K2.get(id), knights: () => [...K2.values()],
       pending: null, roverBusy: false, shipMoved: false, metro: () => false, politics: () => 0, name: (s) => NAMES[s], ...rest };
   }
@@ -83,6 +83,7 @@
   test("twee randen verder wel", build({ builds: { [E[0]]: p("straat"), [E[1]]: p("straat"), [V[2]]: p("dorp") } }, "dorp", V[0]));
   test("niet op een ridder", build({ builds: { [E[0]]: p("straat") }, knights: { [V[0]]: k(1) } }, "dorp", V[0]), "ridder");
   test("niet onder de mist", build({ builds: { [E[0]]: p("straat") }, land: () => false }, "dorp", V[0]), "mist");
+  test("na de opbouw wel aan de roulettetegel", build({ builds: { [E[0]]: p("straat") }, rouletteAt: () => true }, "dorp", V[0]));
   test("na de opbouw wel aan de vulkaan", build({ builds: { [E[0]]: p("straat") }, volcanoAt: () => true }, "dorp", V[0]));
   test("stad op een eigen dorp", build({ builds: { [V[0]]: p("dorp") } }, "stad", V[0]));
   test("stad niet op een lege plek", build({ builds: { [E[0]]: p("straat") } }, "stad", V[0]), "eigen dorp");
@@ -118,6 +119,8 @@
   test("dorp op een lege plek", build(first, "dorp", V[0]));
   test("maar één dorp", build({ ...first, builds: { [V[0]]: now("dorp") } }, "dorp", V[3]), "staat er al");
   test("niet aan de vulkaan", build({ ...first, volcanoAt: () => true }, "dorp", V[0]), "vulkaan");
+  test("niet aan de roulettetegel", build({ ...first, rouletteAt: () => true }, "dorp", V[0]), "roulette");
+  test("ook geen stad aan de roulettetegel", build({ ...back, rouletteAt: () => true }, "stad", V[0]), "roulette");
   test("de afstandsregel geldt ook", build({ ...first, builds: { [V[1]]: p("dorp", "b") } }, "dorp", V[0]), "Te dicht");
   test("eerst het dorp, dan de straat", build(first, "straat", E[0]), "Zet eerst het dorp");
   test("straat aan het nieuwe dorp", build({ ...first, builds: { [V[0]]: now("dorp") } }, "straat", E[0]));
@@ -190,6 +193,10 @@
   test("een 8 naast een 8 niet", number({ "0,0": 4, "0,1": 8 }, "0,0", 8), "6 of 8 naast");
   test("schuin ertegenover is geen buur", number({ "0,0": 4, "1,1": 8 }, "0,0", 6));
   test("een 6 mag zelf een 8 worden", number({ "0,0": 6, "1,0": 5 }, "0,0", 8));
+  const wheel = (n) => number({}, "0,0", n, { tiles: () => [{ id: "0,0", number: 5, terrain: "roulette" }] });
+  test("een 10 op de roulettetegel", wheel(10));
+  test("geen 3 op de roulettetegel", wheel(3), "4 tot en met 10");
+  test("geen 11 op de roulettetegel", wheel(11), "4 tot en met 10");
   test("geen 7", number({ "0,0": 4 }, "0,0", 7), "geen 7");
   test("een tegel zonder getal niet", number({ "0,0": null }, "0,0", 5), "geen getal");
   test("een kapotgeschoten tegel niet", number({ "0,0": 4 }, "0,0", 5, { broken: "0,0" }), "kapotgeschoten");

@@ -5,6 +5,11 @@
 // Het versienummer rekent updates.js zelf uit (onderste blok = versie 1).
 // Geschreven voor de vrienden die meespelen: gewone taal, geen techniek.
 window.UPDATES = [
+  { d: "2027-01-01", t: "De roulettetegel", w: "Een tegel met op elke hoek iets anders, en hij draait.", p: [
+    "Op de zes hoeken liggen hout, graan, steen, wol, erts en goud: je krijgt de grondstof waar jouw dorp of stad aan staat",
+    "Is zijn getal gevallen, dan draait het rad. Je staat ineens aan een andere grondstof en er ligt een nieuw getal",
+    "Staat de struikrover erop, dan geeft hij niets en draait hij niet. In de opbouw mag je er nog niet aan",
+    "Te vinden in de kaarteditor en in het nieuwe scenario Het Rad"] },
   { d: "2026-12-30", t: "Tsunami, supervulkaan en de laars", w: "Pas op voor de zee, voor de vulkaan en voor wat er tussen de vissen zit.", p: [
     "De tsunami: af en toe trekt de zee zich terug, en een beurt later spoelen vier kusttegels onder. Niets gaat stuk, maar ze geven een ronde lang niets en er komt zolang geen straat tussen twee natte tegels",
     "Als het water weg is, ligt er op een van die tegels slib met schelpen en parels: de eerste keer dat zijn getal valt geeft hij dubbel",

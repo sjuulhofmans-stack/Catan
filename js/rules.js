@@ -9,14 +9,14 @@
 //   seaEdge(e), landEdge(e)  waar een boot, waar een straat mag (kust = allebei; mist telt als zee)
 //   wetEdge(e)             rand tussen twee tegels die door de tsunami onder water staan
 //   land(vid)              hoekpunt aan land (niet alleen mist of zee)
-//   volcanoAt, pirateAt, roverAt(vid)  hoekpunt aan een vulkaan, het vak van de zeerover, de tegel van de struikrover
+//   volcanoAt, rouletteAt, pirateAt, roverAt(vid)  hoekpunt aan een vulkaan, een roulettetegel, het vak van de zeerover, de tegel van de struikrover
 //   build(id), builds()    stuk op een hoekpunt of rand { kind, seat, turn, ... } · alle stukken
 //   knight(id), knights()  ridder op een hoekpunt { seat, l, a, act, prom, turn } · alle ridders
 //   pending                weggeduwde ridder { seat, options } of null
 //   roverBusy              struikrover of zeerover wordt al verzet
 //   shipMoved              deze beurt al een boot verzet
 //   metro(id), politics(seat), name(seat)
-//   tiles(), broken        alle tegels { id: "q,r", number (null = geen fiche) } · id van de kapotgeschoten tegel of null
+//   tiles(), broken        alle tegels { id: "q,r", number (null = geen fiche), terrain } · id van de kapotgeschoten tegel of null
 //
 // build, move, lift, remove, wall, knight en number geven null (mag) of de reden waarom niet.
 const Rules = (() => {
@@ -85,6 +85,7 @@ const Rules = (() => {
       if (newTown && !S.land(id)) return "Onder de mist ligt nog niets: eerst ontdekken";
       // In de opbouw niet aan een vulkaan (later mag het, op eigen risico)
       if (setup && S.volcanoAt(id)) return "In de opbouw niet op een hoek van de vulkaan";
+      if (setup && S.rouletteAt(id)) return "In de opbouw niet aan de roulettetegel";
       if (kind === "stad" && !setupCity && have?.kind !== "dorp") return "Een stad komt op een eigen dorp";
       if (kind === "dorp" && have?.kind === "stad") return "Een stad kan geen dorp meer worden";
       if (have?.kind === kind) return `Daar staat al ${NAMES[kind]}`;
@@ -289,17 +290,19 @@ const Rules = (() => {
     const [q, r] = a.split(",").map(Number), [q2, r2] = b.split(",").map(Number), dq = q - q2, dr = r - r2;
     return Math.max(Math.abs(dq), Math.abs(dr), Math.abs(dq + dr)) === 1;
   }
+  const fits = (t, n) => t.terrain !== "roulette" || (n >= 4 && n <= 10); // de roulettetegel heeft altijd 4 t/m 10 (ook voor de Uitvinder)
   function number(S, { id, n = null }) {
     const t = S.tiles().find((o) => o.id === id);
     if (!t || t.number == null) return "Op deze tegel ligt geen getal";
     if (S.broken === id) return "Die tegel is kapotgeschoten: wacht tot hij weer heel is";
     if (n === null) return null;
     if (!NUMBERS.includes(n)) return "Kies een getal van 2 tot en met 12, geen 7";
+    if (!fits(t, n)) return "De roulettetegel heeft een getal van 4 tot en met 10";
     if (hot(n) && S.tiles().some((o) => hot(o.number) && touching(o.id, id))) return "Er ligt al een 6 of 8 naast deze tegel";
     return null;
   }
 
   return { EDGE_KINDS, NAMES, NUMBERS, MAX, WALL_MAX, KNIGHT_PER_LEVEL, KNIGHT_NAMES,
-    build, lift, move, remove, wall, knight, number,
+    build, lift, move, remove, wall, knight, number, fits,
     connects, wayOpen, ownEdgesAt, reach, refuge, free, count, knightCount, foreignAt };
 })();

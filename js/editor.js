@@ -31,7 +31,7 @@ const Editor = (() => {
       ["hout", "Hout"], ["wol", "Wol"], ["graan", "Graan"], ["steen", "Steen"], ["erts", "Erts"],
     ].map(([id, name]) => ({ id, name, kind: "land", count: 6, group: "basis" })),
     ...[
-      ["goud", "Goud"], ["woestijn", "Woestijn"], ["meer", "Meer"], ["vulkaan", "Vulkaan"], ["dwaalbos", "Dwaalbos"], ["reus", "Reus"], ["burcht", "Burcht"],
+      ["goud", "Goud"], ["woestijn", "Woestijn"], ["meer", "Meer"], ["vulkaan", "Vulkaan"], ["dwaalbos", "Dwaalbos"], ["reus", "Reus"], ["burcht", "Burcht"], ["roulette", "Roulette"],
     ].map(([id, name]) => ({ id, name, kind: "land", count: 6, group: "speciaal" })),
     // Mist: verborgen tegel; in het spel trekt de mist op en ligt er een basistegel of goud onder
     { id: "mist", name: "Mist", kind: "mist",  count: 1,  group: "speciaal" },
@@ -150,7 +150,7 @@ const Editor = (() => {
 
   const isComplete = () => cells.size > 0 && placed.size === cells.size;
   // Bijzondere tegels: hoogstens zoveel per kaart (gebruikerswens)
-  const MAX_PER_MAP = { dwaalbos: 3, reus: 3, burcht: 1 };
+  const MAX_PER_MAP = { dwaalbos: 3, reus: 3, burcht: 1, roulette: 3 };
   const countOf = (terrain) => [...placed.values()].filter((t) => t.terrain === terrain).length;
   const atMax = (terrain) => terrain in MAX_PER_MAP && countOf(terrain) >= MAX_PER_MAP[terrain];
   // Piratenburcht: moet aan zee liggen (een leeg vak telt nog als zee); de poort draait vanzelf naar het water
@@ -1279,9 +1279,9 @@ const Editor = (() => {
   }
 
   // ---------- Paneel ----------
-  // Sneltoetsen: 1-9 voor land, 0 voor zee, M voor mist, B voor Dwaalbos, R voor de Slapende Reus, P voor de Piratenburcht
-  const HOTKEYS = [...TILES.filter((t) => t.kind === "land" && !["dwaalbos", "reus", "burcht"].includes(t.id)).map((t) => t.id), "zee"];
-  const hotLabel = (id) => { if (id === "mist") return "M"; if (id === "dwaalbos") return "B"; if (id === "reus") return "R"; if (id === "burcht") return "P"; const i = HOTKEYS.indexOf(id); return i < 0 ? "" : String((i + 1) % 10); };
+  // Sneltoetsen: 1-9 voor land, 0 voor zee, M voor mist, B voor Dwaalbos, R voor de Slapende Reus, P voor de Piratenburcht, W voor de roulettetegel (wiel)
+  const HOTKEYS = [...TILES.filter((t) => t.kind === "land" && !["dwaalbos", "reus", "burcht", "roulette"].includes(t.id)).map((t) => t.id), "zee"];
+  const hotLabel = (id) => { if (id === "mist") return "M"; if (id === "dwaalbos") return "B"; if (id === "reus") return "R"; if (id === "burcht") return "P"; if (id === "roulette") return "W"; const i = HOTKEYS.indexOf(id); return i < 0 ? "" : String((i + 1) % 10); };
 
   // Palet: alles is een zeshoek. Zee = effen water (CSS), haven = steigers met bordje, vis en schat = symbool op water.
   function paletteIcon(t) {
@@ -1650,7 +1650,7 @@ const Editor = (() => {
   // Kleine kaart als voorbeeld in de lijst
   const THUMB_COLORS = {
     hout: "#2f6b3a", wol: "#8fc25a", graan: "#e2b93b", steen: "#c4622d", erts: "#7d7f8c",
-    goud: "#f2c94c", woestijn: "#d9c08c", meer: "#4aa3c9", vulkaan: "#6b2a22", dwaalbos: "#8a5a22", reus: "#b75a2f", burcht: "#4a4f58", kust: "#3d8fae", zee: "#1d4f6e",
+    goud: "#f2c94c", woestijn: "#d9c08c", meer: "#4aa3c9", vulkaan: "#6b2a22", roulette: "#c98a3c", dwaalbos: "#8a5a22", reus: "#b75a2f", burcht: "#4a4f58", kust: "#3d8fae", zee: "#1d4f6e",
   };
 
   function thumbnail(map) {
@@ -2183,6 +2183,7 @@ const Editor = (() => {
       else if (e.key === "b" || e.key === "B") select("dwaalbos");
       else if (e.key === "r" || e.key === "R") select("reus");
       else if (e.key === "p" || e.key === "P") select("burcht");
+      else if (e.key === "w" || e.key === "W") select("roulette");
       else if (e.key === "f" || e.key === "F") toggleFullscreen();
     });
   }

@@ -1,5 +1,5 @@
 // Demobord bij de uitleg van een tegel (uitleg.html?tegel=<id>, in een iframe van js/tile-info.js). Speelt op een klein
-// eiland de échte animaties van het spel af (dwaalbos.js, reus.js, burcht.js, mist.js, volcano.js, supervulkaan.js, tsunami.js, kraken.js), stap voor stap, steeds opnieuw.
+// eiland de échte animaties van het spel af (dwaalbos.js, roulette.js, reus.js, burcht.js, mist.js, volcano.js, supervulkaan.js, tsunami.js, kraken.js), stap voor stap, steeds opnieuw.
 //
 // Nieuwe tegel? Zet hier een demo in DEMOS (en de tekst in js/tile-info.js):
 //   tiles   [q, r, terrein, getal]; "zee" = water waar een boot over kan
@@ -265,6 +265,33 @@ const UitlegDemo = (() => {
     },
   };
 
+  // Roulettetegel: rood (dorp) rechtsboven, blauw (stad) links; standen en getallen liggen vast, zodat de tekst klopt
+  DEMOS.roulette = {
+    steps: 6,
+    tiles: [[0, 0, "roulette", 5], [0, -1, "graan", 9], [1, -1, "hout", 3], [1, 0, "wol", 10], [0, 1, "steen", 4], [-1, 1, "erts", 11], [-1, 0, "graan", 12]],
+    async play(d) {
+      const t = d.tile("0,0"), red = d.corner("0,0", 5), blue = d.corner("0,0", 3), what = (vid) => d.NAMES[Roulette.typeAt(t, vid)];
+      d.piece("dorp", d.RED, red); d.piece("stad", d.BLUE, blue);
+      const pay = async () => { d.card(Roulette.typeAt(t, red), "0,0", red); d.card(Roulette.typeAt(t, blue), "0,0", blue); await d.wait(450); d.card(Roulette.typeAt(t, blue), "0,0", blue); await d.wait(3600); };
+      const spin = async (step, number) => {
+        d.mark([], 0);
+        if (!await d.done(Roulette.spin({ tile: t, step, size: model.size }))) return;
+        t.variant = (t.variant - 1 + step) % 6 + 1; t.number = number;
+        d.refresh(t); d.clearRoll(); await d.wait(300); Roulette.clear();
+      };
+      await d.step(`Dit is de <b>roulettetegel</b>. Elke hoek geeft iets anders: rood staat aan <b>${what(red)}</b>, blauw aan <b>${what(blue)}</b>.`, 6500);
+      d.say(`De <b>5</b> valt. Het dorp krijgt 1 ${what(red)}, de stad 2 ${what(blue)}.`);
+      await d.roll(2, 3); await pay();
+      d.say("En dan <b>draait het rad</b>! Dorpen en steden blijven staan.");
+      await spin(1, 8); await d.wait(900);
+      await d.step(`Rood staat nu aan <b>${what(red)}</b> en blauw aan <b>${what(blue)}</b>. Er ligt ook een <b>nieuw getal</b>: de 8.`, 6000);
+      d.say("De <b>8</b> valt. Goud is een grondstof <b>naar keuze</b>.");
+      await d.roll(3, 5); await pay();
+      d.say("En hij draait weer door. Het nieuwe getal is altijd <b>4, 5, 6, 8, 9 of 10</b>.");
+      await spin(3, 10); await d.wait(4500);
+    },
+  };
+
   // Tsunami: de zee ligt rechts; rood woont tussen twee tegels die onderlopen, blauw droog aan de andere kant (ook een 9)
   DEMOS.tsunami = {
     steps: 8, sea: 1.6,
@@ -389,9 +416,10 @@ const UitlegDemo = (() => {
   async function run(id) {
     const demo = DEMOS[id];
     if (!demo) return;
-    for (const m of [Dwaalbos, Reus, Burcht, Volcano, Tsunami, Kraken]) m.sound = false; // rustig lezen: geen geluid
+    for (const m of [Dwaalbos, Roulette, Reus, Burcht, Volcano, Tsunami, Kraken]) m.sound = false; // rustig lezen: geen geluid
     lay(demo);
     Dwaalbos.init($("dwaalfx"), $("board"));
+    Roulette.init($("roulettefx"), $("board"), $("tokens"));
     Burcht.init({ svg: $("board"), tokenSvg: $("tokens"), canvas: $("burcht"), wreck: $("burchtkapot"), fx: $("burchtfx") });
     Reus.init({ svg: $("board"), tokenSvg: $("tokens"), napBox: $("reusnap"), armBox: $("reusarm"), fx: $("reusfx"), low: $("reuslaag") });
     Tsunami.init({ board: $("board"), tokens: $("tokens"), sand: $("tsuzand"), water: $("tsuwater"), fx: $("tsufx"), table: $("table") });
@@ -409,7 +437,7 @@ const UitlegDemo = (() => {
       $("table").classList.add("off");
       await pause(700);
       d.clearRoll();
-      Reus.stop(); Burcht.stop(); Dwaalbos.stop(); Volcano.stop(); SuperVulkaan.stop(); Tsunami.stop(); Kraken.reset();
+      Reus.stop(); Burcht.stop(); Dwaalbos.stop(); Roulette.stop(); Volcano.stop(); SuperVulkaan.stop(); Tsunami.stop(); Kraken.reset();
     }
   }
   run(new URLSearchParams(location.search).get("tegel"));

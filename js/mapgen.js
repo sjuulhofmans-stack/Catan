@@ -19,7 +19,7 @@ const MapGen = (() => {
   const MIX = { hout: 4, wol: 4, graan: 4, steen: 3, erts: 3, woestijn: 1 }; // 19 tegels
   const NUMBERS = [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12];
   // Vulkaan: fiche zoals goud (grondstof naar keuze), maar barst uit als zijn getal valt (js/volcano.js)
-  const PRODUCES = new Set(["hout", "wol", "graan", "steen", "erts", "goud", "vulkaan"]);
+  const PRODUCES = new Set(["hout", "wol", "graan", "steen", "erts", "goud", "vulkaan", "roulette"]);
   // Dezelfde reeks als paren van een laag en een hoog getal met evenveel stipjes (voor numberBag)
   const NUMBER_PAIRS = [[6, 8], [6, 8], [5, 9], [5, 9], [4, 10], [4, 10], [3, 11], [3, 11], [2, 12]];
   const VARIANTS = 6;
@@ -97,6 +97,9 @@ const MapGen = (() => {
     }
 
     if (ctx.mild) terrain.forEach((r, i) => { if (r === "vulkaan" && number[i] && (number[i] < 4 || number[i] > 10)) add("vulkaan niet op 4 t/m 10", W.hotPair); });
+
+    // Roulettetegel: altijd 4 t/m 10 (js/roulette.js)
+    terrain.forEach((r, i) => { if (r === "roulette" && number[i] && (number[i] < 4 || number[i] > 10)) add("roulette niet op 4 t/m 10", W.hotPair); });
 
     // Zelfde getal vaker op dezelfde grondstof
     const seen = {};
@@ -243,7 +246,7 @@ const MapGen = (() => {
     }
     const spots = model.vertices.map((v) => {
       const all = v.tileIds.map((id) => tileIx.get(id));
-      const volcano = all.some((i) => terrain[i] === "vulkaan"); // daar mag in de opbouw niets staan
+      const volcano = all.some((i) => terrain[i] === "vulkaan" || terrain[i] === "roulette"); // daar mag in de opbouw niets staan
       const giving = all.filter((i) => number[i]);
       return { pips: volcano ? 0 : giving.reduce((a, i) => a + pips(number[i]), 0), res: [...new Set(giving.map((i) => terrain[i]))] };
     });

@@ -1630,6 +1630,9 @@ a.mm-copy-btn:not([href]) { background: #4b4643; color: #a39c97; border-color: #
   #screen-devcards .dev-toggle { font-size: calc(11 * var(--m)); padding: 0; }
 }
 
+/* Roulettetegel: het draaiende rad ligt precies op de tegel (js/roulette.js zet plek en maat) */
+#roulettefx { position: absolute; display: block; pointer-events: none; }
+
 /* ---------- Vulkaan: steentjes met de cijfers 1-6 op de hoeken (js/volcano.js) ---------- */
 #volcanofx, #superfx { z-index: 6; left: -60px; top: -60px; width: calc(100% + 120px); height: calc(100% + 120px); } /* boven de stenen, onder de spelershoeken; groter dan het scherm: het schudt mee */
 .vc-stone { pointer-events: none; }

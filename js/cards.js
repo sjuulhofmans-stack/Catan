@@ -24,8 +24,10 @@ const Cards = (() => {
   // Welke grondstof geeft een landtegel? (null = niets)
   // Vulkaan: net als goud een kaart naar keuze (achterkant), nooit een handelsgoed
   // Dwaalbos: gewoon hout (een stad bij Burchten en Barbaren dus hout + papier). Slapende Reus: gewoon steen
-  const SPECIAL = { vulkaan: "goud", dwaalbos: "hout", reus: "steen" };
+  const SPECIAL = { vulkaan: "goud", dwaalbos: "hout", reus: "steen", roulette: "roulette" };
   const kindOf = (t) => SPECIAL[t.terrain] ?? (IMG[t.terrain] ? t.terrain : null);
+  // Roulettetegel: elke hoek geeft iets anders (js/roulette.js)
+  const cornerKind = (t, vid, type) => (type === "roulette" ? Roulette.typeAt(t, vid) : type);
   // En welk kaartje bij deze worp?
   const yieldOf = (t, sum) => (t.terrain === "meer" ? (Board.hits(t, sum) ? "vis" : null) : t.number === sum ? kindOf(t) : null);
 
@@ -56,9 +58,10 @@ const Cards = (() => {
   function gains(model, builds, sum, blockedTile, { commodities = false, broken = null, wet = [], rich = null, gold = [] } = {}) {
     const out = [];
     for (const t of model.tiles) {
-      const type = yieldOf(t, sum);
-      if (!type || t.id === blockedTile || t.id === broken || wet.includes(t.id)) continue;
+      const kind = yieldOf(t, sum);
+      if (!kind || t.id === blockedTile || t.id === broken || wet.includes(t.id)) continue;
       for (let times = t.id === rich ? 2 : 1; times--;) for (const vid of t.vertexIds) {
+        const type = cornerKind(t, vid, kind);
         const b = builds.get(vid);
         const n = b && (b.kind === "dorp" && gold.includes(t.id) ? 2 : PER_BUILD[b.kind]);
         for (let i = 0; i < (n || 0); i++) {
@@ -182,7 +185,7 @@ const Cards = (() => {
       const type = kindOf(t);
       if (!type) continue;
       for (const vid of t.vertexIds) {
-        if (seconds.includes(vid)) out.push({ seat: builds.get(vid).seat, type, tileId: t.id });
+        if (seconds.includes(vid)) out.push({ seat: builds.get(vid).seat, type: cornerKind(t, vid, type), tileId: t.id });
       }
     }
     return out;

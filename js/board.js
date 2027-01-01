@@ -5,7 +5,7 @@ const Board = (() => {
   const SVG_NS = "http://www.w3.org/2000/svg";
 
   // Landtypen (alles wat geen zee/kust is). Alleen landtegels krijgen hoekpunten en randen.
-  const LAND = new Set(["hout", "wol", "graan", "steen", "erts", "goud", "woestijn", "meer", "vulkaan", "dwaalbos", "reus", "burcht"]);
+  const LAND = new Set(["hout", "wol", "graan", "steen", "erts", "goud", "woestijn", "meer", "vulkaan", "dwaalbos", "reus", "burcht", "roulette"]);
   // Misttegel: verborgen; bij het onthullen wordt het een van deze typen
   const MIST = "mist";
   const MIST_REVEALS = ["hout", "wol", "graan", "steen", "erts", "goud"];
