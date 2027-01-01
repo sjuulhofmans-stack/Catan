@@ -28,6 +28,8 @@ const TestConsole = (() => {
     { name: "reus", tab: 0, info: "de reus wordt wakker en husselt de getallen", run: reus },
     { name: "kraken", tab: 0, info: "grijpt een boot, raak of mis", run: () => kraken(), title: "Kraken",
       subs: [{ arg: "raak", info: "de boot gaat de diepte in", run: () => kraken(true) }, { arg: "mis", info: "de boot blijft drijven", run: () => kraken(false) }] },
+    { name: "draak", tab: 0, info: "spuwt vuur op een tegel (bij Samenwerken)", run: () => draakTest(), title: "Draak",
+      subs: () => DraakArt.KINDS.flatMap((kind) => DraakArt.COLORS.map((color) => ({ arg: `${kind} ${color}`, info: `${kind === "drie" ? "driekoppige" : "opgerolde"} draak in ${color}`, run: () => draakTest({ kind, color }) }))) },
     { name: "noormannen", tab: 0, info: "het schip vaart naar de poort en valt aan", run: noormannen },
     { name: "gooi", tab: 1, info: "gooi een vast getal", fill: true, title: "Gooien",
       subs: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => ({ arg: `${n}`, info: n === 7 ? "daarna de struikrover verzetten" : `iedereen krijgt zijn opbrengst van de ${n}`, run: () => gooi(n) })) },
@@ -95,6 +97,17 @@ const TestConsole = (() => {
       await pause(OMEN_MS - 2000); // stormStrike wacht zelf ook 2 tellen
       if (gameStarted && gameSerial === game && stormBusy) await stormStrike();
     }, () => { stormBusy = false; });
+  }
+
+  // Alleen het beeld: geen stap op het spoor en er blijft niets branden
+  function draakTest(look) {
+    if (!draak?.nests) return "geen draak op dit bord, start eerst Samenwerken";
+    if (look) { Object.assign(draak.nests[0], look); Draak.show(draak); return undefined; }
+    const ids = [...draak.fires, ...model.tiles.filter((t) => t.number != null).map((t) => t.id)];
+    draakBusy = true;
+    broadcastState();
+    safely(() => Draak.breathe(draak.lair, [ids[Math.floor(Math.random() * ids.length)]], () => {}), () => { draakBusy = false; });
+    return undefined;
   }
 
   function dwaalbos() {

@@ -22,7 +22,7 @@
   <link rel="stylesheet" href="css/tile-info.css?v=269">
   <link rel="stylesheet" href="css/test-console.css?v=264">
   <link rel="stylesheet" href="css/phone.css?v=279">
-  <link rel="stylesheet" href="css/samen.css?v=279">
+  <link rel="stylesheet" href="css/samen.css?v=281">
   <link rel="stylesheet" href="css/profiles.css?v=275">
 </head>
 <body>
@@ -419,7 +419,8 @@
     <canvas id="krakenlaag" width="0" height="0" aria-hidden="true"></canvas>
     <!-- Rover (js/rover.js): verduistert zijn tegel incl. fiche; klikbaar in de kiesmodus -->
     <svg id="rover" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet"></svg>
-    <!-- De Draak van Gennep (js/draak.js, samenwerken): draak op zijn nest en brandende tegels -->
+    <!-- De Draak van Gennep (js/draak.js, samenwerken): een canvas per draak, en brandende tegels -->
+    <div id="draak-nest" aria-hidden="true"></div>
     <svg id="draak" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" aria-hidden="true"></svg>
     <!-- Gebouwde stukken (main.js renderPieces): boven de rover, zodat zijn schaduw eronder valt -->
     <svg id="pieces" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" aria-hidden="true"></svg>
@@ -440,6 +441,7 @@
     <!-- Vulkaan barst uit: lava, rots, vuurbal (js/volcano.js) -->
     <canvas id="burchtfx" width="0" height="0" class="fx-layer" aria-hidden="true"></canvas>
     <canvas id="volcanofx" width="0" height="0" class="fx-layer" aria-hidden="true"></canvas>
+    <canvas id="draakfx" width="0" height="0" aria-hidden="true"></canvas>
     <canvas id="honingfx" width="0" height="0" aria-hidden="true"></canvas>
     <canvas id="superfx" width="0" height="0" class="fx-layer" aria-hidden="true"></canvas>
 
@@ -583,18 +585,19 @@
   <script src="js/win-fx.js?v=224"></script>
   <script src="js/boot.js?v=237"></script>
   <script src="js/scenarios.js?v=279"></script>
-  <script src="js/draak.js?v=279"></script>
+  <script src="js/draak-art.js?v=281"></script>
+  <script src="js/draak.js?v=281"></script>
   <script src="js/rules.js?v=280"></script>
   <script src="js/pieces.js?v=254"></script>
-  <script src="js/main.js?v=279"></script>
-  <script src="js/samen.js?v=279"></script>
+  <script src="js/main.js?v=281"></script>
+  <script src="js/samen.js?v=281"></script>
   <script src="js/winner.js?v=279"></script>
   <script src="js/autosave.js?v=279"></script>
   <script src="js/group.js?v=274"></script>
-  <script src="js/updates-data.js?v=279"></script>
+  <script src="js/updates-data.js?v=281"></script>
   <script src="js/updates.js?v=186"></script>
   <script src="js/stress-test.js?v=272"></script>
-  <script src="js/test-console.js?v=274"></script>
+  <script src="js/test-console.js?v=281"></script>
   <script src="js/fit.js?v=209"></script>
 </body>
 </html>

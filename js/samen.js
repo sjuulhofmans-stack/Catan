@@ -26,7 +26,27 @@ const Samen = (() => {
     const n = gameConfig.players.length;
     Draak.hud(isCoop() ? { pos: 0, track: TRACK[n] ?? TRACK[4], life: 4 * n, max: 4 * n } : null);
   }
-  const draw = () => { if (draak) { Draak.show(draak); check(); } };
+  // Elk potje een andere draak: de soorten om de beurt, en een kleur die de laatste vijf keer niet geweest is.
+  // n draken (voor een later scenario): allemaal een andere kleur. Ligt vast in de spelstand, dus Verder spelen houdt dezelfde
+  const LOOK_KEY = "hexbord-draken"; // laatste kleuren en soort
+  function looks(n) {
+    let past = {};
+    try { past = JSON.parse(localStorage.getItem(LOOK_KEY)) ?? {}; } catch { /* nog niets, of opslag geblokkeerd */ }
+    const recent = Array.isArray(past.colors) ? past.colors : [], out = [];
+    let kind = DraakArt.KINDS.indexOf(past.kind);
+    if (kind < 0) kind = Math.floor(Math.random() * DraakArt.KINDS.length);
+    for (let i = 0; i < n; i++) {
+      const fresh = DraakArt.COLORS.filter((c) => !recent.slice(-5).includes(c));
+      kind = (kind + 1) % DraakArt.KINDS.length;
+      out.push({ kind: DraakArt.KINDS[kind], color: pickOf(fresh) });
+      recent.push(out[i].color);
+    }
+    try { localStorage.setItem(LOOK_KEY, JSON.stringify({ kind: DraakArt.KINDS[kind], colors: recent.slice(-5) })); } catch { /* opslag geblokkeerd */ }
+    return out;
+  }
+  // Ook voor een bewaard potje van voor de echte draken
+  const ensureNests = () => { draak.nests ??= looks(1).map((look) => ({ lair: draak.lair, ...look })); };
+  const draw = () => { if (draak) { ensureNests(); Draak.show(draak); check(); } };
 
   // ---------- Kampen ----------
   const onIsle = (vid) => Boolean(boardMap?.draak) && Boolean(vertexById(vid)?.tileIds.some((id) => boardMap.draak.isle.includes(id)));
@@ -131,5 +151,5 @@ const Samen = (() => {
   const state = () => (draak ? { life: draak.life, max: draak.max, pos: draak.pos, track: draak.track, fires: draak.fires, lair: draak.lair, busy: draakBusy,
     camps: gameConfig.players.filter((p) => hasCamp(p.seat)).map((p) => p.seat) } : null);
 
-  return { config, start, preview, draw, onIsle, hasCamp, mayHit, hit, attack, undoHit, hitThisTurn, round, seven, rolled, state };
+  return { config, start, preview, draw, onIsle, hasCamp, mayHit, hit, attack, undoHit, hitThisTurn, round, seven, rolled, state, looks };
 })();

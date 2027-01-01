@@ -1,12 +1,14 @@
-// De Draak van Gennep (samenwerken): de kaart en alles wat je van de draak ziet. De regels staan in js/samen.js.
-// Lagen: #draak (svg boven de struikrover, onder de stukken) = draak op zijn nest en brandende tegels, in rust stilstaand;
-// #draak-spoor (links) = hoe ver hij is, #draak-levens (rechts) = zijn levens; #draak-einde = gewonnen of verloren.
-// Dit is de eerste, eenvoudige tekening: de echte draak komt na het proefpotje.
+// Draken (samenwerken): de kaart van De Draak van Gennep en alles wat je op het bord van draken ziet. De regels staan in js/samen.js,
+// hoe een draak eruitziet in js/draak-art.js.
+// Lagen: #draak-nest (per draak een canvas boven de struikrover, onder de stukken; ademt via CalmClock), #draak (svg: brandende tegels,
+// stilstaand), #draakfx (vuur over het bord, in rust 0×0), #draak-spoor (links) = hoe ver hij is, #draak-levens (rechts) = zijn levens,
+// #draak-einde = gewonnen of verloren.
+// Een scenario mag meer draken hebben: s.nests = [{ lair, kind, color }], elk met een eigen canvas en een eigen stand.
 const Draak = (() => {
   const NS = "http://www.w3.org/2000/svg";
   const $id = (id) => document.getElementById(id);
-  let svg, board, model, nest, fires, fx;
-  let run = 0; // telt op bij stop(): lopende animaties houden dan op
+  let svg, board, model, box, fires, fxc;
+  let run0 = 0; // telt op bij stop(): lopende animaties houden dan op
 
   // ---------- De kaart ----------
   // Thuiseiland links (18 tegels), vuureiland rechts met het nest in het midden. Er liggen precies drie boten tussen.
@@ -48,38 +50,18 @@ const Draak = (() => {
 
   function init(els) {
     ({ svg, board, model } = els);
-    nest = el("g"); fires = el("g"); fx = el("g");
-    svg.append(fires, nest, fx);
+    box = $id("draak-nest"); fxc = $id("draakfx");
+    fires = el("g");
+    svg.append(fires);
   }
 
-  // Draak opgerold op zijn nest; boos = ogen open en gloeiende keel
-  const art = (angry) => `
-    <polygon points="${hex(0.97)}" fill="#241a1c" stroke="#0e0909" stroke-width=".03"/>
-    <path d="M-.8 .15L-.5 .3-.42 .6M.75-.3L.5-.45 .45-.75M-.3-.8L-.42-.55M.35 .8L.5 .52 .8 .38" fill="none" stroke="#ff5a1a" stroke-width=".035" stroke-linecap="round"/>
-    <path d="M-.1-.42C-.5-.85-.85-.5-.8-.08C-.62-.25-.48-.18-.42 .02C-.35-.15-.2-.2-.1-.15ZM.12-.42C.5-.85 .85-.5 .8-.08C.62-.25 .48-.18 .42 .02C.35-.15 .2-.2 .12-.15Z" fill="#7d1f1a" stroke="#2a0705" stroke-width=".03" stroke-linejoin="round"/>
-    <path d="M.02-.3C.5-.28 .58 .32 .12 .46C-.32 .58-.6 .2-.42-.05" fill="none" stroke="#2a0705" stroke-width=".31" stroke-linecap="round"/>
-    <path d="M.02-.3C.5-.28 .58 .32 .12 .46C-.32 .58-.6 .2-.42-.05" fill="none" stroke="#b3322a" stroke-width=".25" stroke-linecap="round"/>
-    <path d="M.02-.3C.5-.28 .58 .32 .12 .46C-.32 .58-.6 .2-.42-.05" fill="none" stroke="#e0752f" stroke-width=".07" stroke-dasharray=".05 .06"/>
-    <path d="M-.36-.12L-.62-.3-.5 .06Z" fill="#b3322a" stroke="#2a0705" stroke-width=".03" stroke-linejoin="round"/>
-    <g transform="translate(0 -.02)">
-      <path d="M-.15-.24L-.25-.5-.05-.33ZM.15-.24L.25-.5 .05-.33Z" fill="#f0d9a0" stroke="#2a0705" stroke-width=".025" stroke-linejoin="round"/>
-      <path d="M0-.38C.2-.38 .24-.2 .19-.06C.16 .06 .1 .2 0 .2S-.16 .06-.19-.06C-.24-.2-.2-.38 0-.38Z" fill="#c93d31" stroke="#2a0705" stroke-width=".03"/>
-      ${angry ? '<path d="M-.14-.17L-.03-.11-.13-.08ZM.14-.17L.03-.11 .13-.08Z" fill="#ffe34a" stroke="#2a0705" stroke-width=".015"/>' : '<path d="M-.14-.12Q-.09-.08-.04-.12M.14-.12Q.09-.08 .04-.12" fill="none" stroke="#2a0705" stroke-width=".028" stroke-linecap="round"/>'}
-      <circle cx="-.05" cy=".09" r=".02" fill="${angry ? "#ffb02a" : "#2a0705"}"/><circle cx=".05" cy=".09" r=".02" fill="${angry ? "#ffb02a" : "#2a0705"}"/>
-    </g>`;
-
   // ---------- De stand tonen ----------
-  // s = draak (main.js): { pos, track, life, max, lair, fires }
-  let drawn = "";
+  // s = draak (main.js): { pos, track, life, max, lair, fires, nests }
   function show(s) {
     hud(s);
     svg.setAttribute("viewBox", board.getAttribute("viewBox"));
-    const t = tile(s.lair), k = model.size, angry = s.pos * 2 >= s.track, key = `${s.lair} ${angry} ${s.life > 0}`;
-    if (t && key !== drawn) {
-      drawn = key;
-      nest.setAttribute("transform", `translate(${t.center.x} ${t.center.y}) scale(${k})`);
-      nest.innerHTML = s.life > 0 ? art(angry) : `<polygon points="${hex(0.97)}" fill="#241a1c" stroke="#0e0909" stroke-width=".03"/>`;
-    }
+    const k = model.size;
+    syncNests(s);
     for (const g of [...fires.children]) if (!s.fires.includes(g.dataset.tile)) g.remove();
     for (const id of s.fires) {
       const f = tile(id);
@@ -117,39 +99,205 @@ const Draak = (() => {
     b.querySelectorAll(".dk-hart").forEach((h, i) => h.classList.toggle("weg", i < s.max - s.life)); // van boven naar beneden leeg
   }
 
-  // ---------- Animaties (WAAPI op losse vormen, daarna weg) ----------
-  // Vuurspuwen: voor elke tegel een vuurbal vanaf het nest. onHit(id) als hij landt
-  async function breathe(lair, ids, onHit) {
-    const me = run, from = tile(lair), k = model.size;
-    if (!from) return;
-    nest.firstElementChild?.parentNode.animate([{ opacity: 1 }, { opacity: 0.55 }, { opacity: 1 }], { duration: 350, iterations: 2 });
-    for (const id of ids) {
-      const to = tile(id);
-      if (!to || me !== run) continue;
-      const a = Math.atan2(to.center.y - from.center.y, to.center.x - from.center.x) * 180 / Math.PI;
-      const ball = el("g", {}, '<path d="M.25 0C.25 .2-.1 .25-.95 0C-.1-.25 .25-.2 .25 0Z" fill="#ff6a1a"/><circle cx=".05" r=".13" fill="#fff0a0"/>');
-      fx.append(ball);
-      const at = (p, s) => `translate(${p.x}px, ${p.y}px) rotate(${a}deg) scale(${s * k})`;
-      const mid = { x: (from.center.x + to.center.x) / 2, y: (from.center.y + to.center.y) / 2 };
-      await ball.animate([{ transform: at(from.center, 0.3) }, { transform: at(mid, 1.5) }, { transform: at(to.center, 1) }], { duration: 1000, easing: "ease-in" }).finished.catch(() => {});
-      ball.remove();
-      if (me !== run) return;
-      const ring = el("circle", { r: 1, fill: "none", stroke: "#ffd84a", "stroke-width": 0.14 });
-      fx.append(ring);
-      onHit(id);
-      await ring.animate([{ transform: `translate(${to.center.x}px, ${to.center.y}px) scale(0.1)`, opacity: 1 }, { transform: `translate(${to.center.x}px, ${to.center.y}px) scale(${1.5 * k})`, opacity: 0 }], { duration: 550, easing: "ease-out" }).finished.catch(() => {});
-      ring.remove();
+  // ---------- De draken zelf ----------
+  const VIEW = 1.95;   // canvas = zoveel tegelstralen naar elke kant (open vleugels steken over de tegel heen)
+  const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), ease = (t) => t * t * (3 - 2 * t), lerp = (a, b, t) => a + (b - a) * t;
+  const turn = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from)); // kortste draai
+  const beasts = new Map(); // tegel → draak
+  let raf = 0, calm = 0, last = 0, clock = 0, ours = false; // ours: wij houden CalmClock vast
+
+  function syncNests(s) {
+    const gone = s.life <= 0;
+    for (const [id, b] of beasts) if (!s.nests.some((n) => n.lair === id)) { b.el.remove(); beasts.delete(id); }
+    for (const look of s.nests) {
+      const t = tile(look.lair);
+      if (!t) continue;
+      let b = beasts.get(look.lair);
+      if (!b || b.look.kind !== look.kind || b.look.color !== look.color) {
+        b?.el.remove();
+        b = { el: document.createElement("canvas"), look: { ...look }, a: 0, f: 0, dead: gone ? 1 : 0, lost: 0, lostT: [0, 0, 0], rot: null, puffs: [], hitAt: -9, up: -9, blow: false };
+        box.append(b.el);
+        beasts.set(look.lair, b);
+        b.fresh = true;
+      }
+      b.tile = t;
+      b.awake = s.pos * 2 >= s.track; // tot de helft van het spoor slaapt hij, daarna ligt hij wakker
+      b.gone = gone;
+      b.lost = gone ? 3 : Math.min(2, Math.floor((s.max - s.life) / (s.max / 3))); // Driekoppige: per derde deel een kop weg
+      b.home = homeAngle(t, s);
+      if (b.fresh) { b.rot = b.home; b.a = b.awake ? 1 : 0; b.lostT = b.lostT.map((_, i) => (i < b.lost ? 1 : 0)); b.fresh = false; }
     }
+    run();
+  }
+  // In rust kijkt hij naar het thuiseiland
+  function homeAngle(t, s) {
+    const land = model.tiles.filter((o) => o.terrain !== "zee" && !s.isle.includes(o.id));
+    if (!land.length) return Math.PI;
+    const at = (k) => land.reduce((n, o) => n + o.center[k], 0) / land.length;
+    return Math.atan2(at("y") - t.center.y, at("x") - t.center.x);
   }
 
-  // Treffer: een houw in de kleur van de speler over de draak
+  // Eén lus: rustig via CalmClock, op volle snelheid zolang er vuur is
+  function run() {
+    if (raf || calm || !beasts.size) return;
+    if (jets.length) raf = requestAnimationFrame((n) => { raf = 0; frame(n); });
+    else calm = CalmClock.next((n) => { calm = 0; frame(n); }, 1);
+  }
+  function halt() {
+    cancelAnimationFrame(raf); CalmClock.cancel(calm);
+    raf = calm = 0;
+  }
+  function frame(now) {
+    const dt = clamp((now - last) / 1000, 0, 0.06);
+    last = now; clock += dt;
+    const m = board.getScreenCTM();
+    if (m) {
+      for (const b of beasts.values()) drawBeast(b, m, dt);
+      drawFire(m, dt);
+    }
+    run();
+  }
+
+  const sprite = (stops) => { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"), q = g.createRadialGradient(32, 32, 0, 32, 32, 32); stops.forEach(([o, k]) => q.addColorStop(o, k)); g.fillStyle = q; g.fillRect(0, 0, 64, 64); return c; };
+  const HOT = sprite([[0, "rgba(255,250,200,1)"], [0.3, "rgba(255,190,60,.9)"], [0.65, "rgba(255,80,10,.45)"], [1, "rgba(200,20,0,0)"]]);
+  const SMOKE = sprite([[0, "rgba(40,34,34,.5)"], [1, "rgba(40,34,34,0)"]]);
+  const dot = (g, img, x, y, r) => g.drawImage(img, x - r, y - r, 2 * r, 2 * r);
+
+  function drawBeast(b, m, dt) {
+    const unit = model.size * m.a, dpr = Math.min(1.5, window.devicePixelRatio || 1), px = Math.min(900, Math.round(2 * VIEW * unit * dpr)), css = 2 * VIEW * unit;
+    if (b.px !== px) {
+      b.drawn = -9;
+      b.px = b.el.width = b.el.height = px;
+      b.el.style.width = b.el.style.height = `${css}px`;
+      b.layer = Object.assign(document.createElement("canvas"), { width: px, height: px });
+      b.bg = Object.assign(document.createElement("canvas"), { width: px, height: px });
+      const g = b.bg.getContext("2d");
+      g.setTransform(px / 2 / VIEW, 0, 0, px / 2 / VIEW, px / 2, px / 2);
+      DraakArt.ground(g, b.look.kind);
+    }
+    b.el.style.left = `${b.tile.center.x * m.a + m.e - css / 2}px`;
+    b.el.style.top = `${b.tile.center.y * m.d + m.f - css / 2}px`;
+    // In rust ademt hij alleen: 15 beelden per seconde is genoeg. Versteend en klaar: niets meer te tekenen
+    const still = !b.blow && clock - b.hitAt > 0.7 && b.a === (b.awake && !b.gone ? 1 : 0) && b.f === 0 && b.dead === (b.gone ? 1 : 0)
+      && clock > b.up && b.lostT.every((v, i) => v === (i < b.lost ? 1 : 0)) && Math.abs(turn(b.rot, b.aim ?? b.home)) < 0.001;
+    if (still && b.drawn > 0 && ((b.gone && b.cold) || clock - b.drawn < 0.06)) return;
+    if (jets.length && b.drawn > 0 && clock - b.drawn < 0.03) return; // tijdens het vuur de draak 30, het vuur zelf op volle snelheid
+    dt = Math.max(dt, Math.min(0.1, clock - b.drawn));
+    b.cold = still && b.gone;
+    b.drawn = clock;
+    const step = (v, to, speed) => v + clamp(to - v, -dt * speed, dt * speed);
+    const ht = clock - b.hitAt, K = px / 2 / VIEW;
+    b.a = step(b.a, !b.gone && (b.awake || clock < b.up) ? 1 : 0, 1.6);
+    b.f = step(b.f, b.blow && !b.gone ? 1 : 0, 2.6);
+    b.dead = step(b.dead, b.gone ? 1 : 0, 0.8);
+    b.lostT = b.lostT.map((v, i) => step(v, i < b.lost ? 1 : 0, 1.6));
+    const to = b.aim ?? b.home;
+    b.rot += clamp(turn(b.rot, to), -dt * 3.2, dt * 3.2);
+    const a = ease(b.a), L = b.layer.getContext("2d"), g = b.el.getContext("2d");
+    L.setTransform(1, 0, 0, 1, 0, 0); L.clearRect(0, 0, px, px);
+    L.setTransform(K, 0, 0, K, px / 2, px / 2); L.rotate(b.rot - DraakArt.AIM);
+    const mouths = DraakArt.draw(L, b.look, { t: clock, a, f: ease(b.f), open: a * (1 - b.dead), bek: b.spit ? 1 : clamp(b.f * 1.1 - 0.3) * 0.7, lost: b.lostT.filter((v) => v > 0).length, lostT: b.lostT });
+    const c = Math.cos(b.rot - DraakArt.AIM), s = Math.sin(b.rot - DraakArt.AIM);
+    b.mouths = mouths.map((p) => ({ x: p.x * c - p.y * s, y: p.x * s + p.y * c }));
+    L.setTransform(1, 0, 0, 1, 0, 0); L.globalCompositeOperation = "source-atop";
+    if (b.dead > 0) { L.fillStyle = `rgba(70,64,62,${b.dead * 0.72})`; L.fillRect(0, 0, px, px); } // verslagen: versteend
+    if (ht < 0.5) { L.fillStyle = `rgba(255,255,255,${0.75 * (1 - ht * 2)})`; L.fillRect(0, 0, px, px); }
+    L.globalCompositeOperation = "source-over";
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, px, px); g.drawImage(b.bg, 0, 0);
+    const shake = ht < 0.5 ? Math.sin(ht * 70) * K * 0.04 * (1 - ht * 2) : 0;
+    g.drawImage(b.layer, shake, 0);
+    g.setTransform(K, 0, 0, K, px / 2, px / 2);
+    // Keel licht op vlak voor het vuur
+    if (b.blow && !b.spit) { g.globalCompositeOperation = "lighter"; g.globalAlpha = ease(b.f) * 0.9; for (const p of b.mouths) dot(g, HOT, p.x, p.y, 0.22); g.globalAlpha = 1; g.globalCompositeOperation = "source-over"; }
+    // Rook uit de neus
+    if (!b.gone && b.mouths.length && Math.random() < dt * 1.6) b.puffs.push({ ...b.mouths[Math.floor(Math.random() * b.mouths.length)], t: 0 });
+    b.puffs = b.puffs.filter((p) => (p.t += dt / 1.8) < 1);
+    for (const p of b.puffs) { g.globalAlpha = (1 - p.t) * 0.8; dot(g, SMOKE, p.x + Math.cos(b.rot) * p.t * 0.15, p.y - p.t * 0.18, lerp(0.04, 0.2, p.t)); }
+    g.globalAlpha = 1;
+    if (ht < 0.6) slash(g, ht / 0.6, b.hitColor);
+  }
+  // Treffer: een houw in de kleur van de speler
+  function slash(g, k, color) {
+    const x = lerp(-1, 1, clamp(k * 3));
+    g.save(); g.globalAlpha = 1 - k * k; g.rotate(0.7);
+    g.fillStyle = "#fff"; g.strokeStyle = color; g.lineWidth = 0.06;
+    g.beginPath(); g.moveTo(-1, 0); g.quadraticCurveTo((x - 1) / 2, -0.17, x, 0); g.quadraticCurveTo((x - 1) / 2, 0.05, -1, 0); g.stroke(); g.fill();
+    g.restore();
+  }
+
+  // ---------- Vuur ----------
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  let jets = [], sparks = []; // jets: { b, head, to, on, t }, sparks: vuurbolletjes in bordmaten
+  function drawFire(m, dt) {
+    if (!jets.length && !sparks.length) { if (fxc.width) fxc.width = fxc.height = 0; return; }
+    const W = fxc.clientWidth, H = fxc.clientHeight, q = Math.min(1, 960 / W), w = Math.round(W * q), h = Math.round(H * q), g = fxc.getContext("2d"), k = model.size;
+    if (fxc.width !== w || fxc.height !== h) { fxc.width = w; fxc.height = h; }
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h);
+    g.setTransform(m.a * q, 0, 0, m.d * q, m.e * q, m.f * q);
+    for (const j of jets) {
+      const mouth = j.b.mouths?.[j.head] ?? j.b.mouths?.[0];
+      if (!j.on || !mouth) continue;
+      const x = j.b.tile.center.x + mouth.x * k, y = j.b.tile.center.y + mouth.y * k, c = j.to.center, far = Math.hypot(c.x - x, c.y - y);
+      j.due = (j.due ?? 0) + dt * (j.b.mouths.length > 1 ? 75 : 130);
+      for (; j.due > 1; j.due--) sparks.push({ x, y, dx: c.x - x, dy: c.y - y, side: (Math.random() - 0.5) * k * 0.75, v: 1 / j.fly * (0.9 + Math.random() * 0.25), t: Math.random() * 0.03, r0: 0.15 * k, r1: (0.34 + Math.min(0.14, far * 0.02)) * k, far });
+    }
+    sparks = sparks.filter((p) => (p.t += p.v * dt) < 1);
+    g.globalCompositeOperation = "lighter";
+    for (const p of sparks) {
+      const nx = -p.dy / (p.far || 1), ny = p.dx / (p.far || 1);
+      g.globalAlpha = 0.8 * Math.min(1, (1 - p.t) * 5);
+      dot(g, HOT, p.x + p.dx * p.t + nx * p.side * p.t, p.y + p.dy * p.t + ny * p.side * p.t, lerp(p.r0, p.r1, p.t));
+    }
+    g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
+  }
+  const splash = (t) => { for (let i = 0; i < 26; i++) { const a = Math.random() * Math.PI * 2, d = (0.5 + Math.random() * 0.6) * model.size; sparks.push({ x: t.center.x, y: t.center.y, dx: Math.cos(a) * d, dy: Math.sin(a) * d, side: 0, v: 1.6 + Math.random(), t: 0, r0: 0.3 * model.size, r1: 0.05 * model.size, far: d }); } };
+
+  // Vuurspuwen: hij draait zich naar de tegel en zet hem in brand, onHit(id) als het vuur er is. Twee tegels: de Driekoppige neemt ze
+  // met twee koppen tegelijk als ze ongeveer dezelfde kant op liggen, anders na elkaar
+  async function breathe(lair, ids, onHit) {
+    const me = run0, b = beasts.get(lair);
+    if (!b) return;
+    const to = ids.map(tile).filter(Boolean), angle = (t) => Math.atan2(t.center.y - b.tile.center.y, t.center.x - b.tile.center.x);
+    const both = to.length > 1 && b.look.kind === "drie" && b.lost < 2 && Math.abs(turn(angle(to[0]), angle(to[1]))) < 1;
+    try {
+      for (const group of both ? [to] : to.map((t) => [t])) {
+        b.aim = angle(group[0]) + (both ? turn(angle(group[0]), angle(group[1])) / 2 : 0);
+        b.up = clock + 9; b.blow = true;
+        await wait(950);
+        if (me !== run0) return;
+        const heads = Math.max(1, b.mouths?.length ?? 1), mine = [];
+        for (let i = 0; i < Math.max(heads, group.length); i++) {
+          const t = group[i % group.length], far = Math.hypot(t.center.x - b.tile.center.x, t.center.y - b.tile.center.y) / model.size;
+          mine.push({ b, head: i % heads, to: t, on: true, fly: 0.3 + far * 0.05 });
+        }
+        jets.push(...mine); b.spit = true;
+        if (!ours) { ours = true; CalmClock.hold(true); } // sfeer even stil, dan is er genoeg over voor het vuur
+        CalmClock.cancel(calm); calm = 0; run();
+        await wait(Math.max(...mine.map((j) => j.fly)) * 1000 + 150);
+        if (me !== run0) return;
+        for (const t of group) { splash(t); onHit(t.id); }
+        await wait(750);
+        if (me !== run0) return;
+        mine.forEach((j) => { j.on = false; }); b.spit = b.blow = false;
+        await wait(650);
+        if (me !== run0) return;
+        jets = jets.filter((j) => !mine.includes(j));
+      }
+    } finally {
+      if (me === run0) calmDown();
+    }
+  }
+  function calmDown() {
+    jets = []; sparks = [];
+    for (const b of beasts.values()) { b.blow = b.spit = false; b.aim = null; b.up = Math.min(b.up, clock + 1); }
+    if (fxc.width) fxc.width = fxc.height = 0;
+    if (ours) { ours = false; CalmClock.hold(false); }
+  }
+
+  // Treffer: hij schrikt wakker, wit flitsje en een houw in de kleur van de speler
   function strike(lair, color) {
-    const t = tile(lair), k = model.size;
-    if (!t) return;
-    const g = el("g", { transform: `translate(${t.center.x} ${t.center.y}) scale(${k})` }, `<path d="M-.8-.7Q.2-.2 .8 .7Q-.1 .2-.8-.7Z" fill="#fff" stroke="${color}" stroke-width=".07"/>`);
-    fx.append(g);
-    g.animate([{ opacity: 0 }, { opacity: 1, offset: 0.15 }, { opacity: 1, offset: 0.5 }, { opacity: 0 }], { duration: 900 }).onfinish = () => g.remove();
-    nest.animate([{ opacity: 1 }, { opacity: 0.25 }, { opacity: 1 }], { duration: 220, iterations: 3 });
+    const b = beasts.get(lair);
+    if (b) { b.hitAt = clock; b.hitColor = color; b.up = Math.max(b.up, clock + 3); run(); }
   }
 
   // Gewonnen of verloren: twee keer de tekst, zodat beide kanten van de tafel hem kunnen lezen. null = weg
@@ -162,8 +310,8 @@ const Draak = (() => {
   }
 
   // Lopende animaties weg (vangnet en nieuw potje); hide() haalt ook de draak zelf weg
-  function stop() { run++; fx?.replaceChildren(); }
-  function hide() { stop(); drawn = ""; nest.replaceChildren(); fires.replaceChildren(); hud(null); finish(null); }
+  function stop() { run0++; calmDown(); }
+  function hide() { stop(); halt(); beasts.clear(); box.replaceChildren(); fires.replaceChildren(); hud(null); finish(null); }
 
   return { map, init, show, hud, breathe, strike, finish, stop, hide };
 })();

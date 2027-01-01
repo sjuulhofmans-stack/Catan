@@ -134,7 +134,7 @@ let floodBusy = false;       // de golf komt: niet dobbelen
 let storm = null;            // tornado (sectie "Tornado"): { next, step: ""|"voor", near, end, homes, last }
 let stormBusy = false;       // de tornado komt: niet dobbelen
 let fury = null;             // supervulkaan (sectie "Supervulkaan"): { n, last, marks, skip }
-let draak = null;            // samenwerken (js/samen.js): { lair, isle, pos, track, life, max, fires, skip }, null = gewoon spel
+let draak = null;            // samenwerken (js/samen.js): { lair, isle, pos, track, life, max, fires, skip, nests }, null = gewoon spel
 let draakBusy = false;       // de draak spuwt vuur, of is net bij Gennep aangekomen: niets doen
 let wanderBusy = false;      // het Dwaalbos gaat zo op pad of loopt (sectie "Dwaalbos"): niet bouwen, geen beurt eindigen
 let rouletteBusy = false;    // de roulettetegel gaat zo draaien of draait (sectie "Roulettetegel"): niet bouwen, geen beurt eindigen

@@ -9,7 +9,7 @@ window.UPDATES = [
     "Kies je naam uit een lijst met het pijltje in het naamveld. Het bord onthoudt je potjes: bij Statistieken in het hoofdmenu staan de ranglijst, jouw cijfers en de records. Met een groepscode deel je die online, ook met je telefoon",
     "Titels: iedereen krijgt er een, van De Zakkenroller tot De Slak. Je vindt ze bij de statistieken",
     "De tornado: boven drie tegels draait een donkere wolk, een beurt later komt hij. Onderweg zuigt hij drie grondstoffen op en laat ze op een van die tegels vallen. Iedereen die daar woont krijgt ze alle drie, en niemand raakt iets kwijt",
-    "Samenwerken, een nieuwe knop in het hoofdmenu: jullie winnen of verliezen samen van de Draak van Gennep. Vaar met z'n allen naar het vuureiland en versla hem voordat hij bij het dorp is. Voor 3 of 4 spelers",
+    "Samenwerken, een nieuwe knop in het hoofdmenu: jullie winnen of verliezen samen van de Draak van Gennep. Vaar met z'n allen naar het vuureiland en versla hem voordat hij bij het dorp is. Elk potje ligt er een andere draak. Voor 3 of 4 spelers",
     "De roulettetegel: op elke hoek ligt iets anders, en je krijgt wat er bij jouw dorp of stad ligt. Valt zijn getal, dan draait het rad. Je vindt hem in het scenario Het Rad en in de kaarteditor",
     "De Honingboom geeft graan en spaart. Elke ronde zonder zijn getal komt er een honingpot bij, hoogstens drie. Valt het wel, dan krijgt elke speler eraan één pot: een grondstof naar keuze. In het scenario De Honingboom en in de kaarteditor"] },
   { d: "2026-12-30", t: "Tsunami, supervulkaan en de laars", w: "Pas op voor de zee, voor de vulkaan en voor wat er tussen de vissen zit.", p: [
