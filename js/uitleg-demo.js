@@ -1,5 +1,5 @@
 // Demobord bij de uitleg van een tegel (uitleg.html?tegel=<id>, in een iframe van js/tile-info.js). Speelt op een klein
-// eiland de échte animaties van het spel af (dwaalbos.js, roulette.js, reus.js, burcht.js, mist.js, volcano.js, supervulkaan.js, tsunami.js, kraken.js), stap voor stap, steeds opnieuw.
+// eiland de échte animaties van het spel af (dwaalbos.js, roulette.js, reus.js, burcht.js, mist.js, volcano.js, supervulkaan.js, tsunami.js, tornado.js, kraken.js), stap voor stap, steeds opnieuw.
 //
 // Nieuwe tegel? Zet hier een demo in DEMOS (en de tekst in js/tile-info.js):
 //   tiles   [q, r, terrein, getal]; "zee" = water waar een boot over kan
@@ -320,6 +320,28 @@ const UitlegDemo = (() => {
     },
   };
 
+  // Tornado: hij komt van rechts en laat de buit linksonder vallen, waar rood en blauw wonen
+  DEMOS.tornado = {
+    steps: 6, sea: 1.6,
+    tiles: [[0, 0, "woestijn"], [0, -1, "hout", 5], [1, -1, "graan", 9], [1, 0, "wol", 4], [0, 1, "erts", 10], [-1, 1, "steen", 3], [-1, 0, "hout", 8]],
+    async play(d) {
+      const near = ["-1,1", "0,1", "0,0"], red = d.corner("-1,1", 3), blue = d.corner("-1,1", 1), at = (v) => ({ x: d.at(v).x, y: d.at(v).y });
+      d.piece("dorp", d.RED, red); d.piece("stad", d.BLUE, blue); d.piece("dorp", d.BLUE, d.corner("1,-1", 5));
+      await d.wait(900);
+      d.say("Boven drie tegels draait een <b>donkere wolk</b>. Over <b>één beurt</b> komt er een tornado.");
+      Tornado.omen(model, near); await d.wait(6500);
+      d.say("Hij slingert over het eiland en zuigt van drie tegels een <b>grondstof</b> op. Niemand raakt iets kwijt.");
+      const from = d.tile("1,-1").center;
+      const gift = Tornado.strike(model, { start: { x: from.x + 1.7, y: from.y - 0.3 }, stops: [{ id: "1,-1", kind: "graan" }, { id: "1,0", kind: "wol" }, { id: "0,1", kind: "erts" }], end: "-1,1", homes: [at(red), at(blue)], stacks: [at(red), at(blue)] });
+      await d.wait(7600);
+      d.say("Op een van de tegels onder de wolk valt alles neer: <b>kaartenregen</b>!");
+      await d.done(gift);
+      await d.step("Rood en blauw wonen daar en krijgen allebei <b>graan, wol en erts</b>. Een stad krijgt niets extra.", 5500);
+      await d.step("Een tegel van wie de <b>minste punten</b> heeft, maakt <b>twee keer zoveel kans</b>.", 5000);
+      await d.step("Zie je de wolk? Bouw dan <b>nog snel een dorp</b> eronder, dan doe je ook mee.", 5000);
+    },
+  };
+
   // Supervulkaan: de eerste twee uitbarstingen alleen als barsten en rook, de derde helemaal
   DEMOS.supervulkaan = {
     steps: 8,
@@ -416,13 +438,14 @@ const UitlegDemo = (() => {
   async function run(id) {
     const demo = DEMOS[id];
     if (!demo) return;
-    for (const m of [Dwaalbos, Roulette, Reus, Burcht, Volcano, Tsunami, Kraken]) m.sound = false; // rustig lezen: geen geluid
+    for (const m of [Dwaalbos, Roulette, Reus, Burcht, Volcano, Tsunami, Tornado, Kraken]) m.sound = false; // rustig lezen: geen geluid
     lay(demo);
     Dwaalbos.init($("dwaalfx"), $("board"));
     Roulette.init($("roulettefx"), $("board"), $("tokens"));
     Burcht.init({ svg: $("board"), tokenSvg: $("tokens"), canvas: $("burcht"), wreck: $("burchtkapot"), fx: $("burchtfx") });
     Reus.init({ svg: $("board"), tokenSvg: $("tokens"), napBox: $("reusnap"), armBox: $("reusarm"), fx: $("reusfx"), low: $("reuslaag") });
     Tsunami.init({ board: $("board"), tokens: $("tokens"), sand: $("tsuzand"), water: $("tsuwater"), fx: $("tsufx"), table: $("table") });
+    Tornado.init({ board: $("board"), tokens: $("tokens"), low: $("stormlaag"), fx: $("stormfx"), table: $("table") });
     SuperVulkaan.init({ board: $("board"), tokens: $("tokens"), layer: $("superlaag"), fx: $("superfx"), table: $("table") });
     Kraken.init({ board: $("board"), low: $("krakenlaag"), fx: $("krakenfx"), dim: $("krakendim"), pick: $("krakenkies"), table: $("table"), model });
     Mist.init($("mist"), $("board"), model);
@@ -437,7 +460,7 @@ const UitlegDemo = (() => {
       $("table").classList.add("off");
       await pause(700);
       d.clearRoll();
-      Reus.stop(); Burcht.stop(); Dwaalbos.stop(); Roulette.stop(); Volcano.stop(); SuperVulkaan.stop(); Tsunami.stop(); Kraken.reset();
+      Reus.stop(); Burcht.stop(); Dwaalbos.stop(); Roulette.stop(); Volcano.stop(); SuperVulkaan.stop(); Tsunami.stop(); Tornado.stop(); Kraken.reset();
     }
   }
   run(new URLSearchParams(location.search).get("tegel"));

@@ -563,6 +563,7 @@ button:disabled { opacity: 1; background: var(--btn-disabled-bg) !important; col
 .h-flood polygon { fill: none; stroke-width: 0.07; stroke-linejoin: round; }
 .h-flood.soon polygon { stroke: #7fdcff; stroke-dasharray: 0.16 0.12; }
 .h-flood.wet polygon { fill: rgba(10, 96, 150, 0.72); stroke: #7fdcff; }
+.h-flood.wind polygon { fill: rgba(12, 14, 30, 0.45); stroke: none; } /* wolk van de tornado */
 .h-flood.silt polygon { stroke: #ffd35a; }
 .h-flood.goud polygon { stroke: #ffb61e; }
 .h-flood.puin polygon { fill: rgba(24, 12, 8, 0.72); stroke: #ff6a2a; }

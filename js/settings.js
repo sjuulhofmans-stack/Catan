@@ -20,7 +20,7 @@ const Settings = (() => {
   const DEFAULT_ACTIVE = { 2: ["tl", "br"], 3: ["tl", "tr", "br"], 4: ["tl", "tr", "bl", "br"] };
   const POINTS_MIN = 10;
   const POINTS_MAX = 30;
-  const DANGERS = ["tsunami", "supervulkaan", "kraken"]; // speciale evenementen: Uit en Aan (#<naam>-mode in index.html), standaard aan
+  const DANGERS = ["tsunami", "supervulkaan", "kraken", "tornado"]; // speciale evenementen: Uit en Aan (#<naam>-mode in index.html), standaard aan
   const STORAGE_KEY = "hexbord-settings";
   const CM_MIN = 30, CM_MAX = 300, CM_DEFAULT = 98; // beeldhoogte op tafel (tafel is 98 cm breed)
 
@@ -44,6 +44,7 @@ const Settings = (() => {
       tsunami: true, // af en toe spoelt een golf vier kusttegels over (js/tsunami.js)
       supervulkaan: true, // elke derde uitbarsting van een vulkaan is een superuitbarsting (js/supervulkaan.js)
       kraken: true,       // wie dubbel gooit stuurt de Kraken op de boten van een ander af (js/kraken.js)
+      tornado: true,      // af en toe brengt een tornado drie grondstoffen naar een bewoonde tegel (js/tornado.js)
       expansion: "basis", // "basis" of "bb" (Burchten en Barbaren: steden, ridders, Noormannen)
     };
   }
@@ -284,6 +285,7 @@ const Settings = (() => {
       expansion: state.expansion,
       tsunami: state.tsunami,
       supervulkaan: state.supervulkaan,
+      tornado: state.tornado,
       kraken: state.kraken,
     };
   }

@@ -354,5 +354,5 @@ const Cards = (() => {
     }
   }
 
-  return { save, restore, give, show, add, land, clear, gains, startGains, flightMs, src };
+  return { save, restore, give, show, add, land, clear, gains, startGains, flightMs, src, kindOf };
 })();

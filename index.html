@@ -6,7 +6,7 @@
   <title>De kolonisten van Gennep</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800;900&family=Alegreya+Sans:wght@500;800&display=swap">
-  <link rel="stylesheet" href="css/style.css?v=271">
+  <link rel="stylesheet" href="css/style.css?v=272">
   <link rel="stylesheet" href="css/cards.css?v=134">
   <link rel="stylesheet" href="css/devcards.css?v=134">
   <link rel="stylesheet" href="css/treasures.css?v=191">
@@ -21,7 +21,7 @@
   <link rel="stylesheet" href="css/boot.css?v=237">
   <link rel="stylesheet" href="css/tile-info.css?v=269">
   <link rel="stylesheet" href="css/test-console.css?v=264">
-  <link rel="stylesheet" href="css/phone.css?v=271">
+  <link rel="stylesheet" href="css/phone.css?v=272">
 </head>
 <body>
   <canvas id="sea" aria-hidden="true"></canvas>
@@ -165,7 +165,7 @@
           </div>
         </div>
         <div class="mm-divider" aria-hidden="true"></div>
-        <!-- Elk evenement: plaatje (grijs als het uit staat), Uit/Aan en uitleg. Een vierde past er zo bij: ook in DANGERS (js/settings.js) -->
+        <!-- Elk evenement: plaatje (grijs als het uit staat), Uit/Aan en uitleg. Nog een erbij: ook in DANGERS (js/settings.js) -->
         <div class="mm-events">
           <h2>Speciale evenementen</h2>
           <div class="mm-event">
@@ -194,6 +194,15 @@
               <button type="button" data-on="1">Aan</button>
             </div>
             <button type="button" class="mm-info" data-info="kraken" aria-label="Hoe werkt de Kraken?" title="Hoe werkt de Kraken?">?</button>
+          </div>
+          <div class="mm-event">
+            <img class="mm-ev-pic" src="assets/tornado.svg" alt="">
+            <span class="mm-ev-name">Tornado</span>
+            <div id="tornado-mode" class="mm-seg" role="group" aria-label="Tornado">
+              <button type="button" data-on="0">Uit</button>
+              <button type="button" data-on="1">Aan</button>
+            </div>
+            <button type="button" class="mm-info" data-info="tornado" aria-label="Hoe werkt de tornado?" title="Hoe werkt de tornado?">?</button>
           </div>
         </div>
       </div>
@@ -318,6 +327,8 @@
     <!-- Supervulkaan (js/supervulkaan.js): gouden aderen, krater en barsten; #superfx = de knal -->
     <div id="superlaag" aria-hidden="true"></div>
     <canvas id="tsuwater" width="0" height="0" aria-hidden="true"></canvas>
+    <!-- Tornado (js/tornado.js): schaduw en stof onder de fiches; #stormfx = wolk, slurf, kaarten en zon erboven -->
+    <canvas id="stormlaag" width="0" height="0" aria-hidden="true"></canvas>
 
     <!-- Weer (js/weather.js): wolkenschaduwen, buien, mist; boven het bord, onder de lichtlaag -->
     <canvas id="weather" aria-hidden="true"></canvas>
@@ -341,6 +352,7 @@
     <canvas id="krakenfx" width="0" height="0" aria-hidden="true"></canvas>
     <svg id="krakenkies" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" aria-hidden="true"></svg>
     <canvas id="tsufx" width="0" height="0" aria-hidden="true"></canvas>
+    <canvas id="stormfx" width="0" height="0" aria-hidden="true"></canvas>
     <!-- Noormannenaanval (js/barbarian-attack.js): het bord wordt donker tijdens de krachtmeting -->
     <div id="bba-dark" aria-hidden="true"></div>
     <div id="rover-hint" class="rover-hint"><b>Rover verplaatsen</b><span>klik op een tegel</span><span>Esc = annuleren</span></div>
@@ -453,13 +465,13 @@
   <script src="js/weather.js?v=264"></script>
   <script src="js/tile-life.js?v=179"></script>
   <script src="js/mist.js?v=179"></script>
-  <script src="js/cards.js?v=270"></script>
+  <script src="js/cards.js?v=272"></script>
   <script src="js/devcards.js?v=242"></script>
   <script src="js/treasures.js?v=244"></script>
   <script src="js/lobby.js?v=243"></script>
   <script src="js/keep-awake.js?v=243"></script>
-  <script src="js/tile-info.js?v=270"></script>
-  <script src="js/settings.js?v=269"></script>
+  <script src="js/tile-info.js?v=272"></script>
+  <script src="js/settings.js?v=272"></script>
   <script src="js/dice.js?v=245"></script>
   <script src="js/start-fx.js?v=134"></script>
   <script src="js/music.js?v=245"></script>
@@ -474,18 +486,19 @@
   <script src="js/burcht.js?v=270"></script>
   <script src="js/supervulkaan.js?v=266"></script>
   <script src="js/tsunami.js?v=253"></script>
+  <script src="js/tornado.js?v=272"></script>
   <script src="js/stats.js?v=250"></script>
   <script src="js/win-fx.js?v=224"></script>
   <script src="js/boot.js?v=237"></script>
   <script src="js/rules.js?v=270"></script>
   <script src="js/pieces.js?v=254"></script>
-  <script src="js/main.js?v=270"></script>
+  <script src="js/main.js?v=272"></script>
   <script src="js/winner.js?v=264"></script>
-  <script src="js/autosave.js?v=258"></script>
-  <script src="js/updates-data.js?v=270"></script>
+  <script src="js/autosave.js?v=272"></script>
+  <script src="js/updates-data.js?v=272"></script>
   <script src="js/updates.js?v=186"></script>
-  <script src="js/stress-test.js?v=252"></script>
-  <script src="js/test-console.js?v=270"></script>
+  <script src="js/stress-test.js?v=272"></script>
+  <script src="js/test-console.js?v=272"></script>
   <script src="js/fit.js?v=209"></script>
 </body>
 </html>

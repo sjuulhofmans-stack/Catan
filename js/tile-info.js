@@ -1,10 +1,10 @@
 // Uitleg van een bijzondere tegel: venster in het midden, de rest van het scherm donker. Bovenin de tekst, daaronder een
 // bordje dat laat zien hoe het werkt (uitleg.html in een iframe; stopt vanzelf als het venster dicht gaat).
 //   TileInfo.has(id)   is er uitleg?      TileInfo.open(id)   venster open      TileInfo.close()
-// Ook voor een spelregel (tsunami, supervulkaan, Kraken): een knop met data-info="<id>" opent het venster vanzelf (css/tile-info.css erbij laden).
+// Ook voor een spelregel (tsunami, supervulkaan, Kraken, tornado): een knop met data-info="<id>" opent het venster vanzelf (css/tile-info.css erbij laden).
 // Nieuwe tegel? Tekst hieronder in INFO, het bordje in DEMOS van js/uitleg-demo.js. Het vraagteken in de editor komt vanzelf.
 window.TileInfo = (() => {
-  const DEMO_V = 270; // cacheversie van uitleg.html: ophogen als die pagina of iets erin wijzigt
+  const DEMO_V = 272; // cacheversie van uitleg.html: ophogen als die pagina of iets erin wijzigt
   const INFO = {
     tsunami: { // geen tegel maar een spelregel: vraagteken in de instellingen (index.html)
       name: "De tsunami", img: "assets/tsunami.svg",
@@ -40,6 +40,18 @@ window.TileInfo = (() => {
         ["Welke boot", "Van een rij boten die nog nergens aankomt alleen de laatste. Ligt de rij tussen twee eigen dorpen of steden, dan elke boot: zo kan een handelsroute breken."],
         ["Je eigen boten zijn veilig", "Liggen er meer boten van anderen die hij mag pakken, dan kiest de speler er een."],
         ["Soms gebeurt er niets", "Is er nergens een boot die hij mag pakken, dan blijft hij bij dubbel gewoon waar hij is."],
+      ],
+    },
+    tornado: { // spelregel, net als de tsunami
+      name: "De tornado", img: "assets/tornado.svg",
+      lead: "Hij ziet er gevaarlijk uit, maar hij deelt alleen maar uit.",
+      points: [
+        ["Eerst een donkere wolk", "Boven drie tegels begint een wolk te draaien. Over één beurt komt de tornado, en op een van die drie laat hij zijn buit vallen."],
+        ["Nog snel bouwen", "Zet je in die beurt een dorp onder de wolk, dan doe je ook mee. Een tegel waar niemand woont kiest hij niet."],
+        ["Hij zuigt drie tegels leeg", "Onderweg pakt hij drie grondstoffen op. Niemand raakt iets kwijt: de kaarten komen uit de voorraad."],
+        ["Kaartenregen", "Iedereen met een dorp of stad aan de tegel krijgt die drie kaarten. Een stad of een tweede dorp geeft niets extra, en de struikrover houdt niets tegen."],
+        ["Wie achterstaat heeft meer kans", "Een tegel van de speler met de minste punten maakt twee keer zoveel kans."],
+        ["Wanneer hij komt", "Nooit in de eerste twee rondes en nooit samen met de tsunami. Is die net geweest, dan komt de tornado meestal snel daarna."],
       ],
     },
     vulkaan: {

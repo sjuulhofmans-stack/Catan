@@ -10,13 +10,14 @@ const TestConsole = (() => {
     hout: "Hout", wol: "Wol", graan: "Graan", steen: "Steen", erts: "Erts", woestijn: "Woestijn",
   };
   const BARE = new Set(["woestijn", "meer", "burcht"]); // zonder gewoon fiche
-  const OMEN_MS = 4500; // zo lang ligt de zeebodem droog voor de golf komt
+  const OMEN_MS = 4500; // zo lang zie je het voorteken
   const ROWS = 6;
 
   const TABS = ["Monsters", "Worp en tegels", "Sfeer", "Lichtdansen"];
   const BIRDS = { meeuw: "een vlucht meeuwen", gans: "ganzen in een strakke V", zwaan: "een paar zwanen", aalscholver: "aalscholvers achter elkaar", ooievaar: "zwevende ooievaars" };
   const COMMANDS = [
     { name: "tsunami", tab: 0, info: "de zee trekt zich terug, daarna de golf", also: ["vloedgolf"], run: tsunami },
+    { name: "tornado", tab: 0, info: "eerst de wolk, daarna de tocht en de kaarten", also: ["windhoos", "storm"], run: tornado },
     { name: "dwaalbos", tab: 0, info: "het bos ruilt van plek met een buurtegel", run: dwaalbos },
     { name: "roulette", tab: 0, info: "het rad draait, met een nieuw getal", also: ["rad", "wiel"], run: roulette },
     { name: "burcht", tab: 0, info: "het kanon komt omhoog en vuurt", also: ["piratenburcht", "kanon"], run: burcht },
@@ -78,6 +79,20 @@ const TestConsole = (() => {
       await pause(OMEN_MS);
       if (gameStarted && gameSerial === game && floodBusy) await floodStrike();
     }, () => { floodBusy = false; });
+  }
+
+  function tornado() {
+    if (storm.step !== "voor") {
+      if (!stormPlan()) return "er woont nog niemand op het eiland";
+      Tornado.omen(model, storm.near);
+    }
+    stormBusy = true;
+    broadcastState();
+    safely(async () => {
+      const game = gameSerial;
+      await pause(OMEN_MS - 2000); // stormStrike wacht zelf ook 2 tellen
+      if (gameStarted && gameSerial === game && stormBusy) await stormStrike();
+    }, () => { stormBusy = false; });
   }
 
   function dwaalbos() {
