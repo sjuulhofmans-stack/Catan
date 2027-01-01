@@ -314,8 +314,8 @@ const MapGen = (() => {
     return best.s;
   }
 
-  // Het Dwaalbos geeft hout en telt overal als hout (zijn plek is die van het begin van het potje); de Slapende Reus als steen
-  const kindOf = (t) => (t.terrain === "dwaalbos" ? "hout" : t.terrain === "reus" ? "steen" : t.terrain);
+  // Het Dwaalbos geeft hout en telt overal als hout (zijn plek is die van het begin van het potje); de Slapende Reus als steen, de Honingboom als graan
+  const kindOf = (t) => (t.terrain === "dwaalbos" ? "hout" : t.terrain === "reus" ? "steen" : t.terrain === "honing" ? "graan" : t.terrain);
 
   // Overzicht voor de console: MapGen.report(board) (Burchten en Barbaren: MapGen.report(board, { bb: true }))
   function report(model, { bb = false } = {}) {

@@ -5,13 +5,13 @@
 // Het versienummer rekent updates.js zelf uit (onderste blok = versie 1).
 // Geschreven voor de vrienden die meespelen: gewone taal, geen techniek.
 window.UPDATES = [
-  { d: "2027-01-01", t: "Titels, een ranglijst, de tornado en het rad", w: "Het bord onthoudt wie er wint, en er zijn een gulle ramp en een draaiende tegel bij.", p: [
+  { d: "2027-01-01", t: "Titels, een ranglijst, de tornado en het rad", w: "Het bord onthoudt wie er wint, en er zijn een gulle ramp, een draaiende tegel en een boom vol honing bij.", p: [
     "Kies je naam uit een lijst met het pijltje in het naamveld. Het bord onthoudt je potjes: bij Statistieken in het hoofdmenu staan de ranglijst, jouw cijfers en de records",
     "Titels: iedereen krijgt er een, van De Zakkenroller tot De Slak. Je vindt ze bij de statistieken",
     "De tornado: boven drie tegels draait een donkere wolk, een beurt later komt hij. Onderweg zuigt hij drie grondstoffen op en laat ze op een van die tegels vallen. Iedereen die daar woont krijgt ze alle drie, en niemand raakt iets kwijt",
-    "De roulettetegel: op de zes hoeken liggen hout, graan, steen, wol, erts en goud. Je krijgt de grondstof waar jouw dorp of stad aan staat",
-    "Is zijn getal gevallen, dan draait het rad. Je staat ineens aan een andere grondstof en er ligt een nieuw getal. Staat de struikrover erop, dan geeft hij niets en draait hij niet",
-    "De roulettetegel vind je in de kaarteditor en in het nieuwe scenario Het Rad"] },
+    "De roulettetegel: op elke hoek ligt iets anders, en je krijgt de grondstof waar jouw dorp of stad aan staat. Is zijn getal gevallen, dan draait het rad en ligt er een nieuw getal",
+    "De Honingboom geeft graan en spaart. Elke ronde zonder zijn getal komt er een honingpot bij, hoogstens drie. Valt het wel, dan knapt hij en krijgt elke speler eraan één pot: een grondstof naar keuze. Wat over is blijft staan",
+    "Beide tegels vind je in de kaarteditor en in de nieuwe scenario's Het Rad en De Honingboom"] },
   { d: "2026-12-30", t: "Tsunami, supervulkaan en de laars", w: "Pas op voor de zee, voor de vulkaan en voor wat er tussen de vissen zit.", p: [
     "De tsunami: af en toe trekt de zee zich terug, en een beurt later spoelen vier kusttegels onder. Niets gaat stuk, maar ze geven een ronde lang niets en er komt zolang geen straat tussen twee natte tegels",
     "Als het water weg is, ligt er op een van die tegels slib met schelpen en parels: de eerste keer dat zijn getal valt geeft hij dubbel",

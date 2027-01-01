@@ -23,8 +23,8 @@ const Cards = (() => {
   const src = (type) => (SVG.has(type) ? `assets/cards/${type}.svg` : `assets/cards/${IMG[type]}.webp`);
   // Welke grondstof geeft een landtegel? (null = niets)
   // Vulkaan: net als goud een kaart naar keuze (achterkant), nooit een handelsgoed
-  // Dwaalbos: gewoon hout (een stad bij Burchten en Barbaren dus hout + papier). Slapende Reus: gewoon steen
-  const SPECIAL = { vulkaan: "goud", dwaalbos: "hout", reus: "steen", roulette: "roulette" };
+  // Dwaalbos: gewoon hout (een stad bij Burchten en Barbaren dus hout + papier). Slapende Reus: gewoon steen. Honingboom: gewoon graan
+  const SPECIAL = { vulkaan: "goud", dwaalbos: "hout", reus: "steen", roulette: "roulette", honing: "graan" };
   const kindOf = (t) => SPECIAL[t.terrain] ?? (IMG[t.terrain] ? t.terrain : null);
   // Roulettetegel: elke hoek geeft iets anders (js/roulette.js)
   const cornerKind = (t, vid, type) => (type === "roulette" ? Roulette.typeAt(t, vid) : type);

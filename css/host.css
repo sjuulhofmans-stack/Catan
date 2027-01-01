@@ -548,6 +548,7 @@ button:disabled { opacity: 1; background: var(--btn-disabled-bg) !important; col
 .h-reus { pointer-events: none; }
 .h-reus-dot { fill: #3a1a10; stroke: #f8ecd2; stroke-width: 0.02px; }
 .h-reus-dot.on { fill: #ff5a1a; }
+.h-honing .h-reus-dot.on { fill: #ffb81f; } /* Honingboom: gespaarde potten */
 .h-fort { pointer-events: none; }
 .h-fort.hit .h-token { fill: #0c0b0c; stroke: #5a4a2c; }
 .h-fort.hit .h-token-num { fill: #8d867a; }

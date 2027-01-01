@@ -140,6 +140,7 @@ function onMessage(msg) {
       renderVolcano();
       wander = Boolean(msg.wander);
       roulette = Boolean(msg.roulette);
+      honey = msg.honey || null;
       storm = msg.storm || null;   // tornado: { tiles, busy }
       flood = msg.flood || null;   // tsunami: { step, tiles, left, silt, busy }
       fury = msg.fury || null;     // supervulkaan: { n: { vulkaan: uitbarstingen }, marks: [{ tile, kind }] }
@@ -207,6 +208,7 @@ let storm = null;          // tornado: boven deze drie tegels hangt de wolk
 let flood = null;          // tsunami: tegels waar hij komt of die onder water staan, en de tegel met slib
 let wander = false;        // het Dwaalbos loopt naar een andere plek
 let roulette = false;      // de roulettetegel draait
+let honey = null;          // Honingboom: { busy, n: { tegel-id: potten } }
 let volcano = null;        // vulkaan barst uit: { busy, tile, n } (null = niets aan de hand)
 let devUsed = false;       // deze beurt al een kaart gespeeld (max. 1 per beurt; testbord: altijd false)
 let devOpen = false;
@@ -364,7 +366,7 @@ const PROG_CARDS = [
 ];
 const PROG_COLORS = { geel: "#e0a91b", blauw: "#2d63c8", groen: "#2f8f46" };
 const TRACKS = [["geel", "Handel"], ["blauw", "Politiek"], ["groen", "Wetenschap"]];
-const RESOURCES = new Set(["hout", "wol", "graan", "steen", "erts", "dwaalbos", "reus"]);
+const RESOURCES = new Set(["hout", "wol", "graan", "steen", "erts", "dwaalbos", "reus", "honing"]);
 let improvements = {};   // stoel -> [handel, politiek, wetenschap]
 let merchant = null;     // koopman { tile, seat }
 let progUsed = [];       // gespeelde puntenkaarten
@@ -794,13 +796,14 @@ function renderVolcano() {
   document.querySelectorAll("#h-tokens .h-vc").forEach((g) => g.classList.toggle("hit", Boolean(volcano?.n) && g.dataset.tile === volcano.tile && Number(g.dataset.n) === volcano.n));
 }
 
-// Slapende Reus: drie bolletjes boven zijn fiche, één gevuld per gegooide 7 (bij drie wordt hij wakker)
+// Slapende Reus: drie bolletjes boven zijn fiche, één gevuld per gegooide 7 (bij drie wordt hij wakker). Honingboom: één per pot
 function renderGiants() {
   document.querySelectorAll("#h-tokens .h-reus").forEach((g) => g.remove());
   for (const t of board?.tiles ?? []) {
-    if (t.terrain !== "reus") continue;
-    const g = el("g", { class: "h-reus", transform: `translate(${t.x} ${t.y}) rotate(${rotated ? 180 : 0})` });
-    for (let i = 0; i < 3; i++) g.append(el("circle", { class: `h-reus-dot${i < (giants?.n?.[t.id] ?? 0) ? " on" : ""}`, cx: (i - 1) * 0.17, cy: 0.42, r: 0.06 }));
+    if (t.terrain !== "reus" && t.terrain !== "honing") continue;
+    const bee = t.terrain === "honing", lit = (bee ? honey : giants)?.n?.[t.id] ?? 0;
+    const g = el("g", { class: `h-reus${bee ? " h-honing" : ""}`, transform: `translate(${t.x} ${t.y}) rotate(${rotated ? 180 : 0})` });
+    for (let i = 0; i < 3; i++) g.append(el("circle", { class: `h-reus-dot${i < lit ? " on" : ""}`, cx: (i - 1) * 0.17, cy: 0.42, r: 0.06 }));
     $("h-tokens").append(g);
   }
 }
@@ -855,7 +858,7 @@ function renderFlood() {
 }
 
 // ---------- Struikrover ----------
-const TERRAIN_NAMES = { hout: "Hout", wol: "Wol", graan: "Graan", steen: "Steen", erts: "Erts", goud: "Goud", woestijn: "Woestijn", meer: "Meer", vulkaan: "Vulkaan", roulette: "Roulette", dwaalbos: "Dwaalbos", reus: "Slapende Reus", burcht: "Piratenburcht" };
+const TERRAIN_NAMES = { hout: "Hout", wol: "Wol", graan: "Graan", steen: "Steen", erts: "Erts", goud: "Goud", woestijn: "Woestijn", meer: "Meer", vulkaan: "Vulkaan", roulette: "Roulette", honing: "Honingboom", dwaalbos: "Dwaalbos", reus: "Slapende Reus", burcht: "Piratenburcht" };
 const tileOf = (id) => board?.tiles.find((t) => t.id === id);
 const canRoverGo = (t) => t && t.land && t.id !== rover.tile;
 
@@ -1423,6 +1426,8 @@ function renderTurn() {
       sub = "Het Dwaalbos gaat op pad…";
     } else if (roulette) {
       sub = "De roulettetegel draait…";
+    } else if (honey?.busy) {
+      sub = "De Honingboom knapt! De potten vliegen naar de spelers…";
     } else if (krakenActive()) {
       sub = roverSent ? "De Kraken komt…" : kraken.step === "boot" ? "Kraken: tik de boot aan die hij aanvalt" : "Dubbel! Tik een zeevak voor de Kraken aan";
     } else if (kraken?.busy) {

@@ -2,12 +2,12 @@
 // Elk scenario is een rooster van rijen (tekst): één teken per kolom, van links naar rechts.
 // Flat-top: kolommen met een oneven index liggen een halve tegel lager dan de even kolommen.
 //   . = open zee      # = land uit de mix (vast geschud per scenario)
-//   H hout  W wol  G graan  S steen  E erts  O goud  D woestijn  M meer  V vulkaan  B dwaalbos  R slapende reus  P piratenburcht  L roulettetegel  X mist
+//   H hout  W wol  G graan  S steen  E erts  O goud  D woestijn  M meer  V vulkaan  B dwaalbos  R slapende reus  P piratenburcht  L roulettetegel  N honingboom  X mist
 // Havens worden gelijkmatig langs de kust verdeeld (types in de volgorde van `harbors`, geschud);
 // nooit op of naar een misttegel. De mix moet precies evenveel tegels hebben als er # staan.
 // Uitkomst: kaarten in hetzelfde formaat als de editor (version 2).
 const Scenarios = (() => {
-  const LETTERS = { H: "hout", W: "wol", G: "graan", S: "steen", E: "erts", O: "goud", D: "woestijn", M: "meer", V: "vulkaan", B: "dwaalbos", R: "reus", P: "burcht", L: "roulette", X: "mist" };
+  const LETTERS = { H: "hout", W: "wol", G: "graan", S: "steen", E: "erts", O: "goud", D: "woestijn", M: "meer", V: "vulkaan", B: "dwaalbos", R: "reus", P: "burcht", L: "roulette", N: "honing", X: "mist" };
   const DIRS = [[0, -1], [1, -1], [1, 0], [0, 1], [-1, 1], [-1, 0]];
   const SQRT3 = Math.sqrt(3);
   const RES = ["hout", "wol", "graan", "steen", "erts"];
@@ -52,6 +52,21 @@ const Scenarios = (() => {
         ".###.",
         "#####",
         "##L##",
+        "#####",
+        "..#..",
+      ],
+      mix: { hout: 4, wol: 4, graan: 3, steen: 3, erts: 3, woestijn: 1 },
+      harbors: ["algemeen", "algemeen", "algemeen", "algemeen", ...RES],
+    },
+    {
+      id: "honingboom",
+      name: "De Honingboom",
+      description: "Het klassieke eiland met een Honingboom in het hart: hoe langer zijn getal wegblijft, hoe meer honing er te verdelen valt.",
+      seed: 53,
+      rows: [
+        ".###.",
+        "#####",
+        "##N##",
         "#####",
         "..#..",
       ],

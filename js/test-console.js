@@ -6,7 +6,7 @@
 // Gebruikt net als js/stress-test.js de variabelen van main.js en laadt daarna.
 const TestConsole = (() => {
   const NAMES = {
-    dwaalbos: "Dwaalbos", burcht: "Piratenburcht", vulkaan: "Vulkaan", roulette: "Roulette", reus: "Slapende Reus", goud: "Goud", meer: "Meer",
+    dwaalbos: "Dwaalbos", burcht: "Piratenburcht", vulkaan: "Vulkaan", roulette: "Roulette", honing: "Honingboom", reus: "Slapende Reus", goud: "Goud", meer: "Meer",
     hout: "Hout", wol: "Wol", graan: "Graan", steen: "Steen", erts: "Erts", woestijn: "Woestijn",
   };
   const BARE = new Set(["woestijn", "meer", "burcht"]); // zonder gewoon fiche
@@ -20,6 +20,8 @@ const TestConsole = (() => {
     { name: "tornado", tab: 0, info: "eerst de wolk, daarna de tocht en de kaarten", also: ["windhoos", "storm"], run: tornado },
     { name: "dwaalbos", tab: 0, info: "het bos ruilt van plek met een buurtegel", run: dwaalbos },
     { name: "roulette", tab: 0, info: "het rad draait, met een nieuw getal", also: ["rad", "wiel"], run: roulette },
+    { name: "honing", tab: 0, info: "de boom vol potten, daarna de honingknal", also: ["honingboom", "bijen"], run: () => honing(3), title: "Honingboom",
+      subs: [1, 2, 3].map((n) => ({ arg: `${n}`, info: `knal met ${n} ${n === 1 ? "pot" : "potten"}`, run: () => honing(n) })) },
     { name: "burcht", tab: 0, info: "het kanon komt omhoog en vuurt", also: ["piratenburcht", "kanon"], run: burcht },
     { name: "vulkaan", tab: 0, info: "uitbarsting op een willekeurige hoek", run: () => vulkaan(), title: "Vulkaan op hoek",
       subs: [1, 2, 3, 4, 5, 6].map((n) => ({ arg: `${n}`, info: `de rots valt op hoek ${n}`, run: () => vulkaan(n) })) },
@@ -117,6 +119,22 @@ const TestConsole = (() => {
       await spinRoulettes(t.number, 0);
       if (gameStarted && gameSerial === game) Board.setRolled($("tokens"), model, []); // er is niet echt gegooid
     }, stopRoulette);
+  }
+
+  function honing(pots) {
+    const all = model.tiles.filter(Honing.isTree);
+    if (!all.length) return "geen Honingboom op dit bord, typ eerst: tegel honing";
+    const t = all.find((o) => o.id !== Rover.tile && pays(o.id) && honeyShare(o, 1).length);
+    if (!t) return "de Honingboom kan nu niets geven (niemand woont eraan, struikrover, water of kapot)";
+    const same = all.filter((o) => o !== t && o.number === t.number).map((o) => [o.id, honey.n[o.id] ?? 0]);
+    honey.n[t.id] = pots;
+    for (const [id] of same) honey.n[id] = 0; // alleen deze boom
+    Honing.sync(model, honey.n);
+    safely(async () => {
+      await harvestHoney(t.number, 1500); // eerst de volle raten laten zien
+      for (const [id, n] of same) honey.n[id] = n;
+      Honing.sync(model, honey.n);
+    }, stopHoney);
   }
 
   function burcht() {
@@ -289,6 +307,10 @@ const TestConsole = (() => {
       Volcano.setup(model); Volcano.render($("tokens"), model);
       for (const o of changed) { delete fury.n[o.id]; delete fury.last[o.id]; fury.marks = fury.marks.filter((m) => m.from !== o.id); } // supervulkaan: telt vanaf nul
       furyShow(true);
+    }
+    if (touched.has("honing")) { // een nieuwe boom begint leeg
+      for (const o of changed) { delete honey.n[o.id]; delete honey.c[o.id]; }
+      Honing.sync(model, honey.n);
     }
     laidUntil = performance.now() + (kind === "burcht" ? 4500 : kind === "reus" ? 3400 : 600);
     Glow.setModel(model);

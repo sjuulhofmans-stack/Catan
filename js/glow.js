@@ -36,6 +36,7 @@ const Glow = (() => {
     reus:  { dance: "golf",    a: [255, 106, 61],  b: [255, 196, 138], core: [255, 240, 225], particle: "ember" },
     goud:  { dance: "spiraal", a: [255, 214, 90],  b: [255, 160, 40],  core: [255, 250, 220], particle: "mote" },
     meer:  { dance: "golf",    a: [70, 190, 255],  b: [220, 250, 255], core: [240, 252, 255], particle: "mote" },
+    honing: { dance: "spiraal", a: [255, 190, 40], b: [255, 232, 140], core: [255, 250, 225], particle: "mote" },
     roulette: { dance: "spiraal", a: [255, 205, 80], b: [255, 95, 70], core: [255, 248, 220], particle: "mote" },
     vulkaan: { dance: "golf",  a: [255, 70, 20],   b: [255, 170, 50],  core: [255, 236, 200], particle: "ember" },
   };

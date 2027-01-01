@@ -1,5 +1,5 @@
 // Demobord bij de uitleg van een tegel (uitleg.html?tegel=<id>, in een iframe van js/tile-info.js). Speelt op een klein
-// eiland de échte animaties van het spel af (dwaalbos.js, roulette.js, reus.js, burcht.js, mist.js, volcano.js, supervulkaan.js, tsunami.js, tornado.js, kraken.js), stap voor stap, steeds opnieuw.
+// eiland de échte animaties van het spel af (dwaalbos.js, roulette.js, honing.js, reus.js, burcht.js, mist.js, volcano.js, supervulkaan.js, tsunami.js, tornado.js, kraken.js), stap voor stap, steeds opnieuw.
 //
 // Nieuwe tegel? Zet hier een demo in DEMOS (en de tekst in js/tile-info.js):
 //   tiles   [q, r, terrein, getal]; "zee" = water waar een boot over kan
@@ -292,6 +292,34 @@ const UitlegDemo = (() => {
     },
   };
 
+  // Honingboom: rood (dorp) rechtsboven gooit, blauw (stad) links
+  DEMOS.honing = {
+    steps: 7,
+    tiles: [[0, 0, "honing", 9], [0, -1, "hout", 5], [1, -1, "wol", 4], [1, 0, "erts", 8], [0, 1, "steen", 10], [-1, 1, "wol", 3], [-1, 0, "hout", 11]],
+    async play(d) {
+      const t = d.tile("0,0"), red = d.corner("0,0", 5), blue = d.corner("0,0", 3), show = (n) => Honing.sync(model, { [t.id]: n });
+      const grain = async () => { d.card("graan", "0,0", red); d.card("graan", "0,0", blue); await d.wait(450); d.card("graan", "0,0", blue); await d.wait(3000); };
+      const boom = async (pots, who) => {
+        const to = who.map((v) => { const p = d.at(v); return { x: p.x + (p.x - t.center.x) * 0.28, y: p.y + (p.y - t.center.y) * 0.12 }; });
+        await d.done(Honing.harvest({ tile: t, size: model.size, pots, left: pots - who.length, to, onBurst: () => show(pots - who.length), onLand: (i) => d.card("goud", "0,0", who[i]) }));
+      };
+      show(0);
+      d.piece("dorp", d.RED, red); d.piece("stad", d.BLUE, blue);
+      await d.step("Dit is de <b>Honingboom</b>. Hij heeft een gewoon getal, hier een <b>9</b>, en geeft <b>graan</b>.", 5500);
+      d.say("Valt er een hele ronde geen 9? Dan loopt er een <b>raat</b> vol: één honingpot.");
+      show(1); await d.wait(4500);
+      d.say("Nog een ronde, nog een pot. Er passen er hoogstens <b>drie</b> in.");
+      show(2); await d.wait(2200); show(3); await d.wait(2800);
+      d.say("De <b>9</b> valt! Eerst krijgt iedereen gewoon zijn graan.");
+      await d.roll(4, 5); await grain();
+      d.clearRoll();
+      d.say("En dan <b>knapt de boom</b>. Elke speler krijgt één pot: een grondstof <b>naar keuze</b>. Ook een stad krijgt er één.");
+      await boom(3, [red, blue]); await d.wait(1200);
+      await d.step("Er waren drie potten en twee spelers. De <b>laatste pot blijft staan</b> voor de volgende keer.", 5500);
+      await d.step("Zijn er te weinig potten? Dan begint het bij wie <b>gooide</b>, en daarna met de klok mee.", 5500);
+    },
+  };
+
   // Tsunami: de zee ligt rechts; rood woont tussen twee tegels die onderlopen, blauw droog aan de andere kant (ook een 9)
   DEMOS.tsunami = {
     steps: 8, sea: 1.6,
@@ -438,10 +466,11 @@ const UitlegDemo = (() => {
   async function run(id) {
     const demo = DEMOS[id];
     if (!demo) return;
-    for (const m of [Dwaalbos, Roulette, Reus, Burcht, Volcano, Tsunami, Tornado, Kraken]) m.sound = false; // rustig lezen: geen geluid
+    for (const m of [Dwaalbos, Roulette, Honing, Reus, Burcht, Volcano, Tsunami, Tornado, Kraken]) m.sound = false; // rustig lezen: geen geluid
     lay(demo);
     Dwaalbos.init($("dwaalfx"), $("board"));
     Roulette.init($("roulettefx"), $("board"), $("tokens"));
+    Honing.init({ board: $("board"), low: $("honinglaag"), fx: $("honingfx") });
     Burcht.init({ svg: $("board"), tokenSvg: $("tokens"), canvas: $("burcht"), wreck: $("burchtkapot"), fx: $("burchtfx") });
     Reus.init({ svg: $("board"), tokenSvg: $("tokens"), napBox: $("reusnap"), armBox: $("reusarm"), fx: $("reusfx"), low: $("reuslaag") });
     Tsunami.init({ board: $("board"), tokens: $("tokens"), sand: $("tsuzand"), water: $("tsuwater"), fx: $("tsufx"), table: $("table") });
@@ -460,7 +489,7 @@ const UitlegDemo = (() => {
       $("table").classList.add("off");
       await pause(700);
       d.clearRoll();
-      Reus.stop(); Burcht.stop(); Dwaalbos.stop(); Roulette.stop(); Volcano.stop(); SuperVulkaan.stop(); Tsunami.stop(); Tornado.stop(); Kraken.reset();
+      Reus.stop(); Burcht.stop(); Dwaalbos.stop(); Roulette.stop(); Honing.stop(); Volcano.stop(); SuperVulkaan.stop(); Tsunami.stop(); Tornado.stop(); Kraken.reset();
     }
   }
   run(new URLSearchParams(location.search).get("tegel"));

@@ -4,7 +4,7 @@
 // Ook voor een spelregel (tsunami, supervulkaan, Kraken, tornado): een knop met data-info="<id>" opent het venster vanzelf (css/tile-info.css erbij laden).
 // Nieuwe tegel? Tekst hieronder in INFO, het bordje in DEMOS van js/uitleg-demo.js. Het vraagteken in de editor komt vanzelf.
 window.TileInfo = (() => {
-  const DEMO_V = 272; // cacheversie van uitleg.html: ophogen als die pagina of iets erin wijzigt
+  const DEMO_V = 274; // cacheversie van uitleg.html: ophogen als die pagina of iets erin wijzigt
   const INFO = {
     tsunami: { // geen tegel maar een spelregel: vraagteken in de instellingen (index.html)
       name: "De tsunami", img: "assets/tsunami.svg",
@@ -89,6 +89,19 @@ window.TileInfo = (() => {
         ["Niet aan het begin", "In de opbouw mag er geen dorp of stad aan. Daarna wel."],
       ],
       max: "Hoogstens 3 per kaart.",
+    },
+    honing: {
+      name: "De Honingboom", img: "assets/tiles/land/honing_1.webp",
+      lead: "Hij geeft graan en spaart honing. Hoe langer je wacht, hoe zoeter.",
+      points: [
+        ["Graan, zoals elke akker", "Valt zijn getal, dan krijgt iedereen met een dorp of stad eraan gewoon graan."],
+        ["Elke ronde een pot", "Valt zijn getal een hele ronde niet, dan loopt er een raat vol en groeit de ring om het getal. Er passen 3 potten in."],
+        ["De honingknal", "Valt zijn getal, dan knapt de boom na het graan. Elke pot is een grondstof naar keuze."],
+        ["Wie krijgt er een?", "Hoogstens één pot per speler, ook met een stad. Wie gooide is eerst, dan met de klok mee."],
+        ["Wat over is, blijft staan", "Zijn er meer potten dan spelers aan de boom, dan wacht de rest op de volgende keer."],
+        ["De struikrover", "Staat hij op de boom, dan krijgt niemand iets. De honing blijft staan en groeit gewoon door."],
+      ],
+      max: "Hoogstens 2 per kaart.",
     },
     burcht: {
       name: "De Piratenburcht", img: "assets/tiles/land/burcht_1.webp",

@@ -1634,6 +1634,12 @@ a.mm-copy-btn:not([href]) { background: #4b4643; color: #a39c97; border-color: #
 /* Roulettetegel: het draaiende rad ligt precies op de tegel (js/roulette.js zet plek en maat) */
 #roulettefx { position: absolute; display: block; pointer-events: none; }
 
+/* Honingboom (js/honing.js): per pot een volle raat op de tegel; canvassen alleen groot tijdens de honingknal */
+#honinglaag, #honingfx { position: absolute; display: block; pointer-events: none; }
+#honingfx { z-index: 6; } /* boven de stukken, onder de spelershoeken */
+.tile .honey-part { opacity: 0; pointer-events: none; transition: opacity 1.4s ease, filter 0.35s ease; }
+.tile .honey-part.on { opacity: 1; }
+
 /* ---------- Vulkaan: steentjes met de cijfers 1-6 op de hoeken (js/volcano.js) ---------- */
 #volcanofx, #superfx { z-index: 6; left: -60px; top: -60px; width: calc(100% + 120px); height: calc(100% + 120px); } /* boven de stenen, onder de spelershoeken; groter dan het scherm: het schudt mee */
 .vc-stone { pointer-events: none; }

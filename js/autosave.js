@@ -59,7 +59,7 @@ const Autosave = (() => {
       phase, turnOrder, turnIndex, turnSerial, turnNo, setupQueue, setupPos, startRolls,
       lastRoll, devTurn, shipMoveTurn, pirateTurn,
       rover: Rover.tile, pirate: Pirate.hex, kraken: Kraken.hex, giants: Reus.levels(),
-      fort: Burcht.state, fortSkip, flood, storm, fury,
+      fort: Burcht.state, fortSkip, flood, storm, fury, honey,
       barbarians: { pos: Barbarians.pos, attacks: Barbarians.attacks },
       dev: DevCards.save(), cards: Cards.save(),
       points: Object.fromEntries(gameConfig.players.map((p) => [p.seat, pointsOf(p.seat)])), // alleen voor de lijst
@@ -142,6 +142,7 @@ const Autosave = (() => {
     fortSkip = s.fortSkip ?? null;
     if (s.flood) flood = copy(s.flood); // tekenen: Tsunami.restore in startGame()
     if (s.storm) storm = copy(s.storm); // tekenen: Tornado.restore in startGame()
+    if (s.honey) honey = copy(s.honey); // tekenen: Honing.sync in startGame()
     if (s.fury) fury = copy(s.fury);    // tekenen: furyShow in startGame()
     if (merchant) Progress.renderMerchant(model, merchant, playerBySeat(merchant.seat)?.color);
     renderStartRolls();

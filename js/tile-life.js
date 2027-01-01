@@ -6,6 +6,7 @@
 //   graan:   windvlagen die als lichte golf over de akkers strijken
 //   wol:     een paar schaapjes die grazen en af en toe een stukje lopen
 //   dwaalbos: gloeiend sap dat door de wortels loopt (js/dwaalbos.js)
+//   honing:  bijen rond de boom, meer bij meer potten (js/honing.js)
 //   hout:    bij sommige bossen een zwermpje vogels dat rondjes vliegt
 // Alles in bordcoördinaten (1 = tegelstraal). Het midden van een tegel (fiche) blijft vrij.
 const TileLife = (() => {
@@ -18,14 +19,17 @@ const TileLife = (() => {
   let fishRef = null, schools = [];
   let excluded = () => false; // (tegel-id) => true: daar moet niets leven (de rover, een tegel die verhuist)
 
+  let potsOf = () => 0; // (tegel-id) => gespaarde potten van een Honingboom
+
   const rand = (a, b) => a + Math.random() * (b - a);
 
-  function init(el, boardSvg, boardModel, { skipTile } = {}) {
+  function init(el, boardSvg, boardModel, { skipTile, pots } = {}) {
     canvas = el;
     ctx = canvas.getContext("2d");
     svg = boardSvg;
     model = boardModel;
     if (skipTile) excluded = skipTile;
+    if (pots) potsOf = pots;
     window.addEventListener("resize", resize);
     canvas.width = canvas.height = 0; // pas groot bij start(): 0×0 geeft het (GPU-)geheugen vrij
   }
@@ -300,6 +304,7 @@ const TileLife = (() => {
         else if (L.kind === "goud") drawGold(L);
         else if (L.kind === "graan") drawGrain(L);
         else if (L.kind === "wol") drawSheep(L);
+        else if (L.kind === "honing") { ctx.save(); ctx.translate(L.t.center.x, L.t.center.y); ctx.scale(model.size, model.size); Honing.bees(ctx, clock, potsOf(L.t.id)); ctx.restore(); }
         else if (L.kind === "dwaalbos") { ctx.save(); ctx.translate(L.t.center.x, L.t.center.y); ctx.scale(model.size, model.size); Dwaalbos.alive(ctx, clock); ctx.restore(); }
       }
       // Vogels als laatste: ze vliegen boven alles uit
