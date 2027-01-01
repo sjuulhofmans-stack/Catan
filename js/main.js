@@ -1905,6 +1905,7 @@ function startGame() {
   if (saved) Autosave.restore(saved); // stukken, kaarten en beurt terug op hun plek
   Winner.mark(); // bewaard potje dat al een winnaar had: kroontje terug
   Stats.start(saved?.stats); // tellers op nul, of verder waar het potje was
+  if (withPhones) Profiles.add(...gameConfig.players.map((p) => p.name)); // getypte namen staan de volgende keer in de lijst
   sendDev();
   if (!withPhones) quickStart(); // testbord: startposities staan al, meteen dobbelen
   Lobby.markStarted();
@@ -3826,7 +3827,7 @@ function setConfirmHome(open) {
 }
 
 $("btn-stats").addEventListener("click", () => { setSideMenu(false); Stats.setOpen(true); });
-$("btn-menu-stats").addEventListener("click", () => Stats.setOpen(!Stats.isOpen)); // hoofdmenu: het laatste potje
+$("btn-menu-stats").addEventListener("click", () => Stats.setOpen(!Stats.isOpen)); // hoofdmenu: alle potjes of het laatste
 $("btn-home").addEventListener("click", () => {
   $("confirm-text").textContent = withPhones
     ? "Het potje wordt bewaard: kies later Verder spelen in het hoofdmenu. De telefoons worden losgekoppeld."

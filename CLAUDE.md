@@ -31,7 +31,7 @@ De uitleg per onderdeel (keuzes van de gebruiker, maten, hoe te testen, links na
 | [docs/dobbelen.md](docs/dobbelen.md) | dobbelstenen, lichtdans, gegooide tegels (`dice` `glow`) |
 | [docs/monsters.md](docs/monsters.md) | struikrover, mist, vulkaan, Dwaalbos, Slapende Reus, Kraken, Piratenburcht, roulettetegel, tsunami, tornado, supervulkaan (`rover` `mist` `volcano` `dwaalbos` `reus` `kraken` `burcht` `roulette` `tsunami` `tornado` `supervulkaan`) |
 | [docs/burchten.md](docs/burchten.md) | alles van Burchten en Barbaren: ridders, zeerover, Noormannen, voortgangskaarten, muren, metropolen, handelsgoederen (`barbarians` `barbarian-attack` `ship-leap` `pirate` `progress`) |
-| [docs/potje.md](docs/potje.md) | begin, beurten, winnen, bouwregels, boten, autosave, spelershoeken, statistieken, de laars, testbord, testconsole (`main` `rules` `autosave` `stats` `winner` `win-fx` `start-fx` `turn-fx` `boot` `test-console`) |
+| [docs/potje.md](docs/potje.md) | begin, beurten, winnen, bouwregels, boten, autosave, spelershoeken, statistieken, de laars, testbord, testconsole (`main` `rules` `autosave` `stats` `titles` `profiles` `winner` `win-fx` `start-fx` `turn-fx` `boot` `test-console`) |
 | [docs/kaarten.md](docs/kaarten.md) | grondstofkaarten, vis, visgronden, ontwikkelingskaarten, speciale kaarten, schatten (`cards` `fishgrounds` `devcards` `treasures`) |
 | [docs/telefoons.md](docs/telefoons.md) | verbinding, berichten, dobbeltelefoon, host op telefoon en computer, spookstuk (`lobby` `phone-link` `keep-awake` `controller` `host` `host-ghost`) |
 | [docs/menu.md](docs/menu.md) | menuschermen, menu op de telefoon, instellingen, muziek, updatemenu, logo (`settings` `music` `updates` `fit`) |

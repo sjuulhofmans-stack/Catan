@@ -1,0 +1,93 @@
+/* Profielen (js/profiles.js): pijltje in het naamveld, namenvenster, en de bladen "Alle potjes" en Titels in de statistieken.
+   Laadt na phone.css; maten in --m, kleuren van .mm-screen (style.css) en .st-panel (stats.css). */
+
+/* ---------- Instellingen: naamveld met lijst ---------- */
+.seat-namebox { position: relative; flex: none; }
+.seat-namebox .seat-name { display: block; box-sizing: border-box; padding-right: calc(44 * var(--m)); }
+.seat-pick {
+  position: absolute; top: 0; right: 0; bottom: 0; width: calc(38 * var(--m)); padding: 0;
+  display: grid; place-items: center;
+  color: var(--mm-text); background: #4a1f13;
+  border: 1px solid #8f6c2c; border-radius: 0 calc(6 * var(--m)) calc(6 * var(--m)) 0;
+  cursor: pointer;
+}
+.seat-pick:hover { background: #5e2a1a; }
+.seat-pick:focus-visible { outline: calc(2 * var(--m)) solid #fff3c4; outline-offset: calc(-2 * var(--m)); }
+.seat-pick svg { width: calc(18 * var(--m)); height: calc(18 * var(--m)); fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- Namenvenster ---------- */
+#screen-names .mm-dialog { width: calc(700 * var(--m)); max-width: 100%; box-sizing: border-box; }
+.pf-form { display: flex; gap: calc(10 * var(--m)); width: 100%; }
+.pf-form input {
+  flex: 1; min-width: 0; height: var(--mm-h); box-sizing: border-box; padding: 0 calc(12 * var(--m));
+  font: 600 max(16px, calc(18 * var(--m))) Cinzel, Georgia, serif;
+  color: var(--mm-text); background: var(--mm-input); border: 1px solid #8f6c2c; border-radius: calc(6 * var(--m));
+}
+.pf-form input::placeholder { color: #a48c66; }
+.pf-form input:focus { outline: none; border-color: #f0d48a; }
+.pf-form .mm-btn { flex: none; width: calc(150 * var(--m)); padding: 0; }
+.pf-names { list-style: none; margin: 0; padding: 0; width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(10 * var(--m)); }
+.pf-names li { display: flex; min-width: 0; }
+.pf-names .mm-btn { height: calc(46 * var(--m)); padding: 0 calc(8 * var(--m)); font-size: calc(15 * var(--m)); letter-spacing: 0; }
+.pf-names .pf-pick { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: calc(6 * var(--m)) 0 0 calc(6 * var(--m)); }
+.pf-names .pf-pick.seated { border-left: calc(8 * var(--m)) solid var(--c); }
+.pf-names .pf-del { flex: none; min-width: calc(36 * var(--m)); border-left: 0; border-radius: 0 calc(6 * var(--m)) calc(6 * var(--m)) 0; font-size: calc(17 * var(--m)); }
+#names-empty[hidden] { display: none; }
+
+/* ---------- Statistieken: laatste potje of alle potjes (alleen in het hoofdmenu) ---------- */
+.st-scope { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: calc(8 * var(--m)); }
+.st-scope[hidden] { display: none; }
+.st-scope button { height: calc(40 * var(--m)); padding: 0; background: #4a1f13; border: calc(2 * var(--m)) solid var(--line); border-radius: calc(6 * var(--m)); font-weight: 700; font-size: calc(15 * var(--m)); }
+.st-scope button:hover { background: #5e2a1a; }
+.st-scope button[aria-pressed="true"] { background: #d9b25a; color: #2a140a; }
+
+/* Titels: per speler een plaquette */
+.tt-list { flex: 1; display: flex; flex-direction: column; justify-content: space-around; gap: calc(8 * var(--m)); }
+.tt-list > div { display: grid; grid-template-columns: calc(54 * var(--m)) 1fr; column-gap: calc(12 * var(--m)); align-items: center; }
+.tt-list svg { grid-row: 1 / 4; width: 100%; }
+.tt-list .st-name { font-size: calc(15 * var(--m)); }
+.tt-list b { font: 800 calc(22 * var(--m)) / 1.2 Cinzel, Georgia, serif; color: var(--gold); }
+.tt-list p { margin: 0; font-size: calc(15 * var(--m)); color: var(--text); }
+
+.pf-rank { grid-template-columns: 2.5fr repeat(4, 1fr); row-gap: calc(7 * var(--m)); font-size: calc(17 * var(--m)); }
+.pf-rank small { font-size: calc(12.5 * var(--m)); }
+.st-panel .pf-open { padding: calc(5 * var(--m)) 0; background: none; border: 0; font: inherit; color: inherit; text-align: left; }
+.pf-open:hover .st-name span { text-decoration: underline; }
+.pf-note { margin: 0; font-size: calc(13.5 * var(--m)); color: var(--dim); }
+.pf-head { flex: none; display: grid; grid-template-columns: calc(44 * var(--m)) 1fr calc(44 * var(--m)); align-items: center; }
+.pf-head .st-name { justify-content: center; font: 800 calc(22 * var(--m)) / 1.2 Cinzel, Georgia, serif; }
+.st-panel .pf-step { height: calc(42 * var(--m)); padding: 0; font-size: calc(24 * var(--m)); line-height: 1; background: #4a1f13; border: calc(2 * var(--m)) solid var(--line); border-radius: calc(6 * var(--m)); }
+.st-panel .pf-step:disabled { background: #3d3733; color: #8d837a; border-color: #5a524c; cursor: default; }
+.pf-titles { flex: 1; display: flex; flex-direction: column; justify-content: space-evenly; gap: calc(3 * var(--m)); }
+.pf-titles div { display: flex; justify-content: space-between; }
+.pf-titles b { font-weight: 600; }
+.pf-titles span { color: var(--gold); font-weight: 700; }
+.pf-records { flex: 1; display: flex; flex-direction: column; justify-content: space-evenly; gap: calc(4 * var(--m)); }
+.pf-records div { display: grid; grid-template-columns: 1fr auto; column-gap: calc(10 * var(--m)); align-items: baseline; }
+.pf-records small, .pf-records em { font: 400 calc(13 * var(--m)) / 1.3 system-ui, sans-serif; color: var(--dim); }
+.pf-records small { grid-area: 1 / 1; } .pf-records em { grid-area: 1 / 2; text-align: right; }
+.pf-records b { font: 800 calc(17 * var(--m)) / 1.3 Cinzel, Georgia, serif; color: var(--gold); text-align: right; }
+
+/* ---------- Telefoon ---------- */
+@media (max-aspect-ratio: 4/5) and (max-width: 600px) {
+  #screen-names .mm-dialog { width: 100%; }
+  .pf-names { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(8 * var(--m)); }
+  .pf-form .mm-btn { width: calc(90 * var(--m)); }
+}
+@media (max-height: 500px) and (min-aspect-ratio: 4/5) {
+  .seat:has(.seat-x) .seat-namebox { width: calc(100% - 38 * var(--m)); }
+  .seat:has(.seat-x) .seat-name { width: 100%; }
+  #screen-names .mm-dialog { width: calc(620 * var(--m)); }
+  .pf-names { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: calc(6 * var(--m)); }
+  .pf-names .mm-btn { height: calc(38 * var(--m)); font-size: calc(13 * var(--m)); }
+  .tt-list { display: grid; grid-template-columns: 1fr 1fr; }
+  .st-scope { position: absolute; top: calc(10 * var(--m)); left: calc(210 * var(--m)); width: calc(300 * var(--m)); }
+  .pf-head { flex: 0 0 calc(150 * var(--m)); align-self: center; }
+  .pf-head .st-name { grid-area: 1 / 1 / 2 / 4; margin-bottom: calc(8 * var(--m)); font-size: calc(16 * var(--m)); } .pf-step { grid-row: 2; } .pf-step:last-child { grid-column: 3; }
+  .pf-records { display: grid; grid-template-columns: 1fr 1fr; column-gap: calc(26 * var(--m)); }
+  .pf-rank { row-gap: 0; font-size: calc(14 * var(--m)); line-height: 1.2; }
+  .pf-rank .st-tot { font-size: calc(14 * var(--m)); line-height: 1.2; }
+  .pf-rank small { font-size: calc(12 * var(--m)); }
+  .st-panel .pf-open { padding: calc(1 * var(--m)) 0; }
+  .pf-note { flex: 0 0 calc(150 * var(--m)); align-self: center; }
+}

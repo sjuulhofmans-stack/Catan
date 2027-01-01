@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="css/cities.css?v=165">
   <link rel="stylesheet" href="css/updates.css?v=186">
   <link rel="stylesheet" href="css/autosave.css?v=220">
-  <link rel="stylesheet" href="css/stats.css?v=220">
+  <link rel="stylesheet" href="css/stats.css?v=273">
   <link rel="stylesheet" href="css/side-menu.css?v=223">
   <link rel="stylesheet" href="css/winner.css?v=224">
   <link rel="stylesheet" href="css/ship-leap.css?v=236">
@@ -22,6 +22,7 @@
   <link rel="stylesheet" href="css/tile-info.css?v=269">
   <link rel="stylesheet" href="css/test-console.css?v=264">
   <link rel="stylesheet" href="css/phone.css?v=272">
+  <link rel="stylesheet" href="css/profiles.css?v=273">
 </head>
 <body>
   <canvas id="sea" aria-hidden="true"></canvas>
@@ -283,6 +284,20 @@
     </div>
   </section>
 
+  <!-- Namen (js/profiles.js): kies een vaste speler voor deze plek -->
+  <section id="screen-names" class="screen mm-screen mm-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="names-title">
+    <div class="mm-panel mm-dialog">
+      <h2 id="names-title">Wie zit hier?</h2>
+      <ul id="names-list" class="pf-names"></ul>
+      <p id="names-empty" class="mm-small">Nog geen namen. Voeg hieronder de eerste toe.</p>
+      <form id="names-form" class="pf-form" autocomplete="off">
+        <input id="names-new" type="text" maxlength="16" placeholder="Nieuwe naam" aria-label="Nieuwe naam">
+        <button id="names-add" type="submit" class="mm-btn pri" disabled>Erbij</button>
+      </form>
+      <div class="mm-foot"><button id="names-close" type="button" class="mm-btn">Terug</button></div>
+    </div>
+  </section>
+
   <!-- Ontwikkelingskaarten (js/devcards.js): venster boven de instellingen -->
   <section id="screen-devcards" class="screen mm-screen mm-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="dev-title">
     <div class="mm-panel mm-dialog">
@@ -440,6 +455,11 @@
         <h2>Statistieken</h2><small></small>
         <button id="stats-close" type="button" aria-label="Statistieken sluiten"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M4 4 16 16M16 4 4 16"/></svg></button>
       </div>
+      <!-- Alleen in het hoofdmenu: alle potjes (js/profiles.js) of het laatste -->
+      <div class="st-scope" hidden>
+        <button type="button" data-scope="alle">Alle potjes</button>
+        <button type="button" data-scope="potje">Laatste potje</button>
+      </div>
       <div class="st-tabs"></div>
       <div class="st-body"></div>
     </aside>
@@ -471,7 +491,9 @@
   <script src="js/lobby.js?v=243"></script>
   <script src="js/keep-awake.js?v=243"></script>
   <script src="js/tile-info.js?v=272"></script>
-  <script src="js/settings.js?v=272"></script>
+  <script src="js/settings.js?v=273"></script>
+  <script src="js/titles.js?v=273"></script>
+  <script src="js/profiles.js?v=273"></script>
   <script src="js/dice.js?v=245"></script>
   <script src="js/start-fx.js?v=134"></script>
   <script src="js/music.js?v=245"></script>
@@ -487,15 +509,15 @@
   <script src="js/supervulkaan.js?v=266"></script>
   <script src="js/tsunami.js?v=253"></script>
   <script src="js/tornado.js?v=272"></script>
-  <script src="js/stats.js?v=250"></script>
+  <script src="js/stats.js?v=273"></script>
   <script src="js/win-fx.js?v=224"></script>
   <script src="js/boot.js?v=237"></script>
   <script src="js/rules.js?v=270"></script>
   <script src="js/pieces.js?v=254"></script>
-  <script src="js/main.js?v=272"></script>
-  <script src="js/winner.js?v=264"></script>
-  <script src="js/autosave.js?v=272"></script>
-  <script src="js/updates-data.js?v=272"></script>
+  <script src="js/main.js?v=273"></script>
+  <script src="js/winner.js?v=273"></script>
+  <script src="js/autosave.js?v=273"></script>
+  <script src="js/updates-data.js?v=273"></script>
   <script src="js/updates.js?v=186"></script>
   <script src="js/stress-test.js?v=272"></script>
   <script src="js/test-console.js?v=272"></script>

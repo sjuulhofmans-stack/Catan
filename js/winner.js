@@ -58,7 +58,7 @@ const Winner = (() => {
     track();
     // Misklik: in dezelfde beurt met Terug weer onder het doel, dan telt de overwinning niet
     // (een winnaar uit de testconsole telt nooit)
-    if (winner?.step === "klaar" && (winner.test || (winner.turn === turnSerial && pointsOf(winner.seat) < goalOf(winner.seat)))) { winner = null; mark(); broadcastState(); }
+    if (winner?.step === "klaar" && (winner.test || (winner.turn === turnSerial && pointsOf(winner.seat) < goalOf(winner.seat)))) { if (!winner.test && Autosave.started) Profiles.drop(Autosave.started); winner = null; mark(); broadcastState(); }
     const now = performance.now(), key = `${turnSerial} ${pointsOf(curSeat())} ${buildHistory.length} ${laars}`;
     const calm = due() && boardCalm() && !knightPending && !plunderPending && !Barbarians.busy;
     if (!calm || key !== seen) { quietSince = calm ? now : 0; seen = key; return; }
@@ -87,6 +87,9 @@ const Winner = (() => {
     stopTimer();
     setSideMenu(false);
     show();
+    if (!seat && Autosave.started) { // uitslag bij de profielen (niet op het testbord); na show(), dan is de laatste beurt geteld
+      try { Profiles.record(Stats.result(Autosave.started, p.seat)); } catch (err) { console.warn("Uitslag niet bewaard:", err); }
+    }
     try {
       WinFx.play({ name: p.name, color: p.color, top: p.seat[0] === "t", where: spots,
         onScore: () => panelOf(p.seat)?.querySelector(".pc-hex")?.animate([{ transform: "none" }, { transform: "scale(1.35)", offset: 0.35 }, { transform: "none" }], { duration: 500, easing: "ease-out" }),
@@ -120,7 +123,7 @@ const Winner = (() => {
     mark();
     if (gameStarted) broadcastState();
   }
-  // action: "stats" (tab = blad 0-4, zonder tab open/dicht), "bord", "kroon" of "verder"
+  // action: "stats" (tab = blad 0-5, zonder tab open/dicht), "bord", "kroon" of "verder"
   function act(action, tab) {
     if (!winBusy() || winner.step === "anim") return;
     if (action === "stats") {

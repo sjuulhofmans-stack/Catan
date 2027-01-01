@@ -115,6 +115,17 @@ const Settings = (() => {
     render();
   }
 
+  // Naam uit de lijst (js/profiles.js); zit die naam al op een andere plek, dan wisselen de namen (net als bij de kleuren)
+  function pickName(seatId) {
+    const seated = SEATS.filter((s) => state.seats[s.id].active).map((s) => ({ name: state.seats[s.id].name, hex: colorById(state.seats[s.id].color).hex }));
+    Profiles.openPicker(`Wie zit er ${SEATS.find((s) => s.id === seatId).label.toLowerCase()}?`, seated, (name) => {
+      const other = SEATS.find((s) => s.id !== seatId && Profiles.same(state.seats[s.id].name, name));
+      if (other) state.seats[other.id].name = state.seats[seatId].name;
+      state.seats[seatId].name = name;
+      render();
+    }, state.seats[seatId].name);
+  }
+
   // ---------- Weergave ----------
   function escapeHtml(text) {
     return text.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
@@ -136,7 +147,10 @@ const Settings = (() => {
       el.innerHTML = `
         <div class="seat-head"><span class="seat-pos">${seat.label}</span>${empty}</div>
         ${s.active ? `
-          <input class="seat-name" type="text" maxlength="16" placeholder="Naam (${color.label})" value="${escapeHtml(s.name)}" aria-label="Naam ${seat.label.toLowerCase()}">
+          <div class="seat-namebox">
+            <input class="seat-name" type="text" maxlength="16" placeholder="Naam (${color.label})" value="${escapeHtml(s.name)}" aria-label="Naam ${seat.label.toLowerCase()}">
+            <button type="button" class="seat-pick" data-action="names" title="Kies uit de namen" aria-label="Kies een naam voor ${seat.label.toLowerCase()}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></button>
+          </div>
           <div class="seat-foot">
             <div class="swatches">
               ${COLORS.map((c) => `<button type="button" class="swatch${c.id === s.color ? " selected" : ""}"
@@ -209,6 +223,7 @@ const Settings = (() => {
       const colorId = e.target.closest("[data-color]")?.dataset.color;
       if (action === "sit") sitAt(seatId);
       if (action === "empty") makeEmpty(seatId);
+      if (action === "names") pickName(seatId);
       if (colorId) setColor(seatId, colorId);
     });
     map.addEventListener("change", (e) => {

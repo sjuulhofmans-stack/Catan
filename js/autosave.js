@@ -261,6 +261,6 @@ const Autosave = (() => {
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") setOpen(false); });
   renderButton();
 
-  const api = { begin, end, cancel, layTiles, restore, layCards, tick, list, calm, room: null };
+  const api = { begin, end, cancel, layTiles, restore, layCards, tick, list, calm, room: null, get started() { return game?.started ?? null; } }; // started: kenmerk van dit potje, null op het testbord
   return api;
 })();

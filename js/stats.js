@@ -1,7 +1,8 @@
-// Statistieken: het bord telt mee tijdens het spel, de knop in het zijmenu opent een kolom met vijf bladen
-// (Dobbel, Kaarten, Stelen, Bouwen, Tijd). Gekozen: optie 2 "Bladen", zie css/stats.css.
+// Statistieken: het bord telt mee tijdens het spel, de knop in het zijmenu opent een kolom met zes bladen
+// (Dobbel, Kaarten, Stelen, Bouwen, Tijd, Titels). Gekozen: optie 2 "Bladen", zie css/stats.css.
 //
-// In het hoofdmenu (zelfde knop) toont de kolom het laatst bewaarde potje: view() leest dan de autosave in plaats van het bord.
+// In het hoofdmenu (zelfde knop) kies je bovenaan: "Alle potjes" (scope "alle", bladen uit js/profiles.js) of het laatst
+// bewaarde potje: view() leest dan de autosave in plaats van het bord.
 //
 // Tellen: main.js roept roll/gains/missed/moved/stolen/boat aan; sync() (vanuit broadcastState) ziet zelf wanneer
 // een beurt begint en eindigt. Wat al op het bord staat (punten, stukken, kaarten) wordt pas bij het tekenen gelezen.
@@ -11,7 +12,7 @@ const Stats = (() => {
   const RES = ["hout", "wol", "graan", "steen", "erts"];
   const EXTRA = ["goud", "papier", "doeken", "munten", "vis"]; // kolom pas als er zo'n kaart gevallen is
   const LABEL = { goud: "naar keuze", vis: "vis" };
-  const TABS = ["Dobbel", "Kaarten", "Stelen", "Bouwen", "Tijd"];
+  const TABS = ["Dobbel", "Kaarten", "Stelen", "Bouwen", "Tijd", "Titels"];
   // rolls: [stoel, rood, geel, gebeurtenis]; stolen: dief -> { slachtoffer: n }; time: stoel -> [ms samen, beurten, langste ms]
   const fresh = () => ({ rolls: [], cards: {}, missed: {}, stolen: {}, rover: 0, pirate: 0, boats: 0, time: {} });
   let D = fresh();
@@ -19,7 +20,7 @@ const Stats = (() => {
   let run = null;         // lopende beurt: { key, seat, from }
   let counted = null;     // beurt die al meegeteld is (een winnaar onderbreekt hem, daarna kan hij verdergaan)
   let api = null;
-  let tab = 0, isOpen = false, timer = null, shown = "", old = {}, oldTab = -1;
+  let tab = 0, scope = "potje", allTab = 0, isOpen = false, timer = null, shown = "", old = {}, oldTab = -1;
 
   // ---------- Tellen ----------
   const add = (o, k, n = 1) => { o[k] = (o[k] ?? 0) + n; };
@@ -54,7 +55,7 @@ const Stats = (() => {
   function view() {
     if (gameStarted) {
       const dev = DevCards.info();
-      return { live: true, D, run, bb: isBB(), players: gameConfig.players, builds: [...builds.values()], knights: [...knights.values()],
+      return { live: true, done: Boolean(winner), map: boardMap?.name || "", D, run, bb: isBB(), players: gameConfig.players, builds: [...builds.values()], knights: [...knights.values()],
         improvements: [...improvements.values()], metros, attacks: Barbarians.attacks, points: pointsOf,
         found: Treasures.list.filter((t) => t.found).length,
         played: (id) => dev.filter((c) => !id || c.id === id).reduce((a, c) => a + c.total - c.left, 0) };
@@ -62,7 +63,8 @@ const Stats = (() => {
     const g = Autosave.list().find((x) => x.now.stats);
     if (!g) return null;
     const s = g.now, d = s.dev ?? {}, cfg = g.base.config;
-    return { live: false, savedAt: g.savedAt, D: { ...fresh(), ...s.stats }, run: null, bb: cfg.expansion === "bb", players: cfg.players,
+    return { live: false, done: Boolean(s.winner) || Profiles.has(g.started), // tijdens de kroning wordt het potje niet bewaard, de uitslag wel
+      savedAt: g.savedAt, D: { ...fresh(), ...s.stats }, run: null, bb: cfg.expansion === "bb", players: cfg.players,
       builds: s.builds.map((x) => x[1]), knights: s.knights.map((x) => x[1]), improvements: s.improvements.map((x) => x[1]), metros: s.metros,
       attacks: s.barbarians.attacks, points: (seat) => s.points[seat] ?? 0, found: s.treasures.list.filter((t) => t.found).length,
       played: (id) => (d.active ? Object.keys(d.total).filter((k) => !id || k === id).reduce((a, k) => a + d.total[k] - (d.deck[k] ?? 0), 0) : 0) };
@@ -142,14 +144,41 @@ const Stats = (() => {
         + section("Langste beurt", "minuten", bars("", (s) => Math.max(t(s)[2], live(s)), clock), "grow")
         + section("Totaal aan de beurt", "minuten", bars("", (s) => t(s)[0] + live(s), clock));
     },
+    function titels(g) {
+      const list = Titles.assign(g);
+      if (!list) return '<p class="st-empty">De titels komen na een paar rondes</p>';
+      return section("Prijsuitreiking", g.done ? "einduitslag" : "tussenstand", `<div class="tt-list">${each((p) => {
+        const t = list.get(p.seat);
+        return `<div>${medal(p.color)}${name(p)}<b>${esc(t.name)}</b><p>${esc(t.text)}</p></div>`;
+      })}</div>`, "grow");
+    },
   ];
+  // Gouden medaille aan een lint in de spelerskleur
+  const medal = (c) => `<svg viewBox="0 0 54 66" aria-hidden="true"><path d="M12 2h12l8 26-10 6zM42 2H30l-8 26 10 6z" fill="${c}" stroke="#1e0c07" stroke-width="2" stroke-linejoin="round"/><circle cx="27" cy="44" r="18" fill="#d9a63a" stroke="#1e0c07" stroke-width="2"/><circle cx="27" cy="44" r="13" fill="none" stroke="#8a5e17" stroke-width="2"/><path d="M27 35l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1-5.4-3-5.4 3 1.1-6.1-4.5-4.2 6.1-.8z" fill="#fff0ac"/></svg>`;
+
+  // Uitslag van het potje dat nu gewonnen is, voor de profielen (js/profiles.js)
+  function result(id, winnerSeat) {
+    const g = V = view(), { D } = g, titles = Titles.assign(g);
+    return { id, at: Date.now(), bb: g.bb, goal: gameConfig.targetPoints, map: g.map, rolls: D.rolls.length, ms: Object.values(D.time).reduce((a, t) => a + t[0], 0),
+      players: g.players.map((p) => ({ name: p.name, color: p.color, win: p.seat === winnerSeat, points: g.points(p.seat), cards: total(D.cards[p.seat]), stole: total(D.stolen[p.seat]),
+        robbed: g.players.reduce((n, o) => n + (D.stolen[o.seat]?.[p.seat] ?? 0), 0), missed: D.missed[p.seat] ?? 0, sevens: D.rolls.filter((r) => r[0] === p.seat && r[1] + r[2] === 7).length,
+        ms: D.time[p.seat]?.[0] ?? 0, turns: D.time[p.seat]?.[1] ?? 0, title: titles?.get(p.seat).id ?? null })) };
+  }
 
   const el = document.getElementById("stats"), body = el.querySelector(".st-body"), info = el.querySelector(".st-top small");
   const tabs = el.querySelector(".st-tabs");
-  tabs.innerHTML = TABS.map((t, i) => `<button type="button" data-tab="${i}">${t}</button>`).join("");
+  const scopes = el.querySelector(".st-scope");
+  const all = () => scope === "alle" && !gameStarted;
+  function renderTabs() {
+    const names = all() ? Profiles.TABS : TABS, now = all() ? allTab : tab;
+    tabs.innerHTML = names.map((t, i) => `<button type="button" data-tab="${i}" aria-pressed="${i === now}">${t}</button>`).join("");
+    scopes.hidden = gameStarted;
+    for (const b of scopes.children) b.setAttribute("aria-pressed", String(b.dataset.scope === scope));
+  }
 
   function render() {
     if (!isOpen) return;
+    if (all()) { info.textContent = ""; shown = ""; oldTab = -1; body.innerHTML = Profiles.page(allTab); return; }
     V = view();
     if (!V) { info.textContent = ""; shown = ""; body.innerHTML = '<p class="st-empty">Nog geen potje gespeeld</p>'; return; }
     const { D, run } = V;
@@ -170,8 +199,8 @@ const Stats = (() => {
   }
 
   function setTab(i) {
-    tab = i;
-    for (const b of tabs.children) b.setAttribute("aria-pressed", String(Number(b.dataset.tab) === i));
+    if (all()) allTab = i; else tab = i;
+    renderTabs();
     render();
     api?.onChange?.();
   }
@@ -182,17 +211,23 @@ const Stats = (() => {
     isOpen = on;
     el.classList.toggle("open", on);
     clearInterval(timer);
-    if (on) { shown = ""; oldTab = -1; render(); if (gameStarted) timer = setInterval(render, 500); }
+    if (on) {
+      if (!gameStarted) scope = Profiles.any ? "alle" : "potje";
+      shown = ""; oldTab = -1; renderTabs(); render();
+    }
+    if (on) { if (gameStarted) timer = setInterval(render, 500);
+    }
     api?.onChange?.();
   }
   tabs.addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (b) { setTab(Number(b.dataset.tab)); b.blur(); } }); // blur: spatie blijft de dobbelknop
+  scopes.addEventListener("click", (e) => { const b = e.target.closest("[data-scope]"); if (b) { scope = b.dataset.scope; shown = ""; oldTab = -1; renderTabs(); render(); } });
+  body.addEventListener("click", (e) => { if (all() && Profiles.click(e.target)) setTab(1); });
   document.getElementById("stats-close").addEventListener("click", (e) => { e.currentTarget.blur(); setOpen(false); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") setOpen(false); });
   // Hoofdmenu: ernaast klikken sluit (tijdens het spel blijft hij open)
   document.addEventListener("pointerdown", (e) => { if (isOpen && !gameStarted && !el.contains(e.target) && e.target.id !== "btn-menu-stats") setOpen(false); });
-  setTab(0);
 
   // onChange: open, dicht of een ander blad (js/winner.js meldt het aan de host)
-  api = { start, save, roll, gains, missed, moved, stolen, boat, sync, setOpen, setTab, TABS, onChange: null, get tab() { return tab; }, get isOpen() { return isOpen; } };
+  api = { start, save, roll, gains, missed, moved, stolen, boat, sync, result, setOpen, setTab, TABS, onChange: null, get tab() { return tab; }, get isOpen() { return isOpen; } };
   return api;
 })();
