@@ -1800,6 +1800,23 @@ window.board = model; // handig om in de console te bekijken
 Boats.init($("boats"), $("board"), model);
 SeaLife.init($("sealife"), $("board"), model);
 MenuSea.start(); // bootjes en zeedieren achter de menuschermen (js/menu-sea.js)
+
+// Openen: eerst de zee met de eilandjes, dan pas het startmenu (body.menu-wait in index.html). Wacht op alles wat het
+// menu nog laat verschuiven: de knop Verder spelen (autosave.js), het logo, het lettertype en het passend maken (fit.js).
+// Hapert het internet, dan komt het menu na 4 s toch.
+(async function menuIntro() {
+  const wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), frame = () => new Promise((ok) => requestAnimationFrame(ok));
+  const loaded = new Promise((ok) => (document.readyState === "complete" ? ok() : addEventListener("load", ok, { once: true })));
+  const ready = async () => {
+    await loaded;
+    await document.fonts?.ready;
+    await frame(); await frame(); // fit.js meet in het volgende beeldje
+    await MenuSea.ready;
+    await wait(900); // de eilandjes komen eerst op
+  };
+  await Promise.race([ready().catch(() => {}), wait(4000)]);
+  document.body.classList.remove("menu-wait");
+})();
 Dwaalbos.init($("dwaalfx"), $("board"));
 Roulette.init($("roulettefx"), $("board"), $("tokens"));
 Honing.init({ board: $("board"), low: $("honinglaag"), fx: $("honingfx") });

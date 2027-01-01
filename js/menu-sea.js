@@ -146,7 +146,7 @@ const MenuSea = (() => {
     };
   }
 
-  let on = false, sizing = 0;
+  let on = false, sizing = 0, ready = null;
   function start() {
     addShips();
     on = true; serial++;
@@ -159,7 +159,13 @@ const MenuSea = (() => {
     SeaLife.start(scene("menu-life"));
     TileLife.stop();
     TileLife.start(scene("menu-tile-life"));
-    el().classList.add("on");
+    // Pas opkomen als de tegels geladen zijn, anders ploppen ze een voor een in beeld
+    const mine = serial;
+    ready = Promise.all([...$("menu-tiles").querySelectorAll("image")].map((t) => {
+      const img = new Image();
+      img.src = t.getAttribute("href");
+      return img.decode().catch(() => {});
+    })).then(() => { if (mine === serial) el().classList.add("on"); });
     plan(FIRST);
   }
 
@@ -189,5 +195,5 @@ const MenuSea = (() => {
     setTimeout(() => { if (!on) clear(); }, 900); // onzichtbaar: geen lagen laten staan tijdens het spel
   }
 
-  return { start, fade, event }; // event("tornado" | "tsunami") = nu laten zien (testen)
+  return { start, fade, event, get ready() { return ready; } }; // ready = de eilandjes komen op; event("tornado" | "tsunami") = nu laten zien (testen)
 })();

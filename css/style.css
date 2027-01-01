@@ -104,7 +104,9 @@ body.sea-fallback { background: radial-gradient(ellipse at center, #0b3a52 0%, #
 
 .screen.no-fade { transition: none; }
 
-#screen-menu { animation: fade-in 1.5s ease both; }
+/* Startmenu: onzichtbaar tot alles er staat en de eilandjes er liggen (menuIntro in main.js), dus er verspringt niets */
+#screen-menu:not(.no-fade) { transition-duration: 1.2s; }
+body.menu-wait #screen-menu { opacity: 0; visibility: hidden; transition: none; }
 
 .title {
   margin: 0;
