@@ -1,6 +1,6 @@
 # Samenwerken: De Draak van Gennep
 
-Gebruikerswens 2027-01-01: een scenario waarin je samen speelt. Eerst dit ene, na het proefpotje meer. De draken en het vuur zijn echt getekend (zie Draken); alleen het einde is nog eenvoudig.
+Gebruikerswens 2027-01-01: een scenario waarin je samen speelt. Eerst dit ene, na het proefpotje meer. De draken en het vuur zijn echt getekend (zie Draken); alleen het einde is nog eenvoudig. Daarvoor liggen acht varianten klaar (A t/m D gewonnen, E t/m H verloren), nog geen keuze gemaakt: https://claude.ai/artifact/PoXTipWQp42WG2YLUDtsdV
 
 ## Regels (keuzes van de gebruiker)
 - 3 of 4 spelers, winnen of verliezen samen. Geen punten, geen held.
