@@ -69,9 +69,13 @@
 .pf-records b { font: 800 calc(17 * var(--m)) / 1.3 Cinzel, Georgia, serif; color: var(--gold); text-align: right; }
 
 /* ---------- Groep (js/group.js): knop naast de titel van de statistieken, en het venster ---------- */
-.st-group { display: none; }
-.st-panel.st-all .st-group:not([hidden]) { display: block; width: auto; padding: 0 calc(12 * var(--m)); font-weight: 700; font-size: calc(14 * var(--m)); white-space: nowrap; }
-.st-all .st-top small { display: none; }
+.st-top .st-group { display: none; }
+/* Hoofdmenu: titel met daaronder het potje, rechts de knop; op beide tabbladen precies gelijk */
+.st-menu .st-top { display: grid; grid-template-columns: 1fr auto auto; row-gap: calc(3 * var(--m)); }
+.st-menu .st-top h2 { align-self: end; }
+.st-menu .st-top small { grid-area: 2 / 1; line-height: 1; }
+.st-menu .st-top button { grid-row: 1 / 3; }
+.st-panel.st-menu .st-group:not([hidden]) { display: block; width: auto; padding: 0 calc(12 * var(--m)); font-weight: 700; font-size: calc(14 * var(--m)); white-space: nowrap; }
 .st-group[data-state]::before { content: ""; display: inline-block; width: calc(9 * var(--m)); height: calc(9 * var(--m)); margin-right: calc(7 * var(--m)); border-radius: 50%; background: #a48d68; }
 .st-group[data-state="goed"]::before { background: #7ccf5f; }
 .st-group[data-state="fout"]::before { background: #ff6a4d; }

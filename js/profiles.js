@@ -134,10 +134,10 @@ const Profiles = (() => {
   const empty = (text) => `<p class="st-empty">${text}</p>`;
 
   const PAGES = [
-    function ranglijst(rows, games) {
+    function ranglijst(rows) {
       const played = rows.filter((r) => r.n), rest = played.length - MAX_ROWS;
       if (!played.length) return empty("Kies bij Nieuw spel jullie namen.<br>Na het eerste uitgespeelde potje staat hier de ranglijst.");
-      return section("Ranglijst", `${games.length} ${games.length === 1 ? "potje" : "potjes"}`, `<div class="st-tb pf-rank"><span></span><small>gewonnen</small><small>gespeeld</small><small>winst</small><small>punten</small>${played.slice(0, MAX_ROWS).map((r) =>
+      return section("Ranglijst", "", `<div class="st-tb pf-rank"><span></span><small>gewonnen</small><small>gespeeld</small><small>winst</small><small>punten</small>${played.slice(0, MAX_ROWS).map((r) =>
         `<button type="button" class="pf-open" data-name="${esc(r.name)}" title="Bekijk ${esc(r.name)}">${tag(r.name, r.color)}</button><span class="st-tot">${r.wins}</span><span>${r.n}</span><span>${Math.round(r.rate * 100)}%</span><span>${dec(r.points)}</span>`).join("")}</div>`)
         + `<p class="pf-note">${rest > 0 ? `En nog ${rest} ${rest === 1 ? "speler" : "spelers"}, zie het blad Speler. ` : ""}Punten zijn gemiddeld per potje. Alleen potjes met een winnaar tellen mee.</p>`;
     },
@@ -234,6 +234,7 @@ const Profiles = (() => {
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && ask) close(); });
 
   Object.assign(api, { TABS, page, click, add, remove, record, drop, openPicker, has: (id) => load().games.some((g) => g.id === id), same: (a, b) => norm(a) === norm(b), any: () => load().games.length > 0,
+    summary: () => { const n = load().games.length; return n ? `${n} ${n === 1 ? "potje" : "potjes"} samen` : "Nog geen potjes"; }, // onder de titel
     join, leave, sent, replace, out: () => load().out });
   Object.defineProperty(api, "code", { get: code });
   return api;

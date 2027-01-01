@@ -173,13 +173,13 @@ const Stats = (() => {
     const names = all() ? Profiles.TABS : TABS, now = all() ? allTab : tab;
     tabs.innerHTML = names.map((t, i) => `<button type="button" data-tab="${i}" aria-pressed="${i === now}">${t}</button>`).join("");
     scopes.hidden = gameStarted;
-    el.classList.toggle("st-all", all()); // knop van de groep (js/group.js)
+    el.classList.toggle("st-menu", !gameStarted); // knop van de groep (js/group.js)
     for (const b of scopes.children) b.setAttribute("aria-pressed", String(b.dataset.scope === scope));
   }
 
   function render() {
     if (!isOpen) return;
-    if (all()) { info.textContent = ""; shown = ""; oldTab = -1; body.innerHTML = Profiles.page(allTab); return; }
+    if (all()) { info.textContent = Profiles.summary(); shown = ""; oldTab = -1; body.innerHTML = Profiles.page(allTab); return; }
     V = view();
     if (!V) { info.textContent = ""; shown = ""; body.innerHTML = '<p class="st-empty">Nog geen potje gespeeld</p>'; return; }
     const { D, run } = V;
