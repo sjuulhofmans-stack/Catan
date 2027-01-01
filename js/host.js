@@ -3,6 +3,7 @@
 // Het bord (index.html) is de baas: het krijgt "build"/"remove"/"undo" en stuurt "builds" terug.
 //   bord -> host: welcome, full, board (tegels, hoekpunten, randen, spelers), builds, state
 //   host -> bord: build { kind, id, seat }, remove { id }, undo, rover { id } (na een 7, na bevestigen),
+//                 attack (samenwerken: 1 treffer op de draak),
 //                 dev { card } (ontwikkelingskaart voor de speler aan de beurt),
 //                 move { from, to } (boot verzetten: rand-ids; max. 1 per beurt, alleen een boot aan het open einde)
 //   board.edges: coast = kustrand (straat of boot), sea = rand in open zee (alleen boot); board.vertices: sea = in zee
@@ -142,6 +143,8 @@ function onMessage(msg) {
       roulette = Boolean(msg.roulette);
       honey = msg.honey || null;
       storm = msg.storm || null;   // tornado: { tiles, busy }
+      draak = msg.draak || null;   // samenwerken: De Draak van Gennep
+      document.body.classList.toggle("coop", Boolean(draak));
       flood = msg.flood || null;   // tsunami: { step, tiles, left, silt, busy }
       fury = msg.fury || null;     // supervulkaan: { n: { vulkaan: uitbarstingen }, marks: [{ tile, kind }] }
       renderFlood();
@@ -206,6 +209,7 @@ let buildWait = null;      // waarom het bord nu geen stukken aanneemt (busyReas
 let fury = null;           // supervulkaan: hoe vaak elke vulkaan al uitbarstte, vruchtbare tegels en krater
 let storm = null;          // tornado: boven deze drie tegels hangt de wolk
 let flood = null;          // tsunami: tegels waar hij komt of die onder water staan, en de tegel met slib
+let draak = null;          // samenwerken: { life, max, pos, track, fires, lair, busy, camps: [stoel] }
 let wander = false;        // het Dwaalbos loopt naar een andere plek
 let roulette = false;      // de roulettetegel draait
 let honey = null;          // Honingboom: { busy, n: { tegel-id: potten } }
@@ -242,8 +246,8 @@ function renderWinner() {
   $("win-panel").hidden = !w;
   if (!w) return;
   $("win-panel").style.setProperty("--c", w.color);
-  $("win-title").textContent = wait ? "Het laatste punt!" : `${w.name} wint!`;
-  $("win-text").textContent = wait ? "Kijk naar het bord…" : `Met ${w.points} punten`;
+  $("win-title").textContent = w.coop ? coopEnd(w) : wait ? "Het laatste punt!" : `${w.name} wint!`;
+  $("win-text").textContent = w.coop === "won" ? "Jullie hebben samen gewonnen" : w.coop ? `De draak had nog ${draak?.life === 1 ? "1 leven" : `${draak?.life ?? 0} levens`}` : wait ? "Kijk naar het bord…" : `Met ${w.points} punten`;
   const open = w.stats >= 0;
   $("win-tabs").hidden = !open;
   $("win-tabs").replaceChildren(...(open ? w.tabs : []).map((name, i) => {
@@ -255,10 +259,11 @@ function renderWinner() {
     return b;
   }));
   $("win-stats").textContent = open ? "Statistieken sluiten" : "Statistieken";
-  $("win-board").textContent = w.step === "bord" ? "Terug naar de winnaar" : "Bord bekijken";
-  $("win-play").hidden = w.step !== "bord";
+  $("win-board").textContent = w.step === "bord" ? (w.coop ? "Terug" : "Terug naar de winnaar") : "Bord bekijken";
+  $("win-play").hidden = w.step !== "bord" || Boolean(w.coop);
   for (const id of ["win-stats", "win-board", "win-play"]) $(id).disabled = wait;
 }
+const coopEnd = (w) => (w.coop === "won" ? "De draak is verslagen!" : "Gennep staat in brand");
 function sendWin(action, tab) {
   send({ type: "win", action, tab });
 }
@@ -305,7 +310,7 @@ function renderDev() {
     b.type = "button";
     b.className = `dev-card${c.id === devPick ? " picked" : ""}`;
     b.disabled = c.left <= 0 || !canPlayDev();
-    infoCard(b, c.name, c.vp ? "1 overwinningspunt. Meteen openleggen." : DEV_INFO[c.id] ?? "", "#6d8fd0",
+    infoCard(b, c.name, c.vp ? "1 overwinningspunt. Meteen openleggen." : draak && c.id === "ridder" ? "Een treffer op de draak. Alleen met een dorp op het vuureiland." : DEV_INFO[c.id] ?? "", "#6d8fd0",
       c.vp ? (c.left > 0 ? "" : "gespeeld") : c.left > 0 ? c.left : "op");
     b.addEventListener("click", () => { devPick = devPick === c.id ? null : c.id; navigator.vibrate?.(20); renderDev(); });
     grid.append(b);
@@ -673,6 +678,7 @@ function renderTools() {
   if (document.querySelector(`#tools [data-tool="${tool}"]`)?.disabled && !noBuild) selectTool(noDorp ? "stad" : "dorp");
   if (noBuild) $("btn-undo").disabled = true;
   $("btn-dev").disabled = !canPlayDev();
+  $("btn-attack").disabled = !draak || (phase !== "roll" && phase !== "rolled"); // geen kamp? Dan zegt het bord waarom niet
   renderTabs();
   renderStock();
 }
@@ -852,6 +858,8 @@ function renderFlood() {
   for (const m of fury?.marks ?? []) add(m.tile, m.kind, m.kind === "goud" ? "dorp 2×" : "niets");
   for (const [id, n] of Object.entries(fury?.n ?? {})) if (n) add(id, n > 1 ? "vol hot" : "vol", `${n}/3`);
   for (const id of storm?.tiles ?? []) add(id, "wind");
+  for (const id of draak?.fires ?? []) add(id, "puin", "brand");
+  if (draak) add(draak.lair, "draak", `♥ ${draak.life}`);
   if (!flood) return;
   for (const id of flood.tiles) add(id, flood.step === "nat" ? "wet" : "soon", flood.step === "nat" ? `nog ${flood.left}` : "");
   if (flood.silt) add(flood.silt, "silt", "2×");
@@ -1097,6 +1105,7 @@ function rulesView() {
     // De twee tegels van een rand zijn de tegels die zijn beide hoekpunten delen
     wetEdge: (e) => flood?.step === "nat" && (vById.get(e.a)?.t ?? []).filter((id) => flood.tiles.includes(id) && vById.get(e.b)?.t?.includes(id)).length === 2,
     land: (vid) => { const v = vById.get(vid); return Boolean(v) && !v.sea; },
+    isleAt: (vid) => Boolean(vById.get(vid)?.t?.some((id) => board.isle?.includes(id))),
     volcanoAt: (vid) => Boolean(vById.get(vid)?.t?.some((id) => tileOf(id)?.terrain === "vulkaan")),
     rouletteAt: (vid) => Boolean(vById.get(vid)?.t?.some((id) => tileOf(id)?.terrain === "roulette")),
     pirateAt: pirateNear,
@@ -1411,7 +1420,9 @@ function renderTurn() {
         ? "Klaar: speler eindigt de beurt"
         : [nd && `Dorp ${Math.min(setup.dorp, nd)}/${nd}`, ns && `stad ${Math.min(st, ns)}/${ns}`, `straat/boot ${Math.min(setup.straat, n)}/${n}`].filter(Boolean).join(" · ").replace(/^./, (c) => c.toUpperCase());
     } else if (winner) {
-      text = winner.step === "anim" ? "Het laatste punt!" : `${winner.name} wint!`; rest = "";
+      text = winner.coop ? coopEnd(winner) : winner.step === "anim" ? "Het laatste punt!" : `${winner.name} wint!`; rest = "";
+    } else if (draak?.busy) {
+      sub = "De draak spuwt vuur! Even wachten…";
     } else if (flood?.busy) {
       sub = "De tsunami komt! Even wachten met dobbelen…";
     } else if (storm?.busy) {
@@ -1457,6 +1468,8 @@ function renderTurn() {
       const d = progress.draw, names = d.seats.map((s) => board?.players.find((p) => p.seat === s)?.name ?? "?");
       const track = { geel: "Handel", blauw: "Politiek", groen: "Wetenschap" }[d.color];
       sub = `${track} (rood ${d.red}): ${names.length ? `${names.join(", ").replace(/, ([^,]*)$/, " en $1")} ${names.length > 1 ? "pakken" : "pakt"} een kaart` : "niemand pakt een kaart"}`;
+    } else if (draak) {
+      sub = `Draak: nog ${draak.life === 1 ? "1 leven" : `${draak.life} levens`} · over ${draak.track - draak.pos} stappen brandt Gennep`;
     } else if (barbarians && phase !== "setup") {
       sub = barbarians.attacking || barbarians.pos >= 7 ? "De Noormannen vallen aan!" : `Noormannen ${barbarians.pos} / 7`;
     }
@@ -1510,7 +1523,7 @@ function renderPlayers() {
     b.style.setProperty("--ct", outlineOf(p.color)); // cijfer in de zeshoek (computer)
     // Computer: vakken zoals de spelers aan tafel zitten (mee met een gedraaid bord)
     if (WIDE.matches) b.style.order = ["tl", "tr", "bl", "br"].indexOf(p.seat) * (rotated ? -1 : 1);
-    b.innerHTML = `<span class="pname"></span><span class="ppoints">${points[p.seat] ?? 0}</span>`;
+    b.innerHTML = `<span class="pname"></span><span class="ppoints">${draak ? (draak.camps.includes(p.seat) ? "✓" : "–") : points[p.seat] ?? 0}</span>`; // samenwerken: ✓ = kamp op het vuureiland
     b.querySelector(".pname").textContent = p.name;
     if (boot?.seat === p.seat) b.insertAdjacentHTML("beforeend", `<svg class="pboot" viewBox="0 0 60 60" role="img" aria-label="Heeft de laars">${BOOT_ART}</svg>`);
     box.append(b);
@@ -1616,7 +1629,7 @@ function onTap(e) {
   if (!board) return;
   const p = toLocal(e);
   if (!p) return;
-  if (started && winner) { flash("Er is een winnaar: kies Bord bekijken en dan Verder spelen"); return; }
+  if (started && winner) { flash(winner.coop ? coopEnd(winner) : "Er is een winnaar: kies Bord bekijken en dan Verder spelen"); return; }
   // Noormannen plunderen: tik een van de rood omcirkelde steden aan
   if (started && barbarians?.plunder) {
     const opts = barbarians.plunder.options.map((id) => vById.get(id)).filter(Boolean);
@@ -1890,6 +1903,7 @@ $("tools").addEventListener("click", (e) => {
 });
 
 $("btn-undo").addEventListener("click", () => send({ type: "undo" }));
+$("btn-attack").addEventListener("click", () => send({ type: "attack" })); // samenwerken: 1 treffer op de draak
 
 $("btn-rotate").addEventListener("click", () => {
   rotated = !rotated;

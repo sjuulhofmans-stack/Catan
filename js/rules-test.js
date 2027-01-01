@@ -36,7 +36,7 @@
     const B = new Map(Object.entries(builds)), K2 = new Map(Object.entries(knights));
     return { bb: true, phase: "rolled", turn: 5, setup: null, edges, edge: (id) => edge.get(id),
       seaEdge: (e) => e.sea || e.tileIds.length < 2, landEdge: (e) => !e.sea, wetEdge: () => false,
-      land: (v) => vertex.get(v)?.tileIds.length > 0, volcanoAt: () => false, rouletteAt: () => false, pirateAt: () => false, roverAt: () => false,
+      land: (v) => vertex.get(v)?.tileIds.length > 0, volcanoAt: () => false, rouletteAt: () => false, isleAt: () => false, pirateAt: () => false, roverAt: () => false,
       build: (id) => B.get(id), builds: () => [...B.values()], knight: (id) => K2.get(id), knights: () => [...K2.values()],
       pending: null, roverBusy: false, shipMoved: false, metro: () => false, politics: () => 0, name: (s) => NAMES[s], ...rest };
   }
@@ -53,6 +53,13 @@
   }
   const build = (s, kind, id, seat = "a") => Rules.build(stand(s), { kind, id, seat });
   const knight = (s, action, id, to, target) => Rules.knight(stand(s), { action, id, to, target, seat: "a" });
+
+  // ---------- Samenwerken ----------
+  line("h2", "Samenwerken (De Draak van Gennep)");
+  const isle = { isleAt: (v) => v === V[0] }, opening = { phase: "setup", setup: { dorp: 1, stad: 0, ways: 1 } };
+  test("in de opbouw niet op het vuureiland", build({ ...isle, ...opening }, "dorp", V[0]), "thuiseiland");
+  test("in de opbouw wel op het thuiseiland", build({ ...isle, ...opening }, "dorp", V[2]));
+  test("later wel op het vuureiland", build({ ...isle, builds: { [E[0]]: p("boot") } }, "dorp", V[0]));
 
   // ---------- Straat ----------
   line("h2", "Straat");

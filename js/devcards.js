@@ -129,7 +129,8 @@ const DevCards = (() => {
     model = boardModel;
     active = opts.enabled !== false;
     total = { ...config };
-    deck = active ? { ...config } : {};
+    if (opts.noPoints) for (const d of DEFS) if (d.vp) total[d.id] = 0; // samenwerken: geen overwinningspunten
+    deck = active ? { ...total } : {};
     played = {};
     holder = {};
     target = {};

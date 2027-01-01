@@ -10,6 +10,7 @@
 //   wetEdge(e)             rand tussen twee tegels die door de tsunami onder water staan
 //   land(vid)              hoekpunt aan land (niet alleen mist of zee)
 //   volcanoAt, rouletteAt, pirateAt, roverAt(vid)  hoekpunt aan een vulkaan, een roulettetegel, het vak van de zeerover, de tegel van de struikrover
+//   isleAt(vid)            hoekpunt op het vuureiland (samenwerken, js/samen.js)
 //   build(id), builds()    stuk op een hoekpunt of rand { kind, seat, turn, ... } · alle stukken
 //   knight(id), knights()  ridder op een hoekpunt { seat, l, a, act, prom, turn } · alle ridders
 //   pending                weggeduwde ridder { seat, options } of null
@@ -85,6 +86,7 @@ const Rules = (() => {
       if (newTown && !S.land(id)) return "Onder de mist ligt nog niets: eerst ontdekken";
       // In de opbouw niet aan een vulkaan (later mag het, op eigen risico)
       if (setup && S.volcanoAt(id)) return "In de opbouw niet op een hoek van de vulkaan";
+      if (setup && S.isleAt(id)) return "In de opbouw alleen op het thuiseiland";
       if (setup && S.rouletteAt(id)) return "In de opbouw niet aan de roulettetegel";
       if (kind === "stad" && !setupCity && have?.kind !== "dorp") return "Een stad komt op een eigen dorp";
       if (kind === "dorp" && have?.kind === "stad") return "Een stad kan geen dorp meer worden";

@@ -69,7 +69,8 @@
 .tool-left, body.exp-bb .tool-left { top: 2px; right: 2px; min-width: 19px; padding: 0 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--dark); font-size: 13px; line-height: 17px; }
 .tool-left.empty, body.exp-bb .tool-left.empty { background: #4a1a1d; }
 #btn-dev, body.exp-bb #btn-dev, body.exp-bb #btn-prog { display: none; } /* tabblad Kaarten */
-body:not(.exp-bb) #btn-undo { grid-column: span 2; }
+body:not(.exp-bb, .coop) #btn-undo { grid-column: span 2; } /* samenwerken: Aanval staat op die plek */
+body.coop #btn-attack:not(:disabled) { background: #8f2018; border-color: #ffb08a; }
 body.exp-bb:not(.tab-ridders) .tool:is([data-tool="ridder"], [data-tool="activeer"], [data-tool="promoveer"], [data-tool="inzet"]),
 body.exp-bb.tab-ridders .tool:is([data-tool="dorp"], [data-tool="stad"], [data-tool="muur"], [data-tool="straat"], [data-tool="boot"], [data-tool="verzet"]) { display: none; }
 body.exp-bb.tab-ridders .tool:is([data-tool="weg"], #btn-undo) { order: 20; grid-column: span 2; }

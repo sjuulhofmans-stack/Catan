@@ -60,8 +60,8 @@
   #screen-menu .logo { height: calc(230 * var(--m)); }
   #screen-menu:has(#btn-resume:not([hidden])) { gap: calc(14 * var(--m)); }
   #screen-menu:has(#btn-resume:not([hidden])) .logo { height: calc(190 * var(--m)); }
-  .mm-menu { gap: calc(10 * var(--m)); padding: calc(20 * var(--m)); }
-  .mm-menu .mm-btn { width: calc(270 * var(--m)); height: calc(50 * var(--m)); }
+  .mm-menu { gap: calc(8 * var(--m)); padding: calc(18 * var(--m)); }
+  .mm-menu .mm-btn { width: calc(270 * var(--m)); height: calc(44 * var(--m)); } /* zes knoppen: logo blijft onder de icoontjes */
 
   /* Onder de titel een tweede regel: de tabbladen, en in de lobby de stappen. Zo is het paneel op beide even groot */
   .mm-head { flex-wrap: wrap; row-gap: calc(10 * var(--m)); }

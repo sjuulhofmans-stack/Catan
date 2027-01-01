@@ -83,6 +83,8 @@
 /* Gereedschap */
 .tools, body.exp-bb .tools { flex: none; gap: calc(8 * var(--u)); grid-auto-rows: 1fr; }
 .tools { grid-template-columns: repeat(7, minmax(0, 1fr)); height: calc(130 * var(--u)); }
+body.coop .tools { grid-template-columns: repeat(8, minmax(0, 1fr)); } /* samenwerken: knop Aanval erbij */
+body.coop #btn-attack:not(:disabled) { background: #8f2018; border-color: #ffb08a; }
 body.exp-bb .tools { grid-template-columns: repeat(6, minmax(0, 1fr)); height: calc(192 * var(--u)); }
 .tool, body.exp-bb .tool {
   flex-direction: column; justify-content: center; gap: calc(5 * var(--u)); padding: calc(6 * var(--u));

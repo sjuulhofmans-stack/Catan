@@ -21,7 +21,8 @@
   <link rel="stylesheet" href="css/boot.css?v=237">
   <link rel="stylesheet" href="css/tile-info.css?v=269">
   <link rel="stylesheet" href="css/test-console.css?v=264">
-  <link rel="stylesheet" href="css/phone.css?v=272">
+  <link rel="stylesheet" href="css/phone.css?v=279">
+  <link rel="stylesheet" href="css/samen.css?v=279">
   <link rel="stylesheet" href="css/profiles.css?v=275">
 </head>
 <body>
@@ -46,6 +47,7 @@
     <h1 class="title"><img class="logo" src="assets/logo.svg?v=134" alt="De kolonisten van Gennep"></h1>
     <div class="mm-panel mm-menu">
       <button id="btn-new" type="button" class="mm-btn pri">Nieuw spel</button>
+      <button id="btn-coop" type="button" class="mm-btn">Samenwerken</button>
       <button id="btn-resume" type="button" class="mm-btn" hidden>Verder spelen</button>
       <button id="btn-menu-stats" type="button" class="mm-btn">Statistieken</button>
       <button id="btn-solo" type="button" class="mm-btn">Testbord</button>
@@ -88,7 +90,7 @@
         <div class="mm-col-head">
           <h2>Spelers</h2>
           <div id="player-count" class="mm-seg">
-            <button type="button" data-count="2">2</button>
+            <button type="button" data-count="2" class="mm-solo-only">2</button>
             <button type="button" data-count="3">3</button>
             <button type="button" data-count="4">4</button>
           </div>
@@ -116,7 +118,7 @@
               <button id="btn-map-edit" type="button" class="mm-btn">Kiezen</button>
             </div>
           </div>
-          <div class="mm-row">
+          <div class="mm-row mm-solo-only">
             <span class="mm-label">Uitbreiding</span>
             <div id="expansion" class="mm-seg mm-seg-fill">
               <button type="button" data-exp="basis">Basis</button>
@@ -133,8 +135,17 @@
               <button type="button" data-sec="300">5:00</button>
             </div>
           </div>
+          <!-- Samenwerken (body.menu-coop, css/samen.css): hoe lang het drakenspoor is, in plaats van het puntendoel -->
+          <div class="mm-row mm-coop-only">
+            <span class="mm-label">Moeilijkheid</span>
+            <div id="coop-level" class="mm-seg mm-seg-fill">
+              <button type="button" data-level="makkelijk" title="Het drakenspoor is 4 stappen langer">Makkelijk</button>
+              <button type="button" data-level="gewoon">Gewoon</button>
+              <button type="button" data-level="moeilijk" title="Het drakenspoor is 3 stappen korter">Moeilijk</button>
+            </div>
+          </div>
           <div class="mm-duo">
-            <div class="mm-row">
+            <div class="mm-row mm-solo-only">
               <span class="mm-label">Punten om te winnen</span>
               <div class="mm-stepper">
                 <button id="points-down" type="button" aria-label="Minder punten">−</button>
@@ -176,8 +187,18 @@
         <div class="mm-divider" aria-hidden="true"></div>
         <!-- Elk evenement: plaatje (grijs als het uit staat), Uit/Aan en uitleg. Nog een erbij: ook in DANGERS (js/settings.js) -->
         <div class="mm-events">
-          <h2>Speciale evenementen</h2>
-          <div class="mm-event">
+          <h2 class="mm-solo-only">Speciale evenementen</h2>
+          <h2 class="mm-coop-only">De Draak van Gennep</h2>
+          <div class="mm-coop-only mm-coop-info">
+            <p>Jullie winnen of verliezen <b>samen</b>. Versla de draak voordat hij bij Gennep is.</p>
+            <ol>
+              <li><b>Steek over.</b> Vaar naar het vuureiland en bouw er allemaal een dorp.</li>
+              <li><b>Val aan.</b> Met een dorp daar: 1 erts, 1 wol en 1 graan voor een treffer. De laatste kan pas als iedereen er woont.</li>
+              <li><b>Wees op tijd.</b> Elke ronde en elke 7 komt de draak een stap dichterbij.</li>
+            </ol>
+            <p>Bij een 7 steekt hij een tegel in brand: die geeft de volgende keer niets. Er is geen struikrover. Per beurt mag je samen 2 kaarten weggeven, aan of door wie aan de beurt is.</p>
+          </div>
+          <div class="mm-event mm-solo-only">
             <img class="mm-ev-pic" src="assets/tsunami.svg" alt="">
             <span class="mm-ev-name">Tsunami</span>
             <div id="tsunami-mode" class="mm-seg" role="group" aria-label="Tsunami">
@@ -186,7 +207,7 @@
             </div>
             <button type="button" class="mm-info" data-info="tsunami" aria-label="Hoe werkt de tsunami?" title="Hoe werkt de tsunami?">?</button>
           </div>
-          <div class="mm-event">
+          <div class="mm-event mm-solo-only">
             <img class="mm-ev-pic" src="assets/supervulkaan.svg" alt="">
             <span class="mm-ev-name">Supervulkaan</span>
             <div id="supervulkaan-mode" class="mm-seg" role="group" aria-label="Supervulkaan">
@@ -195,7 +216,7 @@
             </div>
             <button type="button" class="mm-info" data-info="supervulkaan" aria-label="Hoe werkt de supervulkaan?" title="Hoe werkt de supervulkaan?">?</button>
           </div>
-          <div class="mm-event">
+          <div class="mm-event mm-solo-only">
             <img class="mm-ev-pic" src="assets/kraken.svg" alt="">
             <span class="mm-ev-name">Kraken</span>
             <div id="kraken-mode" class="mm-seg" role="group" aria-label="Kraken">
@@ -204,7 +225,7 @@
             </div>
             <button type="button" class="mm-info" data-info="kraken" aria-label="Hoe werkt de Kraken?" title="Hoe werkt de Kraken?">?</button>
           </div>
-          <div class="mm-event">
+          <div class="mm-event mm-solo-only">
             <img class="mm-ev-pic" src="assets/tornado.svg" alt="">
             <span class="mm-ev-name">Tornado</span>
             <div id="tornado-mode" class="mm-seg" role="group" aria-label="Tornado">
@@ -398,6 +419,8 @@
     <canvas id="krakenlaag" width="0" height="0" aria-hidden="true"></canvas>
     <!-- Rover (js/rover.js): verduistert zijn tegel incl. fiche; klikbaar in de kiesmodus -->
     <svg id="rover" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet"></svg>
+    <!-- De Draak van Gennep (js/draak.js, samenwerken): draak op zijn nest en brandende tegels -->
+    <svg id="draak" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" aria-hidden="true"></svg>
     <!-- Gebouwde stukken (main.js renderPieces): boven de rover, zodat zijn schaduw eronder valt -->
     <svg id="pieces" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" aria-hidden="true"></svg>
     <canvas id="reusfx" width="0" height="0" class="fx-layer" aria-hidden="true"></canvas>
@@ -426,6 +449,10 @@
     <section class="player-panel corner-br" data-seat="br"></section>
     <!-- Burchten en Barbaren: overzicht links tussen de spelers (steden, ridders, veilig), main.js updateOverview -->
     <section id="bb-overview" class="bb-ov" hidden aria-label="Steden en ridders"></section>
+    <!-- Samenwerken (js/draak.js): drakenspoor links, levens rechts, en het einde -->
+    <div id="draak-spoor" class="dk-balk" hidden aria-hidden="true"></div>
+    <div id="draak-levens" class="dk-balk rechts" hidden aria-hidden="true"></div>
+    <div id="draak-einde" aria-live="polite"></div>
     <div id="shipleap-top" class="ship-leap" aria-hidden="true"></div>
     <!-- Noormannenaanval: krachtmeting, linten, kaarten, brand (schermpixels, boven de spelershoeken) -->
     <svg id="bba" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
@@ -526,12 +553,12 @@
   <script src="js/tile-life.js?v=277"></script>
   <script src="js/mist.js?v=179"></script>
   <script src="js/cards.js?v=274"></script>
-  <script src="js/devcards.js?v=242"></script>
+  <script src="js/devcards.js?v=279"></script>
   <script src="js/treasures.js?v=244"></script>
   <script src="js/lobby.js?v=243"></script>
   <script src="js/keep-awake.js?v=243"></script>
   <script src="js/tile-info.js?v=274"></script>
-  <script src="js/settings.js?v=273"></script>
+  <script src="js/settings.js?v=279"></script>
   <script src="js/firebase-config.js?v=147"></script>
   <script src="js/online-maps.js?v=274"></script>
   <script src="js/titles.js?v=273"></script>
@@ -555,13 +582,16 @@
   <script src="js/stats.js?v=275"></script>
   <script src="js/win-fx.js?v=224"></script>
   <script src="js/boot.js?v=237"></script>
-  <script src="js/rules.js?v=270"></script>
+  <script src="js/scenarios.js?v=279"></script>
+  <script src="js/draak.js?v=279"></script>
+  <script src="js/rules.js?v=279"></script>
   <script src="js/pieces.js?v=254"></script>
-  <script src="js/main.js?v=278"></script>
-  <script src="js/winner.js?v=273"></script>
-  <script src="js/autosave.js?v=274"></script>
+  <script src="js/main.js?v=279"></script>
+  <script src="js/samen.js?v=279"></script>
+  <script src="js/winner.js?v=279"></script>
+  <script src="js/autosave.js?v=279"></script>
   <script src="js/group.js?v=274"></script>
-  <script src="js/updates-data.js?v=274"></script>
+  <script src="js/updates-data.js?v=279"></script>
   <script src="js/updates.js?v=186"></script>
   <script src="js/stress-test.js?v=272"></script>
   <script src="js/test-console.js?v=274"></script>

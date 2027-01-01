@@ -35,6 +35,7 @@ De uitleg per onderdeel (keuzes van de gebruiker, maten, hoe te testen, links na
 | [docs/potje.md](docs/potje.md) | begin, beurten, winnen, bouwregels, boten, autosave, spelershoeken, statistieken, de laars, testbord, testconsole (`main` `rules` `autosave` `stats` `titles` `profiles` `group` `winner` `win-fx` `start-fx` `turn-fx` `boot` `test-console`) |
 | [docs/kaarten.md](docs/kaarten.md) | grondstofkaarten, vis, visgronden, ontwikkelingskaarten, speciale kaarten, schatten (`cards` `fishgrounds` `devcards` `treasures`) |
 | [docs/telefoons.md](docs/telefoons.md) | verbinding, berichten, dobbeltelefoon, host op telefoon en computer, spookstuk (`lobby` `phone-link` `keep-awake` `controller` `host` `host-ghost`) |
+| [docs/samen.md](docs/samen.md) | samenwerken: De Draak van Gennep (`draak` `samen`) |
 | [docs/menu.md](docs/menu.md) | menuschermen, menu op de telefoon, instellingen, muziek, updatemenu, logo (`settings` `music` `updates` `fit`) |
 | [docs/editor.md](docs/editor.md) | kaarteditor, scenario's, online kaarten (`editor` `scenarios` `online-maps`), uitleg van tegels (`tile-info` `uitleg-demo`) |
 
@@ -44,6 +45,7 @@ De uitleg per onderdeel (keuzes van de gebruiker, maten, hoe te testen, links na
 Deze dingen gingen eerder mis of raken bestanden waar je niet aan denkt. Uitleg in het genoemde bestand.
 - **Bouwregel** erbij of anders: alleen in `js/rules.js`, met een test in `js/rules-test.js`; `tests.html` moet groen zijn vóór de push. Nieuwe gegevens voor een regel in `rulesView()` van main.js én host.js (potje.md).
 - **Iets legt het spel even stil:** één regel in `WAITS` in main.js, nergens anders (potje.md).
+- **Nieuwe regel, ramp of punten:** denk ook aan samenwerken (`isCoop()`): geen punten, struikrover of rampen (samen.md).
 - **Nieuwe spelstand** (tegel, kaart, stuk, monster): in `snapshot()` én `restore()` van autosave.js (potje.md).
 - **Nieuwe bijzondere tegel of ramp (tsunami, tornado, supervulkaan, Kraken), of een regel ervan anders:** uitleg in js/tile-info.js én demo in js/uitleg-demo.js (editor.md).
 - **Nieuwe punten:** in `pointsOf` én in `pointsList()` van winner.js. Puntendoel altijd via `goalOf(seat)` (potje.md).
@@ -55,7 +57,7 @@ Deze dingen gingen eerder mis of raken bestanden waar je niet aan denkt. Uitleg 
 
 ## Stand van zaken
 - Af: basisspel, alle elf stappen van Burchten en Barbaren, eigen tegels en monsters, editor met scenario's, online kaarten, autosave, statistieken. Volgende stappen bepaalt de gebruiker.
-- Nog te doen door de gebruiker: stresstest op de beamerlaptop (`?stresstest=100` met Burchten en Barbaren in de instellingen), een heel potje met vier spelers, en de acht keuzes onderaan https://claude.ai/artifact/SRQckqdhc1ngdaabAyNeQT (voorstellen staan erbij).
+- Nog te doen door de gebruiker: proefpotje Samenwerken (daarna varianten voor de echte draak, docs/samen.md), stresstest op de beamerlaptop (`?stresstest=100` met Burchten en Barbaren in de instellingen), een heel potje met vier spelers, en de acht keuzes onderaan https://claude.ai/artifact/SRQckqdhc1ngdaabAyNeQT (voorstellen staan erbij).
 
 ## Einddoel (later)
 1. Animaties voor wie er aan de beurt is.

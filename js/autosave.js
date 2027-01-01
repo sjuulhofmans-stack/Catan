@@ -59,7 +59,7 @@ const Autosave = (() => {
       phase, turnOrder, turnIndex, turnSerial, turnNo, setupQueue, setupPos, startRolls,
       lastRoll, devTurn, shipMoveTurn, pirateTurn,
       rover: Rover.tile, pirate: Pirate.hex, kraken: Kraken.hex, giants: Reus.levels(),
-      fort: Burcht.state, fortSkip, flood, storm, fury, honey,
+      fort: Burcht.state, fortSkip, flood, storm, fury, honey, draak,
       barbarians: { pos: Barbarians.pos, attacks: Barbarians.attacks },
       dev: DevCards.save(), cards: Cards.save(),
       points: Object.fromEntries(gameConfig.players.map((p) => [p.seat, pointsOf(p.seat)])), // alleen voor de lijst
@@ -144,6 +144,7 @@ const Autosave = (() => {
     if (s.storm) storm = copy(s.storm); // tekenen: Tornado.restore in startGame()
     if (s.honey) honey = copy(s.honey); // tekenen: Honing.sync in startGame()
     if (s.fury) fury = copy(s.fury);    // tekenen: furyShow in startGame()
+    if (s.draak) draak = copy(s.draak); // tekenen: Samen.draw in startGame()
     if (merchant) Progress.renderMerchant(model, merchant, playerBySeat(merchant.seat)?.color);
     renderStartRolls();
     updatePoints();
@@ -210,7 +211,7 @@ const Autosave = (() => {
       s.append(hex, el("span", "", p.name), points[p.seat] = el("b", ""));
       players.append(s);
     }
-    info.append(players, el("div", "sv-meta", [cfg.expansion === "bb" ? "Burchten en Barbaren" : "Basisspel", g.base.map ? g.base.map.name || "Eigen kaart" : "Standaardbord", when(g.savedAt)].join(" · ")));
+    info.append(players, el("div", "sv-meta", [cfg.coop ? "Samenwerken" : cfg.expansion === "bb" ? "Burchten en Barbaren" : "Basisspel", g.base.map ? g.base.map.name || "Eigen kaart" : "Standaardbord", when(g.savedAt)].join(" · ")));
     const out = el("output", "sv-step");
     const older = button("", "−", "Een beurt eerder", () => set(step + 1)), newer = button("", "+", "Een beurt later", () => set(step - 1));
     const stepper = el("div", "mm-stepper sv-stepper");
@@ -221,7 +222,7 @@ const Autosave = (() => {
       out.replaceChildren(el("b", "", s.phase === "setup" ? "Opbouw" : `Beurt ${s.turnNo}`), el("small", "", step ? `begin, ${who}` : `laatste stand, ${who}`));
       older.disabled = step >= all.length - 1;
       newer.disabled = step === 0;
-      for (const p of cfg.players) points[p.seat].textContent = s.points[p.seat] ?? 0;
+      for (const p of cfg.players) points[p.seat].textContent = cfg.coop ? "" : s.points[p.seat] ?? 0;
     }
     set(0);
     const go = button("mm-btn pri", "Verder", "", () => {

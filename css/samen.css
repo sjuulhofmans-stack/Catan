@@ -1,0 +1,61 @@
+/* Samenwerken: De Draak van Gennep (js/draak.js, js/samen.js). Laadt na phone.css */
+
+/* ---------- Instellingen (main.js openSettings zet body.menu-coop) ---------- */
+body:not(.menu-coop) .mm-coop-only, body.menu-coop .mm-solo-only { display: none !important; }
+body.menu-coop .dev-opt.vp, body.menu-coop .dev-break { display: none; } /* geen overwinningspunten */
+body.menu-coop #btn-devcards { width: 100%; }
+body.menu-coop .mm-duo { grid-template-columns: minmax(0, 1fr); }
+.mm-coop-info {
+  grid-column: 1 / -1; flex: 1; display: flex; flex-direction: column; justify-content: space-evenly; gap: calc(6 * var(--m)); padding: calc(12 * var(--m)) calc(16 * var(--m));
+  background: var(--mm-card); border: calc(2 * var(--m)) solid var(--mm-line); border-radius: calc(8 * var(--m));
+  font: 500 calc(16 * var(--m)) / 1.25 "Alegreya Sans", "Segoe UI", sans-serif; text-align: left;
+}
+.mm-coop-info p, .mm-coop-info ol { margin: 0; }
+.mm-coop-info ol { padding-left: calc(20 * var(--m)); display: grid; gap: calc(8 * var(--m)); }
+.mm-coop-info b { color: #f3d27a; }
+@media (max-aspect-ratio: 4/5) and (max-width: 600px), (max-height: 500px) and (min-aspect-ratio: 4/5) {
+  .mm-coop-info { font-size: calc(13 * var(--m)); line-height: 1.15; gap: calc(3 * var(--m)); padding: calc(6 * var(--m)) calc(9 * var(--m)); }
+  .mm-coop-info ol { gap: calc(3 * var(--m)); padding-left: calc(15 * var(--m)); }
+}
+
+@media (max-width: 560px) and (min-aspect-ratio: 4/5) { #coop-level button { font-size: calc(9.5 * var(--m)); padding: 0; } }
+
+/* ---------- Op het bord ---------- */
+#draak { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; overflow: visible; }
+
+/* Spoor en levens: mahonie plank tegen de zijkant, even diep als de plank van de spelers */
+.dk-balk {
+  --u: 0.12vmin;
+  position: absolute; left: 0; top: calc(50% - 287.5 * var(--u)); width: calc(65 * var(--u)); height: calc(575 * var(--u));
+  background: linear-gradient(90deg, #521b11, #7e3322); box-shadow: inset 0 0 0 calc(3 * var(--u)) #d9ae48, 0 0 calc(8 * var(--u)) rgba(0, 0, 0, 0.55);
+  border-radius: 0 calc(10 * var(--u)) calc(10 * var(--u)) 0; pointer-events: none;
+}
+.dk-balk.rechts { left: auto; right: 0; border-radius: calc(10 * var(--u)) 0 0 calc(10 * var(--u)); }
+.dk-balk[hidden] { display: none; }
+.dk-balk svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.dk-stap { fill: #2c110a; stroke: #d9ae48; stroke-width: 1.5; }
+.dk-stap.on { fill: #ff6a1a; }
+.dk-kop { transition: transform 0.8s cubic-bezier(0.3, 1.4, 0.5, 1); }
+.boos .dk-kop circle { fill: #ff4a1a; }
+.dk-rest { font: 800 19px Cinzel, Georgia, serif; fill: #fff; text-anchor: middle; dominant-baseline: central; }
+.dk-hart { fill: #e0392e; stroke: #2a0705; stroke-width: 1.5; transition: fill 0.5s ease; }
+.dk-hart.weg { fill: #2c110a; }
+
+/* Spelershoek: tentje in plaats van punten; gekleurd zodra de speler op het vuureiland woont */
+.pc-camp { display: none; }
+.pc-coop .pc-score > :not(.pc-camp) { display: none; }
+.pc-coop .pc-camp { display: block; width: calc(46 * var(--u)); height: calc(38 * var(--u)); fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linejoin: round; stroke-dasharray: 4 3; }
+.pc-coop.has-camp .pc-camp { fill: #e8c35a; stroke: #3a1f08; stroke-dasharray: none; }
+.pc-coop.has-camp .pc-camp .in { fill: #3a1f08; }
+.pc-coop.has-camp .pc-camp .vlag { fill: #c93d31; }
+
+/* Gewonnen of verloren: voor beide kanten van de tafel leesbaar */
+#draak-einde { position: absolute; inset: 0; z-index: 9; display: flex; flex-direction: column; justify-content: center; gap: 9vmin; text-align: center; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.8s ease, visibility 0s 0.8s; font-family: Cinzel, Georgia, serif; color: #fff3c4; }
+#draak-einde.on { opacity: 1; visibility: visible; transition: opacity 0.8s ease, visibility 0s; }
+#draak-einde.won { background: radial-gradient(ellipse at center, rgba(120, 80, 10, 0.82), rgba(20, 10, 2, 0.92)); }
+#draak-einde.lost { background: radial-gradient(ellipse at center, rgba(130, 24, 6, 0.82), rgba(16, 2, 0, 0.94)); }
+#draak-einde .boven { transform: rotate(180deg); }
+#draak-einde b { display: block; font-size: 8vmin; font-weight: 800; line-height: 1.15; }
+#draak-einde span { font-size: 3.6vmin; font-weight: 600; }
+body.win-board #draak-einde { opacity: 0; visibility: hidden; transition: opacity 0.6s ease, visibility 0s 0.6s; }
+@media (prefers-reduced-motion: reduce) { .dk-kop, #draak-einde, #draak-einde.on { transition: none; } }

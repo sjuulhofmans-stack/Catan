@@ -51,7 +51,8 @@ const Winner = (() => {
   }
 
   // ---------- Wanneer ----------
-  const due = () => gameStarted && !winner && phase === "rolled" && pointsOf(curSeat()) >= goalOf(curSeat()); // met de laars 1 punt meer
+  const due = () => gameStarted && !isCoop() && // samenwerken heeft een eigen einde (js/samen.js)
+    !winner && phase === "rolled" && pointsOf(curSeat()) >= goalOf(curSeat()); // met de laars 1 punt meer
   function tick() {
     if (!gameStarted || !gameConfig) { quietSince = 0; return; }
     if (game !== gameSerial) { game = gameSerial; order = new Map(); }
@@ -118,8 +119,8 @@ const Winner = (() => {
     document.body.classList.toggle("win-on", Boolean(s));
     document.body.classList.toggle("win-board", s === "bord");
     bar.classList.toggle("on", s === "kroon" || s === "bord");
-    $("win-board").textContent = s === "bord" ? "De winnaar" : "Bord bekijken";
-    $("win-play").hidden = s !== "bord";
+    $("win-board").textContent = s === "bord" ? (winner.coop ? "Terug" : "De winnaar") : "Bord bekijken";
+    $("win-play").hidden = s !== "bord" || Boolean(winner.coop); // samen gewonnen of verloren: dan is het potje klaar
     mark();
     if (gameStarted) broadcastState();
   }
@@ -131,7 +132,7 @@ const Winner = (() => {
       return;
     }
     if (action === "bord" || action === "kroon") step(action);
-    if (action === "verder") { Stats.setOpen(false); winner.step = "klaar"; WinFx.stop(); show(); sendBuilds(); }
+    if (action === "verder" && !winner.coop) { Stats.setOpen(false); winner.step = "klaar"; WinFx.stop(); show(); sendBuilds(); }
   }
   Stats.onChange = () => { if (winBusy()) broadcastState(); }; // de host weet of het scherm open is, en welk blad
   // blur: anders drukt de spatiebalk de knop nog eens in
@@ -144,6 +145,7 @@ const Winner = (() => {
   function state() {
     if (!winBusy()) return null;
     const p = playerBySeat(winner.seat);
+    if (winner.coop) return { coop: winner.coop, name: "", color: winner.coop === "won" ? "#d9b25a" : "#c93d31", points: 0, step: winner.step, stats: Stats.isOpen ? Stats.tab : -1, tabs: Stats.TABS };
     return { name: p?.name ?? "", color: p?.color ?? "#d9b25a", points: winner.points, step: winner.step, stats: Stats.isOpen ? Stats.tab : -1, tabs: Stats.TABS };
   }
   // Nieuw potje of menu
@@ -151,5 +153,5 @@ const Winner = (() => {
   // Testconsole (winnaar): alles zoals bij een echte winst, met de knoppen op het bord en de host. Na Verder spelen is hij weer weg
   function test(seat = curSeat()) { track(); start(seat); }
 
-  return { claim, act, state, reset, mark, test, get testing() { return winBusy() && Boolean(winner.test); } };
+  return { claim, act, refresh: show, state, reset, mark, test, get testing() { return winBusy() && Boolean(winner.test); } };
 })();

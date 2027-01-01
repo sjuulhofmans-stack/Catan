@@ -21,6 +21,7 @@ const Settings = (() => {
   const POINTS_MIN = 10;
   const POINTS_MAX = 30;
   const DANGERS = ["tsunami", "supervulkaan", "kraken", "tornado"]; // speciale evenementen: Uit en Aan (#<naam>-mode in index.html), standaard aan
+  const LEVELS = ["makkelijk", "gewoon", "moeilijk"]; // samenwerken (#coop-level)
   const STORAGE_KEY = "hexbord-settings";
   const CM_MIN = 30, CM_MAX = 300, CM_DEFAULT = 98; // beeldhoogte op tafel (tafel is 98 cm breed)
 
@@ -45,6 +46,7 @@ const Settings = (() => {
       supervulkaan: true, // elke derde uitbarsting van een vulkaan is een superuitbarsting (js/supervulkaan.js)
       kraken: true,       // wie dubbel gooit stuurt de Kraken op de boten van een ander af (js/kraken.js)
       tornado: true,      // af en toe brengt een tornado drie grondstoffen naar een bewoonde tegel (js/tornado.js)
+      coopLevel: "gewoon", // samenwerken: "makkelijk", "gewoon" of "moeilijk" (js/samen.js)
       expansion: "basis", // "basis" of "bb" (Burchten en Barbaren: steden, ridders, Noormannen)
     };
   }
@@ -79,6 +81,7 @@ const Settings = (() => {
         fixScale(s);
         s.expansion = s.expansion === "bb" ? "bb" : "basis";
         for (const k of DANGERS) s[k] = s[k] !== false;
+        if (!LEVELS.includes(s.coopLevel)) s.coopLevel = "gewoon";
         return s;
       }
     } catch { /* geen of kapotte opslag */ }
@@ -197,8 +200,10 @@ const Settings = (() => {
       $(`${k}-mode`).querySelectorAll("button").forEach((b) => b.classList.toggle("selected", (b.dataset.on === "1") === state[k]));
       $(`${k}-mode`).closest(".mm-event").classList.toggle("off", !state[k]); // plaatje grijs
     }
-    $("screen-settings").classList.toggle("exp-bb", state.expansion === "bb");
-    $("btn-devcards").disabled = state.expansion === "bb";
+    document.querySelectorAll("#coop-level button").forEach((b) => b.classList.toggle("selected", b.dataset.level === state.coopLevel));
+    const bb = state.expansion === "bb" && !document.body.classList.contains("menu-coop"); // samenwerken is altijd het basisspel
+    $("screen-settings").classList.toggle("exp-bb", bb);
+    $("btn-devcards").disabled = bb;
     save();
   }
 
@@ -246,6 +251,10 @@ const Settings = (() => {
     $("expansion").addEventListener("click", (e) => {
       const b = e.target.closest("[data-exp]");
       if (b) setExpansion(b.dataset.exp);
+    });
+    $("coop-level").addEventListener("click", (e) => {
+      const level = e.target.closest("[data-level]")?.dataset.level;
+      if (level) { state.coopLevel = level; render(); }
     });
     for (const k of DANGERS) {
       const set = (on) => { state[k] = on; render(); };
@@ -298,6 +307,7 @@ const Settings = (() => {
       timer: { ...state.timer },
       targetPoints: clamp(state.targetPoints, POINTS_MIN, POINTS_MAX),
       expansion: state.expansion,
+      coopLevel: state.coopLevel,
       tsunami: state.tsunami,
       supervulkaan: state.supervulkaan,
       tornado: state.tornado,
@@ -308,5 +318,8 @@ const Settings = (() => {
   // Tegelmaat voor het bord (main.js newBoard): { real, cm } = echte maat aan/uit, beeldhoogte op tafel
   const tileScale = () => ({ ...state.scale });
 
-  return { mount, render, getConfig, tileScale, COLORS, SEATS };
+  // Samenwerken kan niet met z'n tweeën
+  const needThree = () => { if (state.playerCount < 3) setCount(3); };
+
+  return { mount, render, needThree, getConfig, tileScale, COLORS, SEATS };
 })();

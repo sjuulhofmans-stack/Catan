@@ -540,5 +540,5 @@ const Scenarios = (() => {
   ];
   const builtin = DEFS.map((def) => ({ id: def.id, name: def.name, description: def.description, level: def.level ?? "klassiek", map: build(def) }));
 
-  return { builtin, LEVELS };
+  return { builtin, LEVELS, build }; // build: ook voor js/draak.js
 })();

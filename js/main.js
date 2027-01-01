@@ -5,6 +5,8 @@ const $ = (id) => document.getElementById(id);
 // De editor zet bij "Spelen" de kaart in localStorage (PLAY_MAP_KEY) en opent index.html#spelen.
 const PLAY_MAP_KEY = "hexbord-play-map";
 let playMap = null;
+let coopMap = null; // samenwerken: de kaart van het scenario (js/draak.js); gaat vóór playMap, zonder de gekozen kaart te vergeten
+const chosenMap = () => coopMap ?? playMap;
 let boardMap = null; // de kaart waarmee het huidige bord gelegd is (voor het bewaren, js/autosave.js)
 try {
   const m = JSON.parse(localStorage.getItem(PLAY_MAP_KEY));
@@ -18,9 +20,10 @@ function useStandardBoard() {
 }
 
 function renderMapChoice() {
-  $("map-name").textContent = playMap ? playMap.name || "Eigen kaart" : "Standaardbord";
-  $("map-name").title = playMap ? "Eigen kaart uit de editor" : "Standaardbord, elke keer willekeurig gelegd";
-  $("btn-map-standard").hidden = !playMap;
+  $("map-name").textContent = coopMap ? coopMap.name : playMap ? playMap.name || "Eigen kaart" : "Standaardbord";
+  $("map-name").title = coopMap ? "Het thuiseiland wordt elke keer anders gelegd" : playMap ? "Eigen kaart uit de editor" : "Standaardbord, elke keer willekeurig gelegd";
+  $("btn-map-standard").hidden = !playMap || Boolean(coopMap);
+  $("btn-map-edit").hidden = Boolean(coopMap);
   renderMapThumb();
   $("btn-map-edit").textContent = playMap ? "Editor" : "Kiezen";
 }
@@ -42,6 +45,7 @@ function renderMapThumb() {
   };
   svg.replaceChildren();
   thumb.replaceChildren();
+  const playMap = chosenMap();
   const isSea = (t) => t.terrain === "zee" || t.terrain === "kust";
   const tiles = playMap
     ? playMap.tiles.filter((t) => !isSea(t))
@@ -89,6 +93,7 @@ let lastRoll = null;   // laatste worp: { red, yellow, sum, event ("schip"|"blau
 let gameConfig = null; // spelconfig uit de instellingen (applyConfig)
 // Uitbreiding Burchten en Barbaren (instelling in stap 1): opbouw met een stad, geen ontwikkelingskaarten
 const isBB = () => gameConfig?.expansion === "bb";
+const isCoop = () => Boolean(gameConfig?.coop); // samenwerken: De Draak van Gennep (js/samen.js)
 const superOn = () => Boolean(gameConfig?.supervulkaan); // spelregel Supervulkaan (sectie "Supervulkaan")
 const krakenOn = () => gameConfig?.kraken !== false; // spelregel Kraken (een bewaard potje van voor deze keuze houdt hem)
 let sleepTurn = -1;    // turnSerial van de beurt met een 7 terwijl de rovers nog slapen (Burchten en Barbaren): de host zegt waarom er niets gebeurt
@@ -129,6 +134,8 @@ let floodBusy = false;       // de golf komt: niet dobbelen
 let storm = null;            // tornado (sectie "Tornado"): { next, step: ""|"voor", near, end, homes, last }
 let stormBusy = false;       // de tornado komt: niet dobbelen
 let fury = null;             // supervulkaan (sectie "Supervulkaan"): { n, last, marks, skip }
+let draak = null;            // samenwerken (js/samen.js): { lair, isle, pos, track, life, max, fires, skip }, null = gewoon spel
+let draakBusy = false;       // de draak spuwt vuur, of is net bij Gennep aangekomen: niets doen
 let wanderBusy = false;      // het Dwaalbos gaat zo op pad of loopt (sectie "Dwaalbos"): niet bouwen, geen beurt eindigen
 let rouletteBusy = false;    // de roulettetegel gaat zo draaien of draait (sectie "Roulettetegel"): niet bouwen, geen beurt eindigen
 let honey = null;            // Honingboom (sectie "Honingboom"): { n: { tegel-id: potten }, c: { tegel-id: beurten sinds zijn getal viel of de laatste pot } }
@@ -164,6 +171,7 @@ const WAITS = [
   { stops: "build roll end save calm", on: () => floodBusy, text: "de tsunami komt" },
   { stops: "build roll end save calm", on: () => stormBusy, text: "de tornado komt" },
   { stops: "build roll end save calm", on: () => volcanoBusy, text: "de vulkaan barst uit" },
+  { stops: "build roll end save calm", on: () => draakBusy, text: "de draak spuwt vuur" },
   { stops: "build roll end save calm", on: () => wanderBusy, text: "het Dwaalbos gaat op pad" },
   { stops: "build roll end save calm", on: () => rouletteBusy, text: "het rad draait" },
   { stops: "build roll end save calm", on: () => honeyBusy, text: "de Honingboom knapt" },
@@ -297,6 +305,7 @@ function sendBoardToHost() {
       ...(t.terrain === "vulkaan" ? { vstart: t.vstart } : {}) })), // vulkaan: hoek met de 1 (dan met de klok mee)
     // Host ziet ook de zee eromheen (boten): viewBox om alle hoekpunten, ook die in zee
     hostViewBox: hostViewBox(),
+    isle: boardMap?.draak?.isle ?? [], // samenwerken: tegels van het vuureiland
     vertices: [...model.vertices.map((v) => ({ id: v.id, x: v.x, y: v.y, t: v.tileIds, // t: ridder naast de struikrover?
       ...(v.tileIds.every((id) => model.tiles.find((t) => t.id === id)?.terrain === Board.MIST) ? { sea: true } : {}) })), ...(model.seaVertices ?? []).map((v) => ({ id: v.id, x: v.x, y: v.y, sea: true }))],
     edges: [
@@ -368,6 +377,8 @@ function playDevCard(id) {
   if (phase !== "roll" && phase !== "rolled") { rejectHost("Ontwikkelingskaarten pas na de opbouw"); return; }
   if (devUsed()) { rejectHost("Er is deze beurt al een ontwikkelingskaart gespeeld"); return; }
   if (Rover.choosing) { rejectHost("Eerst de struikrover verzetten"); return; }
+  const noHit = isCoop() && id === "ridder" ? Samen.mayHit(cur.seat) : null; // samenwerken: een ridder is een treffer
+  if (noHit) { rejectHost(noHit); return; }
   const err = DevCards.play(cur, id, {
     onLanded: (d) => {
       updatePoints();
@@ -376,7 +387,8 @@ function playDevCard(id) {
       broadcastState();
       if (d.vp) showToast(`${cur.name}: +1 overwinningspunt (${d.name})`);
       checkSpecials(); // derde ridder: Grootste riddermacht
-      if (id === "ridder") {
+      if (id === "ridder" && isCoop()) Samen.hit(cur);
+      else if (id === "ridder") {
         // Eerst een eventuele speciale kaart afspelen, dan pas de struikrover
         DevCards.whenIdle(() => {
           if (!gameStarted || curSeat() !== cur.seat) return;
@@ -484,6 +496,7 @@ function rulesView() {
     seaEdge: isSeaEdge, landEdge: isLandEdge, land: isLandVertex,
     wetEdge: (e) => e.tileIds.length === 2 && e.tileIds.every(isWet),
     volcanoAt: (vid) => Volcano.touches(model, vertexById(vid)),
+    isleAt: Samen.onIsle,
     rouletteAt: (vid) => Roulette.touches(model, vertexById(vid)),
     pirateAt: (vid) => (chained ??= Pirate.hex ? Pirate.vertexIds() : []).includes(vid),
     roverAt: (vid) => Rover.tile != null && Boolean(vertexById(vid)?.tileIds.includes(Rover.tile)),
@@ -548,6 +561,7 @@ function handleHostMessage(msg) {
   if (knightPending && msg.type !== "undo" && !(msg.type === "knight" && msg.action === "relocate")) { rejectHost(`Zet eerst de weggeduwde ridder van ${playerBySeat(knightPending.seat)?.name} neer`); return; }
   if (msg.type === "boot") { handleBoot(msg); return; }
   if (msg.type === "dev") { playDevCard(msg.card); return; }
+  if (msg.type === "attack") { if (isCoop()) Samen.attack(); return; }
   if (msg.type === "prog") { playProgressCard(msg); return; }
   if (msg.type === "metro") { chooseMetro(msg.id); return; }
   const cur = currentPlayer();
@@ -556,7 +570,8 @@ function handleHostMessage(msg) {
   if (msg.type === "undo") {
     if (!canUndo()) { rejectHost("Niets meer ongedaan te maken in deze beurt"); return; }
     const last = buildHistory.pop();
-    if (last.improve) {
+    if (last.hit) Samen.undoHit(); // aanval op de draak
+    else if (last.improve) {
       // Stadsverbetering terugdraaien
       const { seat, t, prev } = last.improve;
       const lv = [...(improvements.get(seat) ?? [0, 0, 0])];
@@ -597,6 +612,7 @@ function handleHostMessage(msg) {
     if (!b) return;
     const err = Rules.remove(rulesView(), { id: msg.id, seat: cur?.seat });
     if (err) { rejectHost(err); return; }
+    if (draak && Samen.hitThisTurn()) { rejectHost("Haal eerst de aanval op de draak weg met Terug"); return; } // anders valt je kamp weg en blijft de treffer
     const roads = treasureRoads;
     if (b.free) treasureRoads++; // gratis straat van een schat: weer open
     // Stad: weer het dorp dat er stond (is dat ook van deze beurt, dan kan het daarna nog weg)
@@ -1069,7 +1085,7 @@ const SPECIAL_RULES = [
 ];
 
 function checkSpecials() {
-  if (!gameStarted || !gameConfig) return;
+  if (!gameStarted || !gameConfig || isCoop()) return; // samenwerken: geen speciale kaarten
   const seats = gameConfig.players.map((p) => p.seat);
   for (const rule of SPECIAL_RULES) {
     if (rule.id === "riddermacht" && isBB()) continue; // geen ontwikkelingskaarten, dus geen riddermacht
@@ -1441,6 +1457,7 @@ function updatePoints() {
     });
     if (cfg) panel.querySelector(".pc-hex")?.setAttribute("title", `${playerBySeat(seat)?.name ?? ""}: doel ${goalOf(seat)} punten`);
   });
+  if (isCoop()) document.querySelectorAll(".player-panel").forEach((p) => p.classList.toggle("has-camp", Samen.hasCamp(p.dataset.seat)));
   Boot.mark(laars);
   updateOverview();
 }
@@ -1563,6 +1580,7 @@ function newBoard(saved = null) {
   Glow.stop();
   StartFx.stop();
   for (const k of Object.keys(model)) delete model[k];
+  const playMap = chosenMap();
   boardMap = saved ? saved.map : playMap;
   Object.assign(model, Board.createModel({ radius: 2, size: 1, map: boardMap }));
   // Gebalanceerd bord (js/mapgen.js); een kaart uit de editor houdt zijn terrein en krijgt alleen eerlijke fiches
@@ -1649,6 +1667,10 @@ function cornerZones() {
   }
   const o = $("bb-overview").getBoundingClientRect(); // verborgen in het basisspel: dan is hij 0 breed
   if (o.width) add(0, 0.5, 10, o.left, o.right, o.top, o.bottom);
+  for (const [id, ax] of [["draak-spoor", 0], ["draak-levens", 1]]) { // samenwerken: spoor links, levens rechts
+    const d = $(id).getBoundingClientRect();
+    if (d.width) add(ax, 0.5, 10, d.left, d.right, d.top, d.bottom);
+  }
   return out;
 }
 
@@ -1783,6 +1805,7 @@ Roulette.init($("roulettefx"), $("board"), $("tokens"));
 Honing.init({ board: $("board"), low: $("honinglaag"), fx: $("honingfx") });
 Burcht.init({ svg: $("board"), tokenSvg: $("tokens"), canvas: $("burcht"), wreck: $("burchtkapot"), fx: $("burchtfx"), canSail: fortLaneFree });
 Reus.init({ svg: $("board"), tokenSvg: $("tokens"), napBox: $("reusnap"), armBox: $("reusarm"), fx: $("reusfx"), low: $("reuslaag") });
+Draak.init({ svg: $("draak"), board: $("board"), model });
 Glow.init($("glow"), $("board"), $("tokens"), model);
 TurnFx.init($("turnfx"));
 Rover.init($("rover"), $("board"), model, $("rover-hint"));
@@ -1791,7 +1814,7 @@ Tsunami.init({ board: $("board"), tokens: $("tokens"), sand: $("tsuzand"), water
 Tornado.init({ board: $("board"), tokens: $("tokens"), low: $("stormlaag"), fx: $("stormfx"), table: $("table") });
 Kraken.init({ board: $("board"), low: $("krakenlaag"), fx: $("krakenfx"), dim: $("krakendim"), pick: $("krakenkies"), table: $("table"), model });
 Weather.init($("weather"), $("board"), model);
-TileLife.init($("life"), $("board"), model, { skipTile: (id) => id === Rover.tile || Dwaalbos.hides(id) || Tsunami.hides(id) || SuperVulkaan.hides(id), pots: (id) => honey?.n[id] ?? 0 });
+TileLife.init($("life"), $("board"), model, { skipTile: (id) => id === Rover.tile || id === draak?.lair || Dwaalbos.hides(id) || Tsunami.hides(id) || SuperVulkaan.hides(id), pots: (id) => honey?.n[id] ?? 0 });
 SuperVulkaan.init({ board: $("board"), tokens: $("tokens"), layer: $("superlaag"), fx: $("superfx"), table: $("table") });
 Mist.init($("mist"), $("board"), model);
 
@@ -1815,6 +1838,7 @@ function applyConfig(config) {
     // bl en tr: zeshoek links in het vak; br en tl gespiegeld (zie css/style.css)
     panel.classList.toggle("pc-right", panel.dataset.seat === "br" || panel.dataset.seat === "tl");
     panel.classList.toggle("pc-bb", config.expansion === "bb");
+    panel.classList.toggle("pc-coop", isCoop());
     const item = (k, d) => `<div class="pc-item" title="${k}"><svg viewBox="0 0 28 24" aria-hidden="true"><path d="${d}"></path></svg><span class="pc-n" data-k="${k}">0</span></div>`;
     // Burchten en Barbaren: ridders actief/totaal en drie sporen van 5 vakjes (handel, politiek, wetenschap)
     const track = (t) => `<div class="pc-track" data-t="${t}">${'<span class="pc-cell"></span>'.repeat(5)}</div>`;
@@ -1841,6 +1865,7 @@ function applyConfig(config) {
           <div class="pc-score">
             <svg viewBox="0 0 40 40" aria-hidden="true"><polygon points="10,3 30,3 39,20 30,37 10,37 1,20" fill="#e8c35a" stroke="#6b4512" stroke-width="2"/><path d="M11 27 L9 14 L15 19 L20 11 L25 19 L31 14 L29 27 Z" fill="#6b4512"/><rect x="11" y="28.5" width="18" height="3" fill="#6b4512"/></svg>
             <span class="player-points">${pointsOf(player.seat)}</span>
+            <svg class="pc-camp" viewBox="0 0 48 40" aria-hidden="true"><path d="M4 35 24 7 44 35Z"/><path class="in" d="M17 35 24 22 31 35Z"/><path class="vlag" d="M24 8V1h11l-3 3.5 3 3.5H24"/></svg>
           </div>
           <span class="player-start" hidden></span>
           ${config.timer.enabled ? `<span class="player-timer">${formatTime(config.timer.seconds)}</span>` : ""}
@@ -1851,6 +1876,7 @@ function applyConfig(config) {
   });
   buildOverview();
   updatePoints();
+  Samen.preview();
 }
 
 // Lichte spelerskleur (wit)? Dan donkere tekst in de zeshoek
@@ -1905,7 +1931,8 @@ function startGame() {
   resetFury();  // supervulkaan: alle vulkanen beginnen weer bij nul
   Progress.stop(); Progress.renderMerchant(model, null); // voortgangskaarten: geen vliegende kaarten, geen koopman
   setTimeout(Dice.warmup, 1200); // tijdens de overgang van menu naar bord
-  DevCards.newGame(model, { enabled: !isBB() }); // stapel ontwikkelingskaarten volgens het menu (niet bij Burchten en Barbaren)
+  Samen.start(); // samenwerken: draak, spoor en levens (anders null)
+  DevCards.newGame(model, { enabled: !isBB(), noPoints: isCoop() }); // stapel ontwikkelingskaarten volgens het menu (niet bij Burchten en Barbaren)
   Winner.reset();
   if (saved) Autosave.restore(saved); // stukken, kaarten en beurt terug op hun plek
   Honing.sync(model, honey.n);
@@ -1931,7 +1958,7 @@ function startGame() {
     Weather.start();    // wolkenschaduwen, buien, mist
     TileLife.start();   // rook, kringen, glinsteringen, schapen, vogels
     Mist.start();       // mistbank boven de verborgen tegels (fadet in met de tegels mee)
-    later(() => { Rover.reset(saved?.rover); Pirate.reset(saved?.pirate); if (saved?.kraken) Kraken.reset(saved.kraken); if (saved) { Tsunami.restore(model, flood, gameConfig.players.length); Tornado.restore(model, storm); furyShow(true); } broadcastState(); }, 2400); // rover verschijnt op de woestijn (de zeerover vaart pas bij de eerste keer verzetten aan)
+    later(() => { if (isCoop()) Samen.draw(); else Rover.reset(saved?.rover); Pirate.reset(saved?.pirate); if (saved?.kraken) Kraken.reset(saved.kraken); if (saved) { Tsunami.restore(model, flood, gameConfig.players.length); Tornado.restore(model, storm); furyShow(true); } broadcastState(); }, 2400); // rover verschijnt op de woestijn (de zeerover vaart pas bij de eerste keer verzetten aan)
   }, 800);
   // Eerste speler aankondigen zodra de spelersvakken zichtbaar zijn
   later(() => { announceTurn(null); if (saved) Autosave.layCards(saved); }, 4200);
@@ -1939,10 +1966,13 @@ function startGame() {
 
 // ---------- Menu ----------
 
-function openSettings(phones) {
+function openSettings(phones, coop = false) {
   withPhones = phones;
+  coopMap = coop ? Draak.map() : null;
+  document.body.classList.toggle("menu-coop", coop); // css/samen.css: andere regels op het instellingenscherm
+  if (coop) Settings.needThree(); // dit scenario is voor 3 of 4 spelers
   $("btn-settings-next").textContent = phones ? "Verder naar lobby" : "Verder";
-  $("settings-title").textContent = phones ? "Nieuw spel" : "Testbord";
+  $("settings-title").textContent = coop ? "Samenwerken" : phones ? "Nieuw spel" : "Testbord";
   $("screen-settings").classList.toggle("mm-test", !phones); // testbord: dobbelen altijd met de knop op het bord
   Settings.render();
   renderMapChoice();
@@ -1962,6 +1992,7 @@ $("settings-tabs").addEventListener("click", (e) => {
 });
 
 $("btn-new").addEventListener("click", () => openSettings(true));
+$("btn-coop").addEventListener("click", () => openSettings(true, true));
 $("btn-solo").addEventListener("click", () => openSettings(false));
 $("btn-editor").addEventListener("click", () => { location.href = "editor.html"; });
 
@@ -1972,7 +2003,7 @@ function renderDevMenu() {
   $("dev-summary").textContent = DevCards.summary();
 }
 function renderDevShort() {
-  const n = DevCards.DEFS.reduce((sum, d) => sum + DevCards.count(d.id), 0);
+  const n = DevCards.DEFS.reduce((sum, d) => sum + (coopMap && d.vp ? 0 : DevCards.count(d.id)), 0); // samenwerken: geen puntenkaarten
   $("dev-short").textContent = n ? `${n} kaarten` : "Geen";
   $("dev-short").title = DevCards.summary();
 }
@@ -2007,7 +2038,7 @@ $("btn-map-standard").addEventListener("click", useStandardBoard);
 $("btn-map-edit").addEventListener("click", () => { location.href = "editor.html"; });
 $("btn-settings-back").addEventListener("click", () => showScreen("menu"));
 $("btn-settings-next").addEventListener("click", () => {
-  applyConfig(Settings.getConfig());
+  applyConfig(coopMap ? Samen.config(Settings.getConfig()) : Settings.getConfig());
   newBoard(); // nu al, zodat de tegelafbeeldingen laden terwijl de lobby open staat
   openLobby(); // ook het testbord: daar moet de hosttelefoon bij zijn
 });
@@ -2054,7 +2085,7 @@ function openLobby(resumed = null) {
   // Testbord: alleen de hosttelefoon, dobbelen met de knop op het bord
   $("screen-lobby").classList.toggle("lobby-test", !withPhones);
   $("screen-lobby").classList.toggle("lobby-resume", Boolean(resumed));
-  $("lobby-title").textContent = resumed ? "Verder spelen" : withPhones ? "Nieuw spel" : "Testbord";
+  $("lobby-title").textContent = resumed ? "Verder spelen" : isCoop() ? "Samenwerken" : withPhones ? "Nieuw spel" : "Testbord";
   applyDiceMode();
   showScreen("lobby");
   $("room-code").textContent = "····";
@@ -2347,6 +2378,7 @@ function broadcastState() {
     roulette: rouletteBusy, // de roulettetegel draait
     honey: honey && model.tiles.some(Honing.isTree) ? { busy: honeyBusy, n: honey.n } : null, // Honingboom: gespaarde potten
     flood: flood && (flood.step || flood.silt) ? { step: flood.step, tiles: flood.tiles, left: flood.left, silt: flood.silt, busy: floodBusy } : null, // tsunami
+    draak: Samen.state(), // samenwerken: levens, spoor, brandende tegels en wie een kamp heeft
     storm: storm?.step ? { tiles: storm.near, busy: stormBusy } : null, // tornado: boven welke drie tegels de wolk hangt
     fort: Burcht.id ? { ...Burcht.state, busy: fortBusy } : null, // Piratenburcht: getallen, wat al viel, kapotte tegel
     giants: Reus.count ? { busy: giantBusy, n: Reus.levels() } : null, // Slapende Reus: gegooide zevens per reus
@@ -2449,6 +2481,7 @@ function endTurn() {
   honeyTurn();     // Honingboom: na een volle ronde zonder zijn getal een pot erbij
   floodTurn();     // tsunami: voorteken, golf, of het water zakt
   stormTurn();     // tornado: voorteken of de tocht
+  Samen.round();   // samenwerken: na een volle ronde is de draak een stap verder
   nextTurn(prevSeat);
 }
 
@@ -2870,6 +2903,7 @@ async function afterRoll(sum, ship) {
   if (giantBusy) await safely(wakeGiants, () => { giantBusy = false; }); // eerst de reus, dan kiest de speler met de nieuwe cijfers
   if (!alive()) return;
   rollBusy = false;
+  if (isCoop()) { await safely(Samen.seven, () => { draakBusy = false; }); return; } // geen struikrover: de draak spuwt vuur
   // Burchten en Barbaren: struikrover of zeerover, maar pas na de eerste aanval van de Noormannen (tot dan slapen ze:
   // alleen de donkere dans; kaarten afleggen doen de spelers zelf)
   if (!isBB() || Barbarians.awake) moveRover({ pirate: isBB() });
@@ -2882,11 +2916,12 @@ function giveResources(sum) {
   rollBusy = false;
   // Piratenburcht: een kapotte tegel met dit getal geeft deze keer niets
   fortSkip = model.tiles.find((t) => t.id === Burcht.broken && t.number === sum)?.id ?? null;
+  const burnt = Samen.rolled(sum); // samenwerken: een brandende tegel geeft deze keer niets
   furyRoll(sum); // supervulkaan: een verwoeste tegel met dit getal ook niet
   Board.setRolled($("tokens"), model, model.tiles.filter((t) => Board.hits(t, sum) && pays(t.id)).map((t) => t.id), sum);
   FishGrounds.setRolled($("tokens"), model, sum);
   // Tsunami: overspoelde tegels geven niets, en de tegel met slib geeft de eerste keer dubbel. Supervulkaan: gold = dorpen krijgen er 2
-  const special = { broken: fortSkip, wet: [...wetTiles(), ...fury.skip], rich: flood?.silt ?? null, gold: fury.marks.filter((m) => m.kind === "goud").map((m) => m.tile) };
+  const special = { broken: fortSkip, wet: [...wetTiles(), ...fury.skip, ...burnt], rich: flood?.silt ?? null, gold: fury.marks.filter((m) => m.kind === "goud").map((m) => m.tile) };
   // Grondstof-, vis- en (Burchten en Barbaren) handelskaarten vliegen naar de spelers (js/cards.js)
   const list = Cards.gains(model, builds, sum, Rover.tile, { commodities: isBB(), ...special });
   if (isBB()) list.push(...aqueductGains(list));
@@ -3259,7 +3294,7 @@ const between = ([a, b]) => a + Math.floor(Math.random() * (b - a + 1));
 
 const wetTiles = () => (flood?.step === "nat" ? flood.tiles : []);
 const isWet = (id) => wetTiles().includes(id);
-const pays = (id) => id !== fortSkip && !isWet(id) && !fury?.skip.includes(id); // geeft deze tegel iets als zijn getal valt?
+const pays = (id) => id !== fortSkip && !draak?.skip.includes(id) && !isWet(id) && !fury?.skip.includes(id); // geeft deze tegel iets als zijn getal valt?
 const floodMarks = (id) => isWet(id) || flood?.silt === id || Boolean(furyMark(id)); // Dwaalbos en reus blijven er af (ook van goud en krater)
 
 function resetFlood() {
@@ -3705,7 +3740,7 @@ const TERRAIN_NAMES = { hout: "Hout", wol: "Wol", graan: "Graan", steen: "Steen"
 // gekozen wordt, gaat; de ander blijft staan.
 // all: de Abt steelt van iedereen aan de tegel, dan hoeft de host niets te kiezen
 function moveRover({ pirate = false, all = false } = {}) {
-  if (!gameStarted || winBusy()) return;
+  if (!gameStarted || winBusy() || isCoop()) return; // samenwerken: er is geen struikrover
   if (wanderBusy || giantBusy || krakenBusy || krakenPick) return; // het Dwaalbos loopt: de struikrover lift misschien mee
   if (Pirate.choosing) return; // de zeerover wordt al verzet (ridder): anders annuleert een keuze voor de struikrover hem
   const color = currentPlayer()?.color;
@@ -3966,7 +4001,9 @@ function goToMainMenu() {
   giantBusy = false;
   stopKraken();
   fortBusy = "";
-  floodBusy = stormBusy = false;
+  floodBusy = stormBusy = draakBusy = false;
+  Draak.stop();
+  setTimeout(() => { if (!gameStarted) { draak = null; Draak.hide(); } }, 1000); // na het uitfaden van het bord
   Progress.stop();
   setTimeout(() => { if (!gameStarted) { Reus.stop(); Burcht.stop(); Tsunami.stop(); Tornado.stop(); SuperVulkaan.stop(); } }, 1000); // na het uitfaden van het bord
   setTimeout(() => { if (!gameStarted) { Boats.stop(); SeaLife.stop(); Ambush.stop(); } }, 1000); // na het uitfaden van het bord
