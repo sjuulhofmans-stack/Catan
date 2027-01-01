@@ -1823,6 +1823,9 @@ const Editor = (() => {
     if (OnlineMaps.uid) {
       const id = onlineNote(`${OnlineMaps.isAdmin ? "Beheerder · " : ""}Jouw ID: ${OnlineMaps.uid}`);
       id.classList.add("ed-online-uid");
+      id.title = "Tik om te kopiëren"; // selecteren kan niet
+      id.style.cursor = "pointer";
+      id.addEventListener("click", () => navigator.clipboard.writeText(OnlineMaps.uid).then(() => toast("ID gekopieerd"), () => toast("Kopiëren lukte niet")));
       nodes.push(id);
     }
     box.replaceChildren(...nodes);

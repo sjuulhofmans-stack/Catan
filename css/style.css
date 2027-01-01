@@ -1,3 +1,7 @@
+/* Tekst is nergens te selecteren, behalve in invulvelden (gebruikerswens 2027-01-01). Staat in style.css, controller.css en host.css */
+html, body, body * { -webkit-user-select: none; user-select: none; }
+input, textarea { -webkit-user-select: text !important; user-select: text !important; }
+
 :root {
   --bg: #000;
   --tile-fill: #2b3a2f;
@@ -1454,7 +1458,7 @@ body.sv-blast :is(#board, #tokens, #seabed, #pieces, #rover, #pirate) * { animat
   flex: 1; min-width: 0;
   font-family: Consolas, "Courier New", monospace; /* Cinzel heeft alleen hoofdletters: link moet leesbaar kloppen */
   font-size: calc(13.5 * var(--m)); line-height: 1.35; color: var(--mm-text);
-  word-break: break-all; user-select: all;
+  word-break: break-all;
 }
 .mm-copy-btn {
   flex: none; height: calc(40 * var(--m));

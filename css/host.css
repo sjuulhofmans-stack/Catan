@@ -1,3 +1,7 @@
+/* Tekst is nergens te selecteren, behalve in invulvelden (gebruikerswens 2027-01-01). Staat in style.css, controller.css en host.css */
+html, body, body * { -webkit-user-select: none; user-select: none; }
+input, textarea { -webkit-user-select: text !important; user-select: text !important; }
+
 /* Hosttelefoon: plat bord + gereedschap om bouwen aan te geven. Geen animaties op het bord. */
 :root {
   --bg: #0b0d0c;

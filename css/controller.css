@@ -1,3 +1,7 @@
+/* Tekst is nergens te selecteren, behalve in invulvelden (gebruikerswens 2027-01-01). Staat in style.css, controller.css en host.css */
+html, body, body * { -webkit-user-select: none; user-select: none; }
+input, textarea { -webkit-user-select: text !important; user-select: text !important; }
+
 :root {
   --text: #f3e3c0;
   --muted: #d6bf94;
