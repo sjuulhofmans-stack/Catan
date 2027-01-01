@@ -6,7 +6,7 @@
   <title>De kolonisten van Gennep</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800;900&family=Alegreya+Sans:wght@500;800&display=swap">
-  <link rel="stylesheet" href="css/style.css?v=283">
+  <link rel="stylesheet" href="css/style.css?v=286">
   <link rel="stylesheet" href="css/cards.css?v=134">
   <link rel="stylesheet" href="css/devcards.css?v=134">
   <link rel="stylesheet" href="css/treasures.css?v=191">
@@ -21,7 +21,7 @@
   <link rel="stylesheet" href="css/boot.css?v=237">
   <link rel="stylesheet" href="css/tile-info.css?v=269">
   <link rel="stylesheet" href="css/test-console.css?v=264">
-  <link rel="stylesheet" href="css/phone.css?v=279">
+  <link rel="stylesheet" href="css/phone.css?v=286">
   <link rel="stylesheet" href="css/samen.css?v=282">
   <link rel="stylesheet" href="css/profiles.css?v=275">
 </head>
@@ -234,6 +234,24 @@
             </div>
             <button type="button" class="mm-info" data-info="tornado" aria-label="Hoe werkt de tornado?" title="Hoe werkt de tornado?">?</button>
           </div>
+          <div class="mm-event mm-solo-only">
+            <img class="mm-ev-pic" src="assets/koopschip.svg" alt="">
+            <span class="mm-ev-name">Koopmansschip</span>
+            <div id="koopschip-mode" class="mm-seg" role="group" aria-label="Koopmansschip">
+              <button type="button" data-on="0">Uit</button>
+              <button type="button" data-on="1">Aan</button>
+            </div>
+            <button type="button" class="mm-info" data-info="koopschip" aria-label="Hoe werkt het koopmansschip?" title="Hoe werkt het koopmansschip?">?</button>
+          </div>
+          <div class="mm-event mm-solo-only">
+            <img class="mm-ev-pic" src="assets/dorpsfeest.svg" alt="">
+            <span class="mm-ev-name">Dorpsfeest</span>
+            <div id="dorpsfeest-mode" class="mm-seg" role="group" aria-label="Dorpsfeest">
+              <button type="button" data-on="0">Uit</button>
+              <button type="button" data-on="1">Aan</button>
+            </div>
+            <button type="button" class="mm-info" data-info="dorpsfeest" aria-label="Hoe werkt het dorpsfeest?" title="Hoe werkt het dorpsfeest?">?</button>
+          </div>
         </div>
       </div>
     </div>
@@ -403,6 +421,8 @@
     <canvas id="tsuwater" width="0" height="0" aria-hidden="true"></canvas>
     <!-- Tornado (js/tornado.js): schaduw en stof onder de fiches; #stormfx = wolk, slurf, kaarten en zon erboven -->
     <canvas id="stormlaag" width="0" height="0" aria-hidden="true"></canvas>
+    <!-- Koopmansschip (js/koopschip.js): het schip; #koopfx = belboei, vlaggen, kaarten en saluut -->
+    <canvas id="kooplaag" width="0" height="0" aria-hidden="true"></canvas>
 
     <!-- Weer (js/weather.js): wolkenschaduwen, buien, mist; boven het bord, onder de lichtlaag -->
     <canvas id="weather" aria-hidden="true"></canvas>
@@ -430,6 +450,10 @@
     <svg id="krakenkies" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" aria-hidden="true"></svg>
     <canvas id="tsufx" width="0" height="0" aria-hidden="true"></canvas>
     <canvas id="stormfx" width="0" height="0" aria-hidden="true"></canvas>
+    <canvas id="koopfx" width="0" height="0" aria-hidden="true"></canvas>
+    <!-- Dorpsfeest (js/feest.js): de avond met sterren, en vlaggetjes met vuurwerk -->
+    <div id="feestnacht" hidden aria-hidden="true"></div>
+    <canvas id="feestfx" width="0" height="0" aria-hidden="true"></canvas>
     <!-- Noormannenaanval (js/barbarian-attack.js): het bord wordt donker tijdens de krachtmeting -->
     <div id="bba-dark" aria-hidden="true"></div>
     <div id="rover-hint" class="rover-hint"><b>Rover verplaatsen</b><span>klik op een tegel</span><span>Esc = annuleren</span></div>
@@ -542,7 +566,7 @@
   <script src="js/sea.js?v=277"></script>
   <script src="js/calm-clock.js?v=263"></script>
   <script src="js/boat-types.js?v=134"></script>
-  <script src="js/boats.js?v=277"></script>
+  <script src="js/boats.js?v=286"></script>
   <script src="js/sea-life.js?v=277"></script>
   <script src="js/menu-sea.js?v=283"></script>
   <script src="js/glow.js?v=274"></script>
@@ -559,8 +583,8 @@
   <script src="js/treasures.js?v=244"></script>
   <script src="js/lobby.js?v=243"></script>
   <script src="js/keep-awake.js?v=243"></script>
-  <script src="js/tile-info.js?v=285"></script>
-  <script src="js/settings.js?v=279"></script>
+  <script src="js/tile-info.js?v=286"></script>
+  <script src="js/settings.js?v=286"></script>
   <script src="js/firebase-config.js?v=147"></script>
   <script src="js/online-maps.js?v=274"></script>
   <script src="js/titles.js?v=273"></script>
@@ -581,6 +605,9 @@
   <script src="js/supervulkaan.js?v=266"></script>
   <script src="js/tsunami.js?v=277"></script>
   <script src="js/tornado.js?v=277"></script>
+  <script src="js/teken.js?v=286"></script>
+  <script src="js/koopschip.js?v=286"></script>
+  <script src="js/feest.js?v=286"></script>
   <script src="js/stats.js?v=275"></script>
   <script src="js/win-fx.js?v=224"></script>
   <script src="js/boot.js?v=237"></script>
@@ -590,15 +617,15 @@
   <script src="js/draak.js?v=282"></script>
   <script src="js/rules.js?v=285"></script>
   <script src="js/pieces.js?v=254"></script>
-  <script src="js/main.js?v=285"></script>
-  <script src="js/samen.js?v=282"></script>
+  <script src="js/main.js?v=286"></script>
+  <script src="js/samen.js?v=286"></script>
   <script src="js/winner.js?v=279"></script>
-  <script src="js/autosave.js?v=279"></script>
+  <script src="js/autosave.js?v=286"></script>
   <script src="js/group.js?v=274"></script>
-  <script src="js/updates-data.js?v=285"></script>
+  <script src="js/updates-data.js?v=286"></script>
   <script src="js/updates.js?v=186"></script>
   <script src="js/stress-test.js?v=272"></script>
-  <script src="js/test-console.js?v=285"></script>
+  <script src="js/test-console.js?v=286"></script>
   <script src="js/fit.js?v=209"></script>
 </body>
 </html>

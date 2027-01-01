@@ -133,6 +133,10 @@ let flood = null;            // tsunami (sectie "Tsunami"): { next, step: ""|"vo
 let floodBusy = false;       // de golf komt: niet dobbelen
 let storm = null;            // tornado (sectie "Tornado"): { next, step: ""|"voor", near, end, homes, last }
 let stormBusy = false;       // de tornado komt: niet dobbelen
+let trader = null;           // koopmansschip (sectie "Koopmansschip"): { next, step: ""|"voor"|"ligt", h: haven-id, left, used: [stoel], last, at: ligplaats }
+let traderBusy = false;      // er wordt geruild met het schip
+let feast = {};              // dorpsfeest (sectie "Dorpsfeest"): stoel -> worpen achter elkaar zonder kaart
+let feastBusy = false;       // het feest begint zo of is bezig: niet bouwen, geen beurt eindigen
 let fury = null;             // supervulkaan (sectie "Supervulkaan"): { n, last, marks, skip }
 let draak = null;            // samenwerken (js/samen.js): { lair, isle, pos, track, life, max, fires, skip, nests }, null = gewoon spel
 let draakBusy = false;       // de draak spuwt vuur, of is net bij Gennep aangekomen: niets doen
@@ -170,6 +174,7 @@ const WAITS = [
   { stops: "end save calm", on: () => shipBusy, text: "de Noormannen komen dichterbij" },
   { stops: "build roll end save calm", on: () => floodBusy, text: "de tsunami komt" },
   { stops: "build roll end save calm", on: () => stormBusy, text: "de tornado komt" },
+  { stops: "build roll end save calm", on: () => traderBusy, text: "er wordt geruild met het schip" },
   { stops: "build roll end save calm", on: () => volcanoBusy, text: "de vulkaan barst uit" },
   { stops: "build roll end save calm", on: () => draakBusy, text: "de draak spuwt vuur" },
   { stops: "build roll end save calm", on: () => wanderBusy, text: "het Dwaalbos gaat op pad" },
@@ -178,6 +183,7 @@ const WAITS = [
   { stops: "build roll end save calm", on: () => giantBusy, text: "de reus is wakker" },
   { stops: "build roll end save calm", on: () => fortBusy === "herstel", text: "de tegel wordt weer heel" },
   { stops: "build roll end save calm", on: () => fortBusy, text: "het kanon van de Piratenburcht" },
+  { stops: "build roll end save calm", on: () => feastBusy, text: "het is feest" },
   { stops: "build roll end save calm", on: () => krakenBusy, text: "de Kraken is in de buurt" }, // na de rest: hij wacht op alles hierboven
   { stops: "build save calm", on: () => krakenPick, text: "eerst de Kraken verzetten", host: "Eerst de Kraken verzetten" }, // beurt eindigen mag: dan blijft hij liggen
   { stops: "roll end save calm", on: () => DevCards.busy, text: "er wordt een kaart gespeeld" },
@@ -560,6 +566,7 @@ function handleHostMessage(msg) {
   // Weggeduwde ridder: die krijgt eerst een nieuwe plek; Terug mag wel
   if (knightPending && msg.type !== "undo" && !(msg.type === "knight" && msg.action === "relocate")) { rejectHost(`Zet eerst de weggeduwde ridder van ${playerBySeat(knightPending.seat)?.name} neer`); return; }
   if (msg.type === "boot") { handleBoot(msg); return; }
+  if (msg.type === "ruil") { safely(() => traderDeal(msg), () => { traderBusy = false; }); return; }
   if (msg.type === "dev") { playDevCard(msg.card); return; }
   if (msg.type === "attack") { if (isCoop()) Samen.attack(); return; }
   if (msg.type === "prog") { playProgressCard(msg); return; }
@@ -1829,6 +1836,8 @@ Rover.init($("rover"), $("board"), model, $("rover-hint"));
 Pirate.init($("pirate"), $("board"), model);
 Tsunami.init({ board: $("board"), tokens: $("tokens"), sand: $("tsuzand"), water: $("tsuwater"), fx: $("tsufx"), table: $("table"), onWet: () => Rover.float() });
 Tornado.init({ board: $("board"), tokens: $("tokens"), low: $("stormlaag"), fx: $("stormfx"), table: $("table") });
+Koopschip.init({ board: $("board"), low: $("kooplaag"), fx: $("koopfx"), table: $("table") });
+Feest.init({ board: $("board"), fx: $("feestfx"), night: $("feestnacht"), table: $("table") });
 Kraken.init({ board: $("board"), low: $("krakenlaag"), fx: $("krakenfx"), dim: $("krakendim"), pick: $("krakenkies"), table: $("table"), model });
 Weather.init($("weather"), $("board"), model);
 TileLife.init($("life"), $("board"), model, { skipTile: (id) => id === Rover.tile || id === draak?.lair || Dwaalbos.hides(id) || Tsunami.hides(id) || SuperVulkaan.hides(id), pots: (id) => honey?.n[id] ?? 0 });
@@ -1945,6 +1954,8 @@ function startGame() {
   Burcht.start(model); // Piratenburcht: twee nieuwe getallen, kanon onder de vloer
   resetFlood(); // nog geen tsunami in aantocht
   resetStorm(); // en geen tornado
+  resetTrader(); // koopmansschip: nog ver weg
+  resetFeast(); // dorpsfeest: niemand heeft pech gehad
   resetFury();  // supervulkaan: alle vulkanen beginnen weer bij nul
   Progress.stop(); Progress.renderMerchant(model, null); // voortgangskaarten: geen vliegende kaarten, geen koopman
   setTimeout(Dice.warmup, 1200); // tijdens de overgang van menu naar bord
@@ -1975,7 +1986,7 @@ function startGame() {
     Weather.start();    // wolkenschaduwen, buien, mist
     TileLife.start();   // rook, kringen, glinsteringen, schapen, vogels
     Mist.start();       // mistbank boven de verborgen tegels (fadet in met de tegels mee)
-    later(() => { if (isCoop()) Samen.draw(); else Rover.reset(saved?.rover); Pirate.reset(saved?.pirate); if (saved?.kraken) Kraken.reset(saved.kraken); if (saved) { Tsunami.restore(model, flood, gameConfig.players.length); Tornado.restore(model, storm); furyShow(true); } broadcastState(); }, 2400); // rover verschijnt op de woestijn (de zeerover vaart pas bij de eerste keer verzetten aan)
+    later(() => { if (isCoop()) Samen.draw(); else Rover.reset(saved?.rover); Pirate.reset(saved?.pirate); if (saved?.kraken) Kraken.reset(saved.kraken); if (saved) { Tsunami.restore(model, flood, gameConfig.players.length); Tornado.restore(model, storm); Koopschip.restore(trader.at, trader.step); traderFlags(); furyShow(true); } broadcastState(); }, 2400); // rover verschijnt op de woestijn (de zeerover vaart pas bij de eerste keer verzetten aan)
   }, 800);
   // Eerste speler aankondigen zodra de spelersvakken zichtbaar zijn
   later(() => { announceTurn(null); if (saved) Autosave.layCards(saved); }, 4200);
@@ -2364,6 +2375,7 @@ function highlightTurn() {
 function broadcastState() {
   const wait = waitState();
   waitSent = JSON.stringify(wait);
+  traderFlags();
   Stats.sync(); // beurttijd: ziet zelf wanneer een beurt begint of eindigt
   const p = currentPlayer();
   Lobby.broadcast({
@@ -2397,6 +2409,8 @@ function broadcastState() {
     flood: flood && (flood.step || flood.silt) ? { step: flood.step, tiles: flood.tiles, left: flood.left, silt: flood.silt, busy: floodBusy } : null, // tsunami
     draak: Samen.state(), // samenwerken: levens, spoor, brandende tegels en wie een kamp heeft
     storm: storm?.step ? { tiles: storm.near, busy: stormBusy } : null, // tornado: boven welke drie tegels de wolk hangt
+    trader: traderState(), // koopmansschip: waar het ligt of komt, en wie er mag ruilen
+    feast: feastBusy, // dorpsfeest: even wachten
     fort: Burcht.id ? { ...Burcht.state, busy: fortBusy } : null, // Piratenburcht: getallen, wat al viel, kapotte tegel
     giants: Reus.count ? { busy: giantBusy, n: Reus.levels() } : null, // Slapende Reus: gegooide zevens per reus
     // Kraken: waar hij ligt, of hij bezig is, en wat de host moet kiezen (zeevak of boot)
@@ -2498,6 +2512,7 @@ function endTurn() {
   honeyTurn();     // Honingboom: na een volle ronde zonder zijn getal een pot erbij
   floodTurn();     // tsunami: voorteken, golf, of het water zakt
   stormTurn();     // tornado: voorteken of de tocht
+  traderTurn();    // koopmansschip: belboei, aanleggen of wegvaren
   Samen.round();   // samenwerken: na een volle ronde is de draak een stap verder
   nextTurn(prevSeat);
 }
@@ -2917,6 +2932,7 @@ async function afterRoll(sum, ship) {
   await within(12000, () => new Promise((res) => Glow.play(sum, { onDone: res })), Glow.stop);
   if (!alive()) return;
   if (sum !== 7) { giveResources(sum); return; }
+  feastCount([]); // dorpsfeest: een 7 is ook een worp zonder kaart
   if (giantBusy) await safely(wakeGiants, () => { giantBusy = false; }); // eerst de reus, dan kiest de speler met de nieuwe cijfers
   if (!alive()) return;
   rollBusy = false;
@@ -2943,6 +2959,7 @@ function giveResources(sum) {
   const list = Cards.gains(model, builds, sum, Rover.tile, { commodities: isBB(), ...special });
   if (isBB()) list.push(...aqueductGains(list));
   Stats.gains(list);
+  feastCount(list);
   if (Rover.tile) Stats.missed(Cards.gains(model, builds, sum, null, special).filter((c) => c.tileId === Rover.tile)); // wat de struikrover tegenhield
   Cards.show(model, list);
   useSilt(sum);
@@ -2963,6 +2980,8 @@ function giveResources(sum) {
   safely(() => harvestHoney(sum), stopHoney);
   // Piratenburcht: kapotte tegel herstelt, of een van zijn getallen is geraakt
   safely(() => fortTurn(sum), () => { fortBusy = ""; });
+  // Dorpsfeest: wie vijf worpen lang niets kreeg
+  safely(() => feastTurn(), () => { feastBusy = false; Feest.stop(); });
   // Dubbel gegooid: als laatste mag de speler de Kraken verzetten
   if (krakenOn() && (lastRoll?.red === lastRoll?.yellow || Kraken.debug.always)) safely(krakenTurn, () => { krakenBusy = false; });
   broadcastState();
@@ -3332,7 +3351,7 @@ function floodTurn() {
     flood.left--;
     if (flood.left > 0) Tsunami.level(flood.left, gameConfig.players.length);
     else floodEnd();
-  } else if (gameConfig.tsunami && !storm.step && turnNo >= flood.next) { // nooit tegelijk met de tornado
+  } else if (gameConfig.tsunami && !storm.step && !trader.step && turnNo >= flood.next) { // nooit tegelijk met de tornado of het koopmansschip
     const tiles = Tsunami.pick(model, flood.last, (id) => id === Burcht.broken);
     if (!tiles) { flood.next = turnNo + between(FLOOD_GAP); return; } // nergens open zee voor de kust
     Object.assign(flood, { step: "voor", tiles, last: tiles, next: turnNo + between(FLOOD_GAP) });
@@ -3445,7 +3464,7 @@ function stormTurn() {
   if (storm.step === "voor") {
     stormBusy = true;
     safely(stormStrike, () => { stormBusy = false; });
-  } else if (gameConfig.tornado && !flood.step && turnNo >= storm.next) {
+  } else if (gameConfig.tornado && !flood.step && trader.step !== "voor" && trader.left !== 1 && turnNo >= storm.next) { // niet samen met een schip dat aankomt of wegvaart
     if (stormPlan()) Tornado.omen(model, storm.near);
     else storm.next = turnNo + between(STORM_GAP);
   }
@@ -3478,6 +3497,143 @@ async function stormStrike() {
   if (!alive()) return;
   Object.assign(storm, { step: "", near: [], end: null, homes: "", last: storm.end, next: turnNo + between(STORM_GAP) });
   stormBusy = false;
+  broadcastState();
+}
+
+// ---------- Koopmansschip (js/koopschip.js) ----------
+// Aan of uit bij de spelregels. Een beurt vooraf dobbert er een belboei voor een haven; bij de volgende beurtwissel legt het
+// schip daar aan en blijft een volle ronde liggen. Wie een dorp of stad heeft binnen twee straten van die haven (het maakt
+// niet uit of daar straten liggen) mag in de eigen beurt, na het dobbelen, een keer 1 tegen 1 ruilen. De host kiest wat.
+const TRADER_FIRST = [3, 10], TRADER_GAP = [12, 20]; // beurten: na de eerste twee rondes, en van voorteken tot voorteken
+const TRADE_KINDS = ["hout", "wol", "graan", "steen", "erts"];
+
+function resetTrader() {
+  trader = { next: 2 * gameConfig.players.length + between(TRADER_FIRST), step: "", h: null, left: 0, used: [], last: null, at: null };
+  traderBusy = false;
+  Koopschip.stop();
+}
+
+// Dorpen en steden binnen twee straten van de haven
+function traderHomes(h = model.harbors.find((o) => o.id === trader.h)) {
+  if (!h) return [];
+  const t = model.tiles.find((o) => o.id === h.tileId), far = (v) => Math.hypot(v.x - h.x, v.y - h.y);
+  const near = new Set(model.vertices.filter((v) => t.vertexIds.includes(v.id)).sort((a, b) => far(a) - far(b)).slice(0, 2).map((v) => v.id));
+  for (let i = 0; i < 2; i++) for (const e of model.edges.filter((o) => isLandEdge(o) && near.has(o.a) !== near.has(o.b))) { near.add(e.a); near.add(e.b); }
+  return [...near].filter((v) => ["dorp", "stad"].includes(builds.get(v)?.kind)).map((id) => { const v = vertexById(id); return { id, seat: builds.get(id).seat, x: v.x, y: v.y, left: model.tiles.some((o) => Math.hypot(o.center.x - v.x - 0.5, o.center.y - v.y + 0.87) < 0.2) }; });
+}
+const mayTrade = (seat) => trader?.step === "ligt" && !trader.used.includes(seat) && traderHomes().some((v) => v.seat === seat);
+// Vlag bij iedereen die nog mag; ook als er net gebouwd is
+function traderFlags() {
+  if (trader?.step === "ligt" && Koopschip.mode === "ligt") Koopschip.flags(traderHomes().filter((v) => !trader.used.includes(v.seat)));
+}
+
+// Een haven waar iemand woont en plek is voor het schip, liefst niet weer dezelfde
+function traderPlan() {
+  const hexes = (model.seaHexes ?? []).filter((h) => [Pirate.hex, Kraken.hex].includes(`${h.q},${h.r}`));
+  const blocked = (p, r) => shipNear(p, r) || hexes.some((h) => Math.hypot(h.center.x - p.x, h.center.y - p.y) < 0.8 + r);
+  const list = model.harbors.filter((h) => traderHomes(h).length).map((h) => ({ h, at: Koopschip.berth(model, h, blocked) })).filter((o) => o.at);
+  const fresh = list.filter((o) => o.h.id !== trader.last), from = fresh.length ? fresh : list;
+  if (!from.length) return false;
+  const best = Math.min(...from.map((o) => o.at.cost)), pick = pickOf(from.filter((o) => o.at.cost < best + 4)); // een mooie vaarweg gaat voor
+  Object.assign(trader, { step: "voor", h: pick.h.id, last: pick.h.id, at: pick.at, used: [], left: 0 });
+  return true;
+}
+
+// Begin van elke beurt, na floodTurn() en stormTurn()
+function traderTurn() {
+  if (trader.step === "voor") {
+    Object.assign(trader, { step: "ligt", left: gameConfig.players.length });
+    safely(async () => {
+      const myGame = gameSerial;
+      await within(12000, () => Koopschip.arrive(trader.at), Koopschip.skip);
+      if (gameStarted && gameSerial === myGame) broadcastState();
+    }, () => {});
+  } else if (trader.step === "ligt") {
+    if (--trader.left <= 0) traderLeave();
+  } else if (gameConfig.koopschip && !flood.step && !storm.step && turnNo >= trader.next) {
+    trader.next = turnNo + (traderPlan() ? between(TRADER_GAP) : 1); // nergens plek of niemand in de buurt: volgende beurt weer kijken
+    if (trader.step) Koopschip.omen(trader.at);
+  }
+}
+function traderLeave() {
+  Object.assign(trader, { step: "", h: null, left: 0, used: [], at: null });
+  Koopschip.leave();
+}
+
+// Host-bericht ruil { give, get }
+async function traderDeal({ give, get }) {
+  const seat = curSeat(), myGame = gameSerial;
+  if (trader.step !== "ligt" || Koopschip.mode !== "ligt") { rejectHost("Het koopmansschip ligt er nog niet"); return; }
+  if (phase !== "rolled") { rejectHost("Ruilen met het schip mag pas na het dobbelen"); return; }
+  if (trader.used.includes(seat)) { rejectHost(`${currentPlayer()?.name} heeft al geruild met het schip`); return; }
+  if (!mayTrade(seat)) { rejectHost(`${currentPlayer()?.name} woont niet binnen twee straten van deze haven`); return; }
+  if (!TRADE_KINDS.includes(give) || !TRADE_KINDS.includes(get) || give === get) { rejectHost("Kies twee verschillende grondstoffen"); return; }
+  const h = model.harbors.find((o) => o.id === trader.h), far = (v) => Math.hypot(v.x - h.x, v.y - h.y);
+  const home = traderHomes(h).filter((v) => v.seat === seat).sort((a, b) => far(a) - far(b))[0];
+  trader.used.push(seat);
+  traderBusy = true;
+  broadcastState();
+  await within(9000, () => Koopschip.trade(home, give, get), Koopschip.skip);
+  if (!gameStarted || gameSerial !== myGame) return;
+  Cards.add(model, [{ seat, type: get }], { x: home.x, y: home.y - 0.55 }); // van het dorp door naar de hand
+  lockUntil = Math.max(lockUntil, Date.now() + Cards.flightMs(1));
+  traderBusy = false;
+  broadcastState();
+}
+
+// Voor de host: waar hij ligt (of komt), wie nog mag, en of er nu geruild kan worden
+function traderState() {
+  if (!trader?.step) return null;
+  const may = gameConfig.players.map((p) => p.seat).filter(mayTrade);
+  return { step: trader.step, x: trader.at.o.x, y: trader.at.o.y, left: trader.left, used: trader.used, may, busy: traderBusy,
+    now: phase === "rolled" && Koopschip.mode === "ligt" && !traderBusy && may.includes(curSeat()) };
+}
+
+// ---------- Dorpsfeest (js/feest.js) ----------
+// Aan of uit bij de spelregels. Wie vijf worpen achter elkaar (van wie dan ook, een 7 telt mee) geen kaart krijgt, krijgt een
+// feest bij een willekeurig eigen dorp of stad, en een kaart naar keuze uit een tegel ernaast. Na een 7 gaat de struikrover
+// voor: dan is het feest bij de volgende worp. Tellen begint daarna opnieuw.
+const FEAST_AFTER = 5, FEAST_DELAY_MS = 1200;
+
+function resetFeast() { feast = {}; feastBusy = false; Feest.stop(); }
+
+// Na elke worp: list = de kaarten die er vielen
+function feastCount(list) {
+  const got = new Set(list.map((c) => c.seat));
+  for (const { seat } of gameConfig.players) feast[seat] = (feast[seat] ?? 0) >= FEAST_AFTER ? feast[seat] : got.has(seat) ? 0 : (feast[seat] ?? 0) + 1;
+}
+const feastHomes = (seat) => [...builds].filter(([, b]) => b.seat === seat && ["dorp", "stad"].includes(b.kind)).map(([id]) => id);
+const feastTiles = (vid) => model.tiles.filter((t) => t.vertexIds.includes(vid) && t.terrain !== "mist");
+
+async function feastTurn(delay = FEAST_DELAY_MS) { // delay 0 = testconsole
+  const due = gameConfig.players.filter((p) => feast[p.seat] >= FEAST_AFTER);
+  if (feastBusy || !gameConfig.dorpsfeest || !due.length) return;
+  const myGame = gameSerial;
+  const alive = () => gameStarted && gameSerial === myGame && feastBusy;
+  feastBusy = true;
+  broadcastState();
+  await pause(delay);
+  while (alive() && (volcanoBusy || wanderBusy || rouletteBusy || honeyBusy || fortBusy || DevCards.busy || Treasures.busy)) await pause(200);
+  for (const p of due) {
+    if (!alive()) return;
+    const homes = feastHomes(p.seat); // pas nu: een uitbarsting kan net een dorp hebben weggehaald
+    if (!homes.length) continue;
+    const vid = pickOf(homes), v = vertexById(vid), near = feastTiles(vid), green = near.filter((t) => t.terrain !== "woestijn");
+    const tile = pickOf(green.length ? green : near).center;
+    const onGift = () => {
+      if (!alive()) return;
+      feast[p.seat] = 0;
+      const gift = [{ seat: p.seat, type: "goud" }];
+      Stats.gains(gift);
+      Cards.add(model, gift, { x: tile.x, y: tile.y });
+      lockUntil = Math.max(lockUntil, Date.now() + Cards.flightMs(1));
+    };
+    await within(14000, () => Feest.play({ home: { x: v.x, y: v.y }, tile: { x: tile.x, y: tile.y }, color: p.color, model }, { onGift }), Feest.skip);
+    if (!alive()) return;
+    await pause(Cards.flightMs(1) + (p === due[due.length - 1] ? 0 : 1500));
+  }
+  if (!alive()) return;
+  feastBusy = false;
   broadcastState();
 }
 
@@ -3533,6 +3689,7 @@ function fortLaneFree(p) {
   const near = (o, r) => Math.hypot(o.x - p.x, o.y - p.y) < r;
   if ((model.seaHexes ?? []).some((h) => [Pirate.hex, Kraken.hex].includes(`${h.q},${h.r}`) && near(h.center, 1.5))) return false;
   if (shipNear(p, 0.75)) return false;
+  if (trader?.step && near(trader.at.o, 1.3)) return false;
   return !(Treasures.list ?? []).some((t) => t.x != null && near(t, 0.6));
 }
 
@@ -3669,7 +3826,7 @@ async function krakenTurn() {
   broadcastState();
   await pause(KRAKEN_DELAY_MS);
   // Eerst afmaken wat nog bezig is (uitbarsting, Dwaalbos, kaart, schat)
-  while (alive() && (volcanoBusy || wanderBusy || rouletteBusy || honeyBusy || fortBusy || DevCards.busy || Treasures.busy)) await pause(200);
+  while (alive() && (volcanoBusy || wanderBusy || rouletteBusy || honeyBusy || fortBusy || feastBusy || DevCards.busy || Treasures.busy)) await pause(200);
   if (!alive()) return;
   krakenBusy = false;
   const prey = possible(); // na een uitbarsting kan een reeks anders liggen
@@ -4021,11 +4178,11 @@ function goToMainMenu() {
   giantBusy = false;
   stopKraken();
   fortBusy = "";
-  floodBusy = stormBusy = draakBusy = false;
+  floodBusy = stormBusy = draakBusy = traderBusy = feastBusy = false;
   Draak.stop();
   setTimeout(() => { if (!gameStarted) { draak = null; Draak.hide(); } }, 1000); // na het uitfaden van het bord
   Progress.stop();
-  setTimeout(() => { if (!gameStarted) { Reus.stop(); Burcht.stop(); Tsunami.stop(); Tornado.stop(); SuperVulkaan.stop(); } }, 1000); // na het uitfaden van het bord
+  setTimeout(() => { if (!gameStarted) { Reus.stop(); Burcht.stop(); Tsunami.stop(); Tornado.stop(); SuperVulkaan.stop(); Koopschip.stop(); Feest.stop(); } }, 1000); // na het uitfaden van het bord
   setTimeout(() => { if (!gameStarted) { Boats.stop(); SeaLife.stop(); Ambush.stop(); } }, 1000); // na het uitfaden van het bord
   Lobby.close();
   KeepAwake.off(); // in het menu mag het scherm weer uit

@@ -560,6 +560,7 @@ const Boats = (() => {
     const dry = typeof Tsunami !== "undefined" ? Tsunami.dry.map((c) => ({ ...c, r: model.size || 1 })) : [];
     if (menu) return [...(typeof SeaLife !== "undefined" ? SeaLife.blocks : []), ...dry];
     const keys = [typeof Pirate !== "undefined" && Pirate.hex, typeof Kraken !== "undefined" && Kraken.hex].filter(Boolean);
+    dry.push(...(typeof Koopschip !== "undefined" ? Koopschip.dry : [])); // koopmansschip: zijn ligplaats en route
     return keys.map((k) => model.seaHexes?.find((h) => `${h.q},${h.r}` === k)).filter(Boolean).map((h) => ({ x: h.center.x, y: h.center.y, r: model.size || 1 }))
       .concat(dry);
   }

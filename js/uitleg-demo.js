@@ -1,5 +1,5 @@
 // Demobord bij de uitleg van een tegel (uitleg.html?tegel=<id>, in een iframe van js/tile-info.js). Speelt op een klein
-// eiland de échte animaties van het spel af (dwaalbos.js, roulette.js, honing.js, reus.js, burcht.js, mist.js, volcano.js, supervulkaan.js, tsunami.js, tornado.js, kraken.js), stap voor stap, steeds opnieuw.
+// eiland de échte animaties van het spel af (dwaalbos.js, roulette.js, honing.js, reus.js, burcht.js, mist.js, volcano.js, supervulkaan.js, tsunami.js, tornado.js, koopschip.js, feest.js, kraken.js), stap voor stap, steeds opnieuw.
 //
 // Nieuwe tegel? Zet hier een demo in DEMOS (en de tekst in js/tile-info.js):
 //   tiles   [q, r, terrein, getal]; "zee" = water waar een boot over kan
@@ -371,6 +371,48 @@ const UitlegDemo = (() => {
     },
   };
 
+  // Koopmansschip: aanleggen bij een haven, rood en blauw wonen dichtbij
+  DEMOS.koopschip = {
+    steps: 5, sea: 3.4,
+    tiles: [[0, 0, "wol", 5], [0, -1, "hout", 9], [1, -1, "graan", 4], [1, 0, "erts", 10], [0, 1, "steen", 3], [-1, 1, "hout", 6], [-1, 0, "graan", 11]],
+    async play(d) {
+      const t = d.tile("1,0"), v = [0, 5].map((i) => d.at(d.corner("1,0", i))), x = (v[0].x + v[1].x) / 2, y = (v[0].y + v[1].y) / 2, l = Math.hypot(x - t.center.x, y - t.center.y);
+      const h = { id: "demo", tileId: t.id, x, y, nx: (x - t.center.x) / l, ny: (y - t.center.y) / l }, plan = Koopschip.berth(model, h);
+      const red = d.corner("1,0", 0), blue = d.corner("1,-1", 0), at = (vid, id) => ({ id, x: d.at(vid).x, y: d.at(vid).y });
+      d.piece("dorp", d.RED, red); d.piece("stad", d.BLUE, blue);
+      await d.wait(900);
+      d.say("Voor een haven dobbert een <b>belboei</b>. Over <b>één beurt</b> legt daar het koopmansschip aan.");
+      Koopschip.omen(plan); await d.wait(5200);
+      d.say("Daar is het! Het blijft <b>één ronde</b> liggen.");
+      await d.done(Koopschip.arrive(plan)); await d.wait(800);
+      d.say("Wie binnen <b>twee straten</b> van de haven woont, mag ruilen. Daar wappert een <b>vlag</b>.");
+      Koopschip.flags([at(red, 1), at(blue, 2)]); await d.wait(5000);
+      d.say("Rood is aan de beurt en ruilt <b>1 tegen 1</b>: hout erin, erts eruit. Dat mag <b>één keer</b>.");
+      await d.done(Koopschip.trade(at(red, 1), "hout", "erts")); Koopschip.flags([at(blue, 2)]); await d.wait(2600);
+      d.say("Is iedereen geweest, dan vaart het schip met <b>saluutschoten</b> weg.");
+      Koopschip.leave(); await d.wait(9000);
+    },
+  };
+
+  // Dorpsfeest: rood krijgt niets, tot het feest is
+  DEMOS.dorpsfeest = {
+    steps: 4,
+    tiles: [[0, 0, "graan", 5], [0, -1, "hout", 9], [1, -1, "wol", 4], [1, 0, "erts", 10], [0, 1, "steen", 3], [-1, 1, "hout", 6], [-1, 0, "wol", 11]],
+    async play(d) {
+      const red = d.corner("0,1", 5), blue = d.corner("0,-1", 3);
+      d.piece("dorp", d.RED, red); d.piece("dorp", d.BLUE, blue);
+      d.say("Rood heeft pech: al <b>vier worpen</b> geen enkele kaart. En daar komt de vijfde…");
+      await d.wait(2500); await d.roll(4, 5); d.card("hout", "0,-1", blue); await d.wait(3600);
+      d.clearRoll();
+      d.say("Weer niets! Dan is het <b>feest</b> in het dorp van rood, met vuurwerk.");
+      const t = d.tile("0,1"), gift = Feest.play({ home: { x: d.at(red).x, y: d.at(red).y }, tile: { x: t.center.x, y: t.center.y }, color: d.RED, model });
+      await d.done(gift);
+      d.say("Uit een tegel ernaast komt een <b>kaart naar keuze</b>, net als bij goud.");
+      d.card("goud", "0,1", red); await d.wait(5200);
+      await d.step("Daarna begint het tellen <b>opnieuw</b>. Ook als je van een worp iets krijgt.", 5000);
+    },
+  };
+
   // Supervulkaan: de eerste twee uitbarstingen alleen als barsten en rook, de derde helemaal
   DEMOS.supervulkaan = {
     steps: 8,
@@ -467,7 +509,7 @@ const UitlegDemo = (() => {
   async function run(id) {
     const demo = DEMOS[id];
     if (!demo) return;
-    for (const m of [Dwaalbos, Roulette, Honing, Reus, Burcht, Volcano, Tsunami, Tornado, Kraken]) m.sound = false; // rustig lezen: geen geluid
+    for (const m of [Dwaalbos, Roulette, Honing, Reus, Burcht, Volcano, Tsunami, Tornado, Koopschip, Feest, Kraken]) m.sound = false; // rustig lezen: geen geluid
     lay(demo);
     Dwaalbos.init($("dwaalfx"), $("board"));
     Roulette.init($("roulettefx"), $("board"), $("tokens"));
@@ -476,6 +518,8 @@ const UitlegDemo = (() => {
     Reus.init({ svg: $("board"), tokenSvg: $("tokens"), napBox: $("reusnap"), armBox: $("reusarm"), fx: $("reusfx"), low: $("reuslaag") });
     Tsunami.init({ board: $("board"), tokens: $("tokens"), sand: $("tsuzand"), water: $("tsuwater"), fx: $("tsufx"), table: $("table") });
     Tornado.init({ board: $("board"), tokens: $("tokens"), low: $("stormlaag"), fx: $("stormfx"), table: $("table") });
+    Koopschip.init({ board: $("board"), low: $("kooplaag"), fx: $("koopfx"), table: $("table") });
+    Feest.init({ board: $("board"), fx: $("feestfx"), night: $("feestnacht"), table: $("table") });
     SuperVulkaan.init({ board: $("board"), tokens: $("tokens"), layer: $("superlaag"), fx: $("superfx"), table: $("table") });
     Kraken.init({ board: $("board"), low: $("krakenlaag"), fx: $("krakenfx"), dim: $("krakendim"), pick: $("krakenkies"), table: $("table"), model });
     Mist.init($("mist"), $("board"), model);
@@ -490,7 +534,7 @@ const UitlegDemo = (() => {
       $("table").classList.add("off");
       await pause(700);
       d.clearRoll();
-      Reus.stop(); Burcht.stop(); Dwaalbos.stop(); Roulette.stop(); Honing.stop(); Volcano.stop(); SuperVulkaan.stop(); Tsunami.stop(); Tornado.stop(); Kraken.reset();
+      Reus.stop(); Burcht.stop(); Dwaalbos.stop(); Roulette.stop(); Honing.stop(); Volcano.stop(); SuperVulkaan.stop(); Tsunami.stop(); Tornado.stop(); Koopschip.stop(); Feest.stop(); Kraken.reset();
     }
   }
   run(new URLSearchParams(location.search).get("tegel"));

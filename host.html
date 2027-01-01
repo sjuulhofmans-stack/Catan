@@ -8,9 +8,9 @@
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Alegreya+Sans:wght@500;700;800&display=swap">
-  <link rel="stylesheet" href="css/host.css?v=279">
+  <link rel="stylesheet" href="css/host.css?v=286">
   <!-- Computer: breed mahonie menu rechts. Zelfde media-query gebruikt js/host.js (WIDE) -->
-  <link id="css-desk" rel="stylesheet" href="css/host-desk.css?v=279" media="(orientation: landscape) and (min-width: 1200px) and (min-height: 560px)">
+  <link id="css-desk" rel="stylesheet" href="css/host-desk.css?v=286" media="(orientation: landscape) and (min-width: 1200px) and (min-height: 560px)">
   <!-- Telefoon en tablet: precies de andere schermen -->
   <link rel="stylesheet" href="css/host-phone.css?v=279" media="not all and (orientation: landscape) and (min-width: 1200px) and (min-height: 560px)">
 </head>
@@ -34,6 +34,8 @@
       </span>
       <!-- De laars (alleen op kaarten met vis): getrokken of doorgeven -->
       <button id="btn-boot" type="button" class="icon-btn" title="De laars" aria-label="De laars" hidden><svg viewBox="0 0 60 60" aria-hidden="true"><g stroke="#1c0f07" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="M14 7Q25 3 36 7L35 28Q37 33 47 35Q57 38 56 48L13 49Q12 40 15 31Z" fill="#8a5630"/><path d="M15 31Q24 27 35 28Q36 33 42 34Q34 41 27 48L13 49Q12 40 15 31Z" fill="#a56a3c" stroke="none"/><path d="M12 7Q25 1 38 7L37.5 14Q25 10 13 14Z" fill="#c08a55"/><path d="M12 48H57V54H31L29 51L27 57H12Z" fill="#3a2010"/><path d="M27 19L37 17M27 25L36 23M29 31L38 29" fill="none" stroke="#f0dcae" stroke-width="2.4"/><path d="M47 40l5-1 1 5-5 1Z" fill="#c9a24a"/><circle cx="20" cy="39" r="2.6" fill="#1c0f07"/></g></svg></button>
+      <!-- Koopmansschip: ruilen, zolang de speler aan de beurt dat mag -->
+      <button id="btn-trade" type="button" class="icon-btn" title="Ruilen met het koopmansschip" aria-label="Ruilen met het koopmansschip" hidden><svg viewBox="0 0 60 60" aria-hidden="true"><g stroke="#1c0f07" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"><path d="M31 6V42" fill="none" stroke-width="3.4"/><path d="M12 12Q31 5 50 12Q54 24 50 36Q31 30 12 36Q16 24 12 12Z" fill="#fff0d2"/><path d="M21 9.5Q24 22 21 33.5L29 32V8.5ZM37 8.5V32L45 34Q48 22 45 10.5Z" fill="#c8322b"/><path d="M5 42H55Q52 55 42 56H18Q8 55 5 42Z" fill="#a8652f"/><path d="M7 47H53" fill="none" stroke="#f0c65a"/></g></svg></button>
       <button id="btn-settings" type="button" class="icon-btn" title="Instellingen" aria-label="Instellingen">
         <svg viewBox="-1 -1 2 2" aria-hidden="true"><path d="M-0.12,-0.86 H0.12 L0.17,-0.62 A0.64,0.64 0 0 1 0.37,-0.51 L0.6,-0.6 L0.72,-0.39 L0.54,-0.23 A0.64,0.64 0 0 1 0.54,0.23 L0.72,0.39 L0.6,0.6 L0.37,0.51 A0.64,0.64 0 0 1 0.17,0.62 L0.12,0.86 H-0.12 L-0.17,0.62 A0.64,0.64 0 0 1 -0.37,0.51 L-0.6,0.6 L-0.72,0.39 L-0.54,0.23 A0.64,0.64 0 0 1 -0.54,-0.23 L-0.72,-0.39 L-0.6,-0.6 L-0.37,-0.51 A0.64,0.64 0 0 1 -0.17,-0.62 Z M0.27,0 A0.27,0.27 0 1 0 -0.27,0 A0.27,0.27 0 1 0 0.27,0 Z" fill-rule="evenodd"/></svg>
       </button>
@@ -178,6 +180,16 @@
         <button id="btn-settings-done" type="button" class="settings-done">Klaar</button>
       </div>
     </div>
+    <div id="trade" class="settings" hidden>
+      <div class="settings-box" role="dialog" aria-labelledby="trade-title">
+        <h2 id="trade-title" class="settings-title">Koopmansschip</h2>
+        <p id="trade-text" class="boot-text"></p>
+        <div class="trade-row"><b>Je geeft</b><div id="trade-give" class="trade-opts"></div></div>
+        <div class="trade-row"><b>Je krijgt</b><div id="trade-get" class="trade-opts"></div></div>
+        <button id="btn-trade-close" type="button" class="boot-back">Later</button>
+        <button id="btn-trade-ok" type="button" class="settings-done" disabled>Ruilen</button>
+      </div>
+    </div>
     <div id="boot" class="settings" hidden>
       <div class="settings-box" role="dialog" aria-labelledby="boot-title">
         <h2 id="boot-title" class="settings-title">De laars</h2>
@@ -193,7 +205,7 @@
   <script src="js/keep-awake.js?v=243"></script>
   <script src="js/phone-link.js?v=243"></script>
   <script src="js/rules.js?v=285"></script>
-  <script src="js/host.js?v=279"></script>
+  <script src="js/host.js?v=286"></script>
   <script src="js/host-ghost.js?v=251"></script>
 </body>
 </html>

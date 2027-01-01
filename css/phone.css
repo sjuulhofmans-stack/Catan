@@ -25,7 +25,7 @@
   .mm-thumb { display: block; flex: none; width: calc(34 * var(--m)); height: calc(34 * var(--m)); }
   .mm-pick { padding-left: calc(6 * var(--m)); }
   .mm-pick .seat-x { width: calc(28 * var(--m)); height: calc(28 * var(--m)); }
-  .mm-events { display: grid; grid-template-columns: repeat(4, auto); gap: calc(7 * var(--m)); }
+  .mm-events { display: grid; grid-template-columns: repeat(3, auto); gap: calc(7 * var(--m)); }
   .mm-event { grid-template: calc(20 * var(--m)) var(--mm-h) / auto 1fr; gap: calc(4 * var(--m)) calc(3 * var(--m)); padding: 0; border: none; background: none; }
   .mm-event .mm-info { grid-area: 1 / 2; width: calc(18 * var(--m)); height: calc(18 * var(--m)); font-size: calc(12 * var(--m)); }
   .mm-event .mm-seg { grid-area: 2 / 1 / 3 / 3; height: 100%; }

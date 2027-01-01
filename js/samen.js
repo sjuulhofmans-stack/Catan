@@ -9,7 +9,7 @@ const Samen = (() => {
   const HIT_WAIT_MS = 2500; // na de laatste treffer: zo lang kan de host nog Terug kiezen
 
   // De instellingen van het menu, maar dan voor dit scenario
-  const config = (c) => ({ ...c, coop: "draak", expansion: "basis", tsunami: false, supervulkaan: false, kraken: false, tornado: false });
+  const config = (c) => ({ ...c, coop: "draak", expansion: "basis", tsunami: false, supervulkaan: false, kraken: false, tornado: false, koopschip: false, dorpsfeest: false });
 
   function fresh() {
     const n = gameConfig.players.length, track = (TRACK[n] ?? TRACK[4]) + (LEVEL[gameConfig.coopLevel] ?? 0);

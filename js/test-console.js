@@ -18,6 +18,9 @@ const TestConsole = (() => {
   const COMMANDS = [
     { name: "tsunami", tab: 0, info: "de zee trekt zich terug, daarna de golf", also: ["vloedgolf"], run: tsunami },
     { name: "tornado", tab: 0, info: "eerst de wolk, daarna de tocht en de kaarten", also: ["windhoos", "storm"], run: tornado },
+    { name: "koopmansschip", tab: 0, info: "belboei, aanleggen en ruilen; nog eens = het vaart weg", also: ["schip", "koopman", "ruilen"], run: koopschip },
+    { name: "feest", tab: 0, info: "dorpsfeest met vuurwerk en een kaart naar keuze", also: ["dorpsfeest", "vuurwerk"], run: () => feest(), title: "Feest",
+      subs: () => (gameConfig?.players ?? []).map((p) => ({ arg: clean(p.name), label: p.name, info: `feest bij ${p.name}`, run: () => feest(p.seat) })) },
     { name: "dwaalbos", tab: 0, info: "het bos ruilt van plek met een buurtegel", run: dwaalbos },
     { name: "roulette", tab: 0, info: "het rad draait, met een nieuw getal", also: ["rad", "wiel"], run: roulette },
     { name: "honing", tab: 0, info: "de boom vol potten, daarna de honingknal", also: ["honingboom", "bijen"], run: () => honing(3), title: "Honingboom",
@@ -99,6 +102,29 @@ const TestConsole = (() => {
       await pause(OMEN_MS - 2000); // stormStrike wacht zelf ook 2 tellen
       if (gameStarted && gameSerial === game && stormBusy) await stormStrike();
     }, () => { stormBusy = false; });
+  }
+
+  function koopschip() {
+    if (trader.step === "ligt") { traderLeave(); broadcastState(); return undefined; }
+    if (trader.step !== "voor") {
+      if (!traderPlan()) return "er woont niemand bij een haven waar het schip kan liggen";
+      Koopschip.omen(trader.at);
+      broadcastState();
+    }
+    safely(async () => {
+      const game = gameSerial;
+      await pause(OMEN_MS);
+      if (gameStarted && gameSerial === game && trader.step === "voor") { traderTurn(); broadcastState(); }
+    }, () => {});
+    return undefined;
+  }
+
+  function feest(seat = curSeat()) {
+    if (!gameConfig.dorpsfeest) return "het dorpsfeest staat uit bij de speciale evenementen";
+    if (!feastHomes(seat).length) return "deze speler woont nog nergens";
+    feast[seat] = FEAST_AFTER;
+    safely(() => feastTurn(0), () => { feastBusy = false; Feest.stop(); });
+    return undefined;
   }
 
   // Alleen het beeld: geen stap op het spoor en er blijft niets branden

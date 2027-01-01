@@ -143,11 +143,14 @@ function onMessage(msg) {
       roulette = Boolean(msg.roulette);
       honey = msg.honey || null;
       storm = msg.storm || null;   // tornado: { tiles, busy }
+      trader = msg.trader || null;
+      feast = Boolean(msg.feast);
+      renderTrade();
       draak = msg.draak || null;   // samenwerken: De Draak van Gennep
       document.body.classList.toggle("coop", Boolean(draak));
       flood = msg.flood || null;   // tsunami: { step, tiles, left, silt, busy }
       fury = msg.fury || null;     // supervulkaan: { n: { vulkaan: uitbarstingen }, marks: [{ tile, kind }] }
-      renderFlood();
+      renderFlood(); renderShip();
       buildWait = msg.wait?.build ?? null;
       fort = msg.fort || null;     // Piratenburcht: { id, n, hit, broken, busy }
       giants = msg.giants || null; // Slapende Reus: { busy, n: { tegel-id: zevens } }
@@ -208,6 +211,8 @@ let fort = null;           // Piratenburcht: getallen op de torens, wat al viel,
 let buildWait = null;      // waarom het bord nu geen stukken aanneemt (busyReason in main.js): tekst of null
 let fury = null;           // supervulkaan: hoe vaak elke vulkaan al uitbarstte, vruchtbare tegels en krater
 let storm = null;          // tornado: boven deze drie tegels hangt de wolk
+let trader = null;         // koopmansschip: { step: "voor"|"ligt", x, y, left, may: [stoel], used, now: er kan nu geruild worden, busy }
+let feast = false;         // er is een dorpsfeest bezig
 let flood = null;          // tsunami: tegels waar hij komt of die onder water staan, en de tegel met slib
 let draak = null;          // samenwerken: { life, max, pos, track, fires, lair, busy, camps: [stoel] }
 let wander = false;        // het Dwaalbos loopt naar een andere plek
@@ -778,7 +783,7 @@ function renderBoard() {
   renderVolcano();
   renderGiants();
   renderFort();
-  renderFlood();
+  renderFlood(); renderShip();
   // Visgronden: haak in zee langs twee kustranden met een klein fiche in de knik
   for (const f of board.fishgrounds ?? []) {
     tiles.prepend(el("polygon", { class: "h-fish", points: f.band.map((p) => `${p.x},${p.y}`).join(" ") }));
@@ -1427,6 +1432,10 @@ function renderTurn() {
       sub = "De tsunami komt! Even wachten met dobbelen…";
     } else if (storm?.busy) {
       sub = "De tornado komt! Even wachten met dobbelen…";
+    } else if (trader?.busy) {
+      sub = "Het schip ruilt: kaart erin, kaart eruit…";
+    } else if (feast) {
+      sub = "Dorpsfeest! Wie pech had krijgt een kaart naar keuze…";
     } else if (volcano?.busy) {
       sub = volcano.big ? "SUPERUITBARSTING! Drie enorme blokken vliegen over het eiland…" : volcano.n ? `De vulkaan barst uit: de rots valt op hoek ${volcano.n}` : "De vulkaan barst uit! De lavasteen rolt…";
     } else if (giants?.busy) {
@@ -1470,6 +1479,10 @@ function renderTurn() {
       sub = `${track} (rood ${d.red}): ${names.length ? `${names.join(", ").replace(/, ([^,]*)$/, " en $1")} ${names.length > 1 ? "pakken" : "pakt"} een kaart` : "niemand pakt een kaart"}`;
     } else if (draak) {
       sub = `Draak: nog ${draak.life === 1 ? "1 leven" : `${draak.life} levens`} · over ${draak.track - draak.pos} stappen brandt Gennep`;
+    } else if (trader?.now) {
+      sub = "Koopmansschip: ruil 1 tegen 1 met de scheepsknop";
+    } else if (trader?.step === "voor") {
+      sub = "Bij de gouden ring legt volgende beurt het koopmansschip aan";
     } else if (barbarians && phase !== "setup") {
       sub = barbarians.attacking || barbarians.pos >= 7 ? "De Noormannen vallen aan!" : `Noormannen ${barbarians.pos} / 7`;
     }
@@ -1588,6 +1601,48 @@ $("btn-boot").addEventListener("click", () => { renderBoot(); $("boot").hidden =
 $("btn-boot-close").addEventListener("click", () => { $("boot").hidden = true; });
 $("btn-boot-back").addEventListener("click", () => { if (send({ type: "boot", back: true })) $("boot").hidden = true; });
 $("boot").addEventListener("click", (e) => { if (e.target === e.currentTarget) $("boot").hidden = true; });
+
+// ---------- Koopmansschip ----------
+// Knop in de beurtbalk zolang de speler aan de beurt mag ruilen (bord: traderState in main.js). Het bord controleert alles.
+const TRADE_KINDS = ["hout", "wol", "graan", "steen", "erts"];
+const SHIP_ART = $("btn-trade").querySelector("svg").innerHTML;
+let tradeGive = null, tradeGet = null;
+function renderTrade() {
+  const on = Boolean(trader?.now && !winner);
+  $("btn-trade").hidden = !on;
+  if (!on) { $("trade").hidden = true; tradeGive = tradeGet = null; }
+  renderShip();
+  if (!on) return;
+  $("trade-text").textContent = `${current?.name ?? "?"} mag één keer 1 tegen 1 ruilen.`;
+  for (const [id, chosen, other, pick] of [["trade-give", tradeGive, tradeGet, (k) => { tradeGive = k; }], ["trade-get", tradeGet, tradeGive, (k) => { tradeGet = k; }]]) {
+    $(id).replaceChildren(...TRADE_KINDS.map((k) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = `trade-card${k === chosen ? " on" : ""}`;
+      b.disabled = k === other;
+      b.setAttribute("aria-label", TERRAIN_NAMES[k]);
+      b.setAttribute("aria-pressed", k === chosen);
+      b.innerHTML = `<img src="assets/cards/${k}.webp" alt=""><span>${TERRAIN_NAMES[k]}</span>`;
+      b.onclick = () => { pick(k === chosen ? null : k); renderTrade(); };
+      return b;
+    }));
+  }
+  $("btn-trade-ok").disabled = !(tradeGive && tradeGet);
+}
+// Het schip op het hostbord; gouden ring = daar komt het
+function renderShip() {
+  document.querySelector("#h-tokens .h-ship")?.remove();
+  if (!board || !trader) return;
+  const g = el("g", { class: `h-ship ${trader.step}`, transform: `translate(${trader.x} ${trader.y}) rotate(${rotated ? 180 : 0})` });
+  g.append(el("circle", { r: 0.5 }));
+  if (trader.step === "ligt") { const s = el("g", { transform: "scale(0.0135) translate(-30 -31)" }); s.innerHTML = SHIP_ART; g.append(s); }
+  $("h-tokens").append(g);
+}
+const openTrade = () => { renderTrade(); $("trade").hidden = !trader?.now; };
+$("btn-trade").addEventListener("click", openTrade);
+$("btn-trade-close").addEventListener("click", () => { $("trade").hidden = true; });
+$("trade").addEventListener("click", (e) => { if (e.target === e.currentTarget) $("trade").hidden = true; });
+$("btn-trade-ok").addEventListener("click", () => { if (tradeGive && tradeGet && send({ type: "ruil", give: tradeGive, get: tradeGet })) $("trade").hidden = true; });
 
 // ---------- Aantikken ----------
 function toLocal(e) {

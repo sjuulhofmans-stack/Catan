@@ -580,3 +580,25 @@ body.coop .tool-coop { display: flex; }
 .h-flood.vol.hot polygon { stroke: #ff6a2a; }
 .h-flood text { font: 800 0.24px Cinzel, Georgia, serif; fill: #fff; stroke: #062c44; stroke-width: 0.05px; paint-order: stroke; text-anchor: middle; dominant-baseline: central; }
 .h-flood.silt text { fill: #ffd35a; stroke: #3a1f08; }
+
+/* Koopmansschip: knop in de beurtbalk, venster met kaarten, en het schip op het bord */
+#btn-trade[hidden] { display: none; }
+#btn-trade { border-color: #fff0bf; background: linear-gradient(180deg, #f0d48a, #c9962f); }
+#btn-trade svg { width: 78%; height: 78%; }
+.trade-row { display: grid; gap: 4px; color: #f3d27a; font: 800 16px/1.1 Cinzel, Georgia, serif; }
+.trade-opts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.trade-card { display: grid; justify-items: center; gap: 3px; padding: 5px 2px 4px; border: 2px solid #7d5a2c; border-radius: 8px; background: #3a170e; color: #f3e3c0; font: 700 14px/1 "Alegreya Sans", system-ui, sans-serif; }
+.trade-card img { width: min(44px, 78%); display: block; border-radius: 4px; }
+.trade-card.on { border-color: #fff0bf; background: linear-gradient(180deg, #f0d48a, #c9962f); color: #2a1206; }
+.trade-card:disabled { border-color: #4b4039; background: #2b2623; color: #8d857c; }
+.trade-card:disabled img { filter: grayscale(1) brightness(0.55); }
+.h-ship { pointer-events: none; }
+.h-ship circle { fill: #12384c; stroke: #f0c65a; stroke-width: 0.06; }
+.h-ship.voor circle { fill: none; stroke-dasharray: 0.18 0.13; stroke-width: 0.09; }
+@media (max-height: 420px) {
+  #trade .settings-box { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
+  #trade .settings-title, #trade .boot-text { grid-column: 1 / -1; margin: 0; }
+  #trade .boot-back, #trade .settings-done { margin: 0; min-height: 44px; font-size: 14px; }
+  .trade-card img { width: min(34px, 78%); }
+  .trade-card { font-size: 12px; }
+}

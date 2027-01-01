@@ -1,10 +1,10 @@
 // Uitleg van een bijzondere tegel: venster in het midden, de rest van het scherm donker. Bovenin de tekst, daaronder een
 // bordje dat laat zien hoe het werkt (uitleg.html in een iframe; stopt vanzelf als het venster dicht gaat).
 //   TileInfo.has(id)   is er uitleg?      TileInfo.open(id)   venster open      TileInfo.close()
-// Ook voor een spelregel (tsunami, supervulkaan, Kraken, tornado): een knop met data-info="<id>" opent het venster vanzelf (css/tile-info.css erbij laden).
+// Ook voor een spelregel (tsunami, supervulkaan, Kraken, tornado, koopmansschip, dorpsfeest): een knop met data-info="<id>" opent het venster vanzelf (css/tile-info.css erbij laden).
 // Nieuwe tegel? Tekst hieronder in INFO, het bordje in DEMOS van js/uitleg-demo.js. Het vraagteken in de editor komt vanzelf.
 window.TileInfo = (() => {
-  const DEMO_V = 285; // cacheversie van uitleg.html: ophogen als die pagina of iets erin wijzigt
+  const DEMO_V = 286; // cacheversie van uitleg.html: ophogen als die pagina of iets erin wijzigt
   const INFO = {
     tsunami: { // geen tegel maar een spelregel: vraagteken in de instellingen (index.html)
       name: "De tsunami", img: "assets/tsunami.svg",
@@ -52,6 +52,29 @@ window.TileInfo = (() => {
         ["Kaartenregen", "Iedereen met een dorp of stad aan de tegel krijgt die drie kaarten. Een stad of een tweede dorp geeft niets extra, en de struikrover houdt niets tegen."],
         ["Wie achterstaat heeft meer kans", "Een tegel van de speler met de minste punten maakt twee keer zoveel kans."],
         ["Wanneer hij komt", "Nooit in de eerste twee rondes en nooit samen met de tsunami. Is die net geweest, dan komt de tornado meestal snel daarna."],
+      ],
+    },
+    koopschip: { // spelregel, net als de tsunami
+      name: "Het koopmansschip", img: "assets/koopschip.svg",
+      lead: "Af en toe legt er een volgeladen schip aan. Wie in de buurt woont, ruilt voordelig.",
+      points: [
+        ["Eerst een belboei", "Voor een haven dobbert een boei met een gouden vlag. Over één beurt legt daar het schip aan."],
+        ["Eén ronde lang", "Het schip blijft liggen tot iedereen een keer aan de beurt is geweest. Daarna vaart het met saluutschoten weg."],
+        ["Wie mag ruilen?", "Iedereen met een dorp of stad binnen twee straten van de haven. Er hoeven geen straten te liggen. Bij wie mag, wappert een vlag."],
+        ["Eén keer, 1 tegen 1", "In je eigen beurt, na het dobbelen: één grondstof erin, een andere eruit. De host kiest welke."],
+        ["Nog snel bouwen", "Zet je een dorp in de buurt terwijl het schip er ligt, dan mag je ook meedoen."],
+        ["Wanneer komt het?", "Nooit in de eerste twee rondes, en daarna ongeveer om de 12 tot 20 beurten."],
+      ],
+    },
+    dorpsfeest: { // spelregel, net als de tsunami
+      name: "Het dorpsfeest", img: "assets/dorpsfeest.svg",
+      lead: "Zit het tegen met dobbelen? Dan viert jouw dorp feest, met een cadeau.",
+      points: [
+        ["Vijf worpen niets", "Het bord telt mee hoe vaak je achter elkaar geen kaart krijgt. Worpen van anderen en een 7 tellen ook."],
+        ["Feest!", "Bij de vijfde keer wordt het avond en barst er vuurwerk los boven een van jouw dorpen of steden."],
+        ["Een kaart naar keuze", "Uit een tegel naast het feest komt een kaart: een grondstof naar keuze, net als bij goud."],
+        ["Na een 7", "Is de vijfde worp een 7, dan gaat de struikrover voor en is het feest bij de volgende worp."],
+        ["Opnieuw tellen", "Krijg je een kaart van een worp, of is je feest geweest, dan begint het tellen weer bij nul."],
       ],
     },
     vulkaan: {
