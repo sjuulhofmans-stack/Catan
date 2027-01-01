@@ -173,6 +173,7 @@ const Stats = (() => {
     const names = all() ? Profiles.TABS : TABS, now = all() ? allTab : tab;
     tabs.innerHTML = names.map((t, i) => `<button type="button" data-tab="${i}" aria-pressed="${i === now}">${t}</button>`).join("");
     scopes.hidden = gameStarted;
+    el.classList.toggle("st-all", all()); // knop van de groep (js/group.js)
     for (const b of scopes.children) b.setAttribute("aria-pressed", String(b.dataset.scope === scope));
   }
 
@@ -212,7 +213,7 @@ const Stats = (() => {
     el.classList.toggle("open", on);
     clearInterval(timer);
     if (on) {
-      if (!gameStarted) scope = Profiles.any ? "alle" : "potje";
+      if (!gameStarted) scope = Profiles.any() || Profiles.code ? "alle" : "potje";
       shown = ""; oldTab = -1; renderTabs(); render();
     }
     if (on) { if (gameStarted) timer = setInterval(render, 500);
@@ -225,9 +226,9 @@ const Stats = (() => {
   document.getElementById("stats-close").addEventListener("click", (e) => { e.currentTarget.blur(); setOpen(false); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") setOpen(false); });
   // Hoofdmenu: ernaast klikken sluit (tijdens het spel blijft hij open)
-  document.addEventListener("pointerdown", (e) => { if (isOpen && !gameStarted && !el.contains(e.target) && e.target.id !== "btn-menu-stats") setOpen(false); });
+  document.addEventListener("pointerdown", (e) => { if (isOpen && !gameStarted && !el.contains(e.target) && e.target.id !== "btn-menu-stats" && !e.target.closest?.("#screen-group")) setOpen(false); });
 
   // onChange: open, dicht of een ander blad (js/winner.js meldt het aan de host)
-  api = { start, save, roll, gains, missed, moved, stolen, boat, sync, result, setOpen, setTab, TABS, onChange: null, get tab() { return tab; }, get isOpen() { return isOpen; } };
+  api = { start, save, roll, gains, missed, moved, stolen, boat, sync, result, refresh: () => { if (isOpen && all()) render(); }, showAll: () => { scope = "alle"; if (isOpen) { renderTabs(); render(); } }, setOpen, setTab, TABS, onChange: null, get tab() { return tab; }, get isOpen() { return isOpen; } };
   return api;
 })();

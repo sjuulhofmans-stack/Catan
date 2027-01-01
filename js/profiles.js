@@ -1,6 +1,8 @@
 // Profielen: vaste namen die je bij de instellingen kiest, en hun uitslagen over alle potjes ("Alle potjes" in js/stats.js).
 //
-// Opslag (localStorage van deze browser): KEY = { v, names: [naam], games: [uitslag] }
+// Opslag (localStorage van deze browser): KEY = { v, names: [naam], games: [uitslag], out }
+//   in een groep (js/group.js) KEY + "-" + code: elke groep zijn eigen kopie, zodat groepen nooit door elkaar lopen
+//   out = wat nog online moet: { names: { naam: { t, v } }, games: { id: { t, v } } }, v leeg = weghalen, t = kenmerk van de wijziging
 //   uitslag = { id (begin van het potje), at, bb, goal, map, rolls, ms, players: [{ name, color, win, points, cards, stole, robbed, missed, sevens, ms, turns, title }] }
 // Een naam komt in de lijst via het namenvenster, of vanzelf als er een potje met die naam begint.
 // Een uitslag komt erbij zodra er een winnaar is (js/winner.js); hetzelfde potje nog eens uitspelen vervangt de oude uitslag.
@@ -13,30 +15,39 @@ const Profiles = (() => {
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
   // ---------- Opslag ----------
+  const GROUP_KEY = "hexbord-groep";
+  const api = { onChange: null }; // onChange: er staat iets klaar voor de groep (js/group.js)
+  const code = () => { try { return localStorage.getItem(GROUP_KEY) || null; } catch { return null; } };
+  const keyOf = (group) => (group ? `${KEY}-${group}` : KEY);
   // Steeds opnieuw lezen: er kan een tweede tabblad open staan
-  function load() {
+  function load(group = code()) {
     try {
-      const d = JSON.parse(localStorage.getItem(KEY));
-      if (d?.v === VERSION && Array.isArray(d.names) && Array.isArray(d.games)) return d;
+      const d = JSON.parse(localStorage.getItem(keyOf(group)));
+      if (d?.v === VERSION && Array.isArray(d.names) && Array.isArray(d.games)) return { ...d, out: d.out ?? { names: {}, games: {} } };
     } catch { /* geen of kapotte opslag */ }
-    return { v: VERSION, names: [], games: [] };
+    return { v: VERSION, names: [], games: [], out: { names: {}, games: {} } };
   }
-  function save(d) {
-    try { localStorage.setItem(KEY, JSON.stringify(d)); return true; } catch (err) { console.warn("Profielen niet bewaard:", err); return false; }
+  function save(d, group = code()) {
+    try { localStorage.setItem(keyOf(group), JSON.stringify(d)); return true; } catch (err) { console.warn("Profielen niet bewaard:", err); return false; }
   }
+  // Onthouden wat er nog online moet; buiten een groep niet nodig
+  function queue(d, kind, key, v = null, group = code()) { if (group) d.out[kind][key] = { t: `${Date.now()}-${Math.random()}`, v }; }
+  function commit(d) { save(d); if (code()) api.onChange?.(); }
   const names = () => load().names.sort((a, b) => a.localeCompare(b, "nl"));
   // Lege naam = de kleur ("Rood"): dat is geen profiel
   const isName = (name) => Boolean(norm(name)) && !Settings.COLORS.some((c) => norm(c.label) === norm(name));
 
   function add(...list) {
-    const d = load();
-    for (const n of list) if (isName(n) && !d.names.some((x) => norm(x) === norm(n))) d.names.push(tidy(n));
-    save(d);
+    const d = load(), fresh = list.filter((n, i) => isName(n) && !d.names.some((x) => norm(x) === norm(n)) && list.findIndex((x) => norm(x) === norm(n)) === i).map(tidy);
+    if (!fresh.length) return;
+    for (const n of fresh) { d.names.push(n); queue(d, "names", norm(n), n); }
+    commit(d);
   }
   function remove(name) {
     const d = load();
     d.names = d.names.filter((n) => norm(n) !== norm(name));
-    save(d);
+    queue(d, "names", norm(name));
+    commit(d);
   }
 
   // ---------- Uitslagen ----------
@@ -47,12 +58,48 @@ const Profiles = (() => {
     if (!game.players.length) return;
     const d = load();
     d.games = [...d.games.filter((g) => g.id !== game.id), game];
-    save(d);
+    queue(d, "games", game.id, game);
+    commit(d);
   }
   function drop(id) { // de winst is met Terug teruggedraaid
     const d = load();
     d.games = d.games.filter((g) => g.id !== id);
-    save(d);
+    queue(d, "games", id);
+    commit(d);
+  }
+
+  // ---------- Groep (js/group.js) ----------
+  // Meedoen: de namen en potjes die nog niet in een groep zaten gaan mee (en staan daarna alleen nog in de groep)
+  function join(group) {
+    const own = load(null), d = load(group);
+    for (const n of own.names) if (!d.names.some((x) => norm(x) === norm(n))) { d.names.push(n); queue(d, "names", norm(n), n, group); }
+    for (const g of own.games) if (!d.games.some((x) => x.id === g.id)) { d.games.push(g); queue(d, "games", g.id, g, group); }
+    if (!save(d, group)) throw new Error("opslag vol");
+    localStorage.setItem(GROUP_KEY, group);
+    localStorage.removeItem(KEY);
+  }
+  function leave() { localStorage.removeItem(GROUP_KEY); } // de kopie blijft staan voor als je terugkomt
+  // Verstuurd; is het intussen weer veranderd (ander kenmerk), dan moet het nog een keer
+  function sent(group, kind, key, op) {
+    const d = load(group);
+    if (d.out[kind][key]?.t === op.t) { delete d.out[kind][key]; save(d, group); }
+  }
+  // Wat anderen insturen is niet te vertrouwen en komt in de pagina: alleen getallen, korte teksten en echte kleuren
+  function clean(g) {
+    const num = (x) => (Number.isFinite(x) ? x : 0);
+    if (!g || !Number.isFinite(g.id) || !Number.isFinite(g.at) || !Array.isArray(g.players)) return null;
+    return { id: g.id, at: g.at, bb: Boolean(g.bb), goal: num(g.goal), map: String(g.map ?? "").slice(0, 60), rolls: num(g.rolls), ms: num(g.ms),
+      players: g.players.slice(0, 4).filter((p) => p && isName(p.name ?? "")).map((p) => ({ name: tidy(p.name), color: /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : "#8d837a", win: p.win === true, title: p.title && Titles.name(p.title) ? p.title : null,
+        ...Object.fromEntries(["points", "cards", "stole", "robbed", "missed", "sevens", "ms", "turns"].map((k) => [k, num(p[k])])) })) };
+  }
+  // Opgehaald: dat is nu de stand, met daaroverheen wat hier nog klaarstaat
+  function replace(group, gotNames, gotGames) {
+    const d = load(group);
+    d.names = [...new Map(gotNames.filter((n) => typeof n === "string" && isName(n)).map((n) => [norm(n), tidy(n)])).values()];
+    d.games = gotGames.map(clean).filter(Boolean);
+    for (const [key, { v }] of Object.entries(d.out.names)) { d.names = d.names.filter((n) => norm(n) !== key); if (v) d.names.push(v); }
+    for (const [id, { v }] of Object.entries(d.out.games)) { d.games = d.games.filter((g) => String(g.id) !== id); if (v) d.games.push(v); }
+    save(d, group);
   }
 
   // Per naam in de lijst alles opgeteld, de beste bovenaan
@@ -186,5 +233,8 @@ const Profiles = (() => {
   box.addEventListener("click", (e) => { if (e.target === box) close(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && ask) close(); });
 
-  return { TABS, page, click, add, record, drop, openPicker, has: (id) => load().games.some((g) => g.id === id), same: (a, b) => norm(a) === norm(b), get any() { return load().games.length > 0; } };
+  Object.assign(api, { TABS, page, click, add, remove, record, drop, openPicker, has: (id) => load().games.some((g) => g.id === id), same: (a, b) => norm(a) === norm(b), any: () => load().games.length > 0,
+    join, leave, sent, replace, out: () => load().out });
+  Object.defineProperty(api, "code", { get: code });
+  return api;
 })();

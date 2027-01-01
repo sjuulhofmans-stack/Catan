@@ -22,7 +22,7 @@
   <link rel="stylesheet" href="css/tile-info.css?v=269">
   <link rel="stylesheet" href="css/test-console.css?v=264">
   <link rel="stylesheet" href="css/phone.css?v=272">
-  <link rel="stylesheet" href="css/profiles.css?v=273">
+  <link rel="stylesheet" href="css/profiles.css?v=274">
 </head>
 <body>
   <canvas id="sea" aria-hidden="true"></canvas>
@@ -298,6 +298,34 @@
     </div>
   </section>
 
+  <!-- Groep (js/group.js): de ranglijst online delen; opent vanuit de statistieken -->
+  <section id="screen-group" class="screen mm-screen mm-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="group-title">
+    <div class="mm-panel mm-dialog">
+      <h2 id="group-title">Online ranglijst</h2>
+      <div id="group-out" class="gr-part">
+        <p class="gr-text">Met een groep deel je één ranglijst op al jullie laptops en telefoons. Iedereen met de code ziet de namen en uitslagen. Wat hier al staat, gaat mee.</p>
+        <button id="group-new" type="button" class="mm-btn pri">Nieuwe groep</button>
+        <form id="group-form" class="pf-form" autocomplete="off">
+          <input id="group-input" type="text" maxlength="12" placeholder="Code van je groep" aria-label="Code van je groep" autocapitalize="characters" spellcheck="false">
+          <button id="group-join" type="submit" class="mm-btn" disabled>Meedoen</button>
+        </form>
+      </div>
+      <div id="group-in" class="gr-part gr-in" hidden>
+        <div id="group-qr" class="qr"></div>
+        <div class="gr-side">
+          <p id="group-code" class="gr-code"></p>
+          <button type="button" class="mm-copy-btn" data-copy="group-code" aria-label="Groepscode kopiëren"><span>Kopiëren</span></button>
+          <p class="gr-text">Scan de QR-code of vul de code in op een andere laptop of telefoon.</p>
+          <button id="group-leave" type="button" class="mm-btn">Groep verlaten</button>
+        </div>
+      </div>
+      <p id="group-note" class="gr-note" role="status"></p>
+      <div class="mm-foot">
+        <button id="group-close" type="button" class="mm-btn">Terug</button>
+      </div>
+    </div>
+  </section>
+
   <!-- Ontwikkelingskaarten (js/devcards.js): venster boven de instellingen -->
   <section id="screen-devcards" class="screen mm-screen mm-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="dev-title">
     <div class="mm-panel mm-dialog">
@@ -456,6 +484,7 @@
     <aside id="stats" class="st-panel" aria-label="Statistieken">
       <div class="st-top">
         <h2>Statistieken</h2><small></small>
+        <button id="st-group" type="button" class="st-group"></button>
         <button id="stats-close" type="button" aria-label="Statistieken sluiten"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M4 4 16 16M16 4 4 16"/></svg></button>
       </div>
       <!-- Alleen in het hoofdmenu: alle potjes (js/profiles.js) of het laatste -->
@@ -495,8 +524,10 @@
   <script src="js/keep-awake.js?v=243"></script>
   <script src="js/tile-info.js?v=274"></script>
   <script src="js/settings.js?v=273"></script>
+  <script src="js/firebase-config.js?v=147"></script>
+  <script src="js/online-maps.js?v=274"></script>
   <script src="js/titles.js?v=273"></script>
-  <script src="js/profiles.js?v=273"></script>
+  <script src="js/profiles.js?v=274"></script>
   <script src="js/dice.js?v=245"></script>
   <script src="js/start-fx.js?v=134"></script>
   <script src="js/music.js?v=245"></script>
@@ -513,7 +544,7 @@
   <script src="js/supervulkaan.js?v=266"></script>
   <script src="js/tsunami.js?v=253"></script>
   <script src="js/tornado.js?v=272"></script>
-  <script src="js/stats.js?v=273"></script>
+  <script src="js/stats.js?v=274"></script>
   <script src="js/win-fx.js?v=224"></script>
   <script src="js/boot.js?v=237"></script>
   <script src="js/rules.js?v=270"></script>
@@ -521,6 +552,7 @@
   <script src="js/main.js?v=274"></script>
   <script src="js/winner.js?v=273"></script>
   <script src="js/autosave.js?v=274"></script>
+  <script src="js/group.js?v=274"></script>
   <script src="js/updates-data.js?v=274"></script>
   <script src="js/updates.js?v=186"></script>
   <script src="js/stress-test.js?v=272"></script>

@@ -88,6 +88,7 @@ const OnlineMaps = (() => {
 
   return {
     available, init, list, upload, remove,
+    get db() { return db; }, // ook voor de groepen (js/group.js)
     get uid() { return uid; },
     get isAdmin() { return admin; },
   };

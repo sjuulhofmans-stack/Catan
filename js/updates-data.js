@@ -6,7 +6,7 @@
 // Geschreven voor de vrienden die meespelen: gewone taal, geen techniek.
 window.UPDATES = [
   { d: "2027-01-01", t: "Titels, een ranglijst, de tornado en het rad", w: "Het bord onthoudt wie er wint, en er zijn een gulle ramp, een draaiende tegel en een boom vol honing bij.", p: [
-    "Kies je naam uit een lijst met het pijltje in het naamveld. Het bord onthoudt je potjes: bij Statistieken in het hoofdmenu staan de ranglijst, jouw cijfers en de records",
+    "Kies je naam uit een lijst met het pijltje in het naamveld. Het bord onthoudt je potjes: bij Statistieken in het hoofdmenu staan de ranglijst, jouw cijfers en de records. Met een groepscode deel je die online, ook met je telefoon",
     "Titels: iedereen krijgt er een, van De Zakkenroller tot De Slak. Je vindt ze bij de statistieken",
     "De tornado: boven drie tegels draait een donkere wolk, een beurt later komt hij. Onderweg zuigt hij drie grondstoffen op en laat ze op een van die tegels vallen. Iedereen die daar woont krijgt ze alle drie, en niemand raakt iets kwijt",
     "De roulettetegel: op elke hoek ligt iets anders, en je krijgt de grondstof waar jouw dorp of stad aan staat. Is zijn getal gevallen, dan draait het rad en ligt er een nieuw getal",

@@ -1,4 +1,4 @@
-// Regels voor de online kaarten. Plak dit in de Firebase-console:
+// Regels voor de online kaarten en de groepen (online ranglijst). Plak dit in de Firebase-console:
 // Firestore Database → Regels → Publiceren.
 //
 // - Iedereen mag de kaarten lezen.
@@ -6,6 +6,8 @@
 //   elke browser krijgt zo een eigen uid en bewerkt/verwijdert alleen zijn eigen kaarten.
 // - Beheerders (document admins/<uid>, met de hand aangemaakt in de console)
 //   mogen alles verwijderen. Je uid: in de editor onderin de Online-lijst.
+// - Groepen (js/group.js): wie de code van 8 tekens kent, leest en schrijft de namen en uitslagen van die groep.
+//   De lijst met groepen is niet op te vragen, dus zonder code vind je er geen.
 rules_version = '2';
 service cloud.firestore {
   match /databases/{db}/documents {
@@ -33,6 +35,36 @@ service cloud.firestore {
         && request.resource.data.created == resource.data.created
         && validMap(request.resource.data);
       allow delete: if signedIn() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+    }
+
+    match /groups/{code} {
+      function known() { return exists(/databases/$(db)/documents/groups/$(code)); }
+      allow get: if signedIn();
+      allow create: if signedIn()
+        && code.matches('^[A-HJ-NP-Z2-9]{8}$')
+        && request.resource.data.keys().hasOnly(['created', 'ownerUid'])
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.created == request.time;
+
+      match /games/{id} {
+        allow read, delete: if signedIn();
+        allow create, update: if signedIn() && known()
+          && id.matches('^[0-9]{10,16}$')
+          && request.resource.data.keys().hasOnly(['json', 'at', 'by', 'updated'])
+          && request.resource.data.json is string && request.resource.data.json.size() < 6000
+          && request.resource.data.at is int
+          && request.resource.data.by == request.auth.uid
+          && request.resource.data.updated == request.time;
+      }
+      match /names/{id} {
+        allow read, delete: if signedIn();
+        allow create, update: if signedIn() && known()
+          && id.size() <= 300
+          && request.resource.data.keys().hasOnly(['name', 'by', 'updated'])
+          && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 16
+          && request.resource.data.by == request.auth.uid
+          && request.resource.data.updated == request.time;
+      }
     }
 
     match /admins/{uid} {
