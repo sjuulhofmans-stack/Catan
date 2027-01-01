@@ -120,32 +120,33 @@ const UitlegDemo = (() => {
   const DEMOS = {
     dwaalbos: {
       steps: 6,
-      tiles: [[0, 0, "dwaalbos", 9], [0, -1, "graan", 5], [1, -1, "wol", 4], [1, 0, "erts", 8], [0, 1, "steen", 10], [-1, 1, "graan", 3], [-1, 0, "wol", 11]],
+      tiles: [[0, 0, "dwaalbos", 9], [0, -1, "graan", 12], [1, -1, "wol", 4], [1, 0, "erts", 8], [0, 1, "steen", 10], [-1, 1, "graan", 3], [-1, 0, "wol", 11]],
       async play(d) {
         const red = d.corner("0,0", 0), blue = d.corner("0,0", 3);
         d.piece("dorp", d.RED, red); d.piece("dorp", d.BLUE, blue);
-        const walk = async (from, to) => {
+        const walk = async (from, to, number) => {
           const a = d.tile(from), b = d.tile(to), cands = d.near(a);
-          if (!await d.done(Dwaalbos.wander({ from: a, to: b, cands }))) return;
+          if (!await d.done(Dwaalbos.wander({ from: a, to: b, cands, number }))) return;
           for (const k of ["terrain", "variant", "number"]) [a[k], b[k]] = [b[k], a[k]];
+          b.number = number;
           d.refresh(a, b);
         };
-        await d.step("Dit is het <b>Dwaalbos</b>. Het heeft een gewoon getal, hier een <b>9</b>. Rood en blauw hebben er een dorp aan.", 6000);
+        await d.step("Dit is het <b>Dwaalbos</b>. Het heeft een getal van 4 tot en met 10, hier een <b>9</b>. Rood en blauw hebben er een dorp aan.", 6000);
         d.say("Er wordt <b>9</b> gegooid. Iedereen aan het bos krijgt eerst gewoon <b>hout</b>.");
         await d.roll(4, 5);
         d.card("hout", "0,0", red); d.card("hout", "0,0", blue);
         await d.wait(3800);
         d.clearRoll();
-        d.say("Daarna gaat het bos <b>op pad</b>. Het ruilt van plek met een willekeurige buurtegel, met getal en al.");
-        await walk("0,0", "1,0");
-        await d.step("De dorpen blijven staan. Rood zit nog aan het bos, maar blauw heeft nu <b>erts met een 8</b>.", 5500);
-        d.say("Weer een <b>9</b>: nu krijgt alleen rood hout.");
-        await d.roll(3, 6);
+        d.say("Daarna gaat het bos <b>op pad</b>. Het ruilt van plek met een willekeurige buurtegel, en krijgt daar een <b>nieuw getal</b>.");
+        await walk("0,0", "1,0", 5);
+        await d.step("De dorpen blijven staan. Rood zit nog aan het bos, nu met een <b>5</b>. Blauw heeft nu <b>erts met een 8</b>.", 6500);
+        d.say("Er valt een <b>5</b>: nu krijgt alleen rood hout.");
+        await d.roll(2, 3);
         d.card("hout", "1,0", red);
         await d.wait(3800);
         d.clearRoll();
-        d.say("En het bos loopt weer verder. Je weet nooit waar het naartoe gaat.");
-        await walk("1,0", "0,0");
+        d.say("En het bos loopt weer verder. Je weet nooit waar het naartoe gaat, en welk getal het krijgt.");
+        await walk("1,0", "0,0", 10);
         await d.wait(1500);
       },
     },

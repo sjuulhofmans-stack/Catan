@@ -60,7 +60,7 @@ const MapGen = (() => {
       return out;
     });
     const harbors = (model.harbors || []).map((h) => ({ h, tile: index.get(h.tileId) })).filter((x) => x.tile !== undefined);
-    return { tiles, pairs, corners, quads, harbors, bb, mild };
+    return { tiles, pairs, corners, quads, harbors, bb, mild, woods: [] };
   }
 
   // ---------- Score (lager = eerlijker) ----------
@@ -100,6 +100,8 @@ const MapGen = (() => {
 
     // Roulettetegel: altijd 4 t/m 10 (js/roulette.js)
     terrain.forEach((r, i) => { if (r === "roulette" && number[i] && (number[i] < 4 || number[i] > 10)) add("roulette niet op 4 t/m 10", W.hotPair); });
+    // Dwaalbos ook (js/dwaalbos.js); telt hier als hout, dus op plek
+    for (const i of ctx.woods) if (number[i] && (number[i] < 4 || number[i] > 10)) add("Dwaalbos niet op 4 t/m 10", W.hotPair);
 
     // Zelfde getal vaker op dezelfde grondstof
     const seen = {};
@@ -307,6 +309,7 @@ const MapGen = (() => {
   // Kaart uit de editor: terrein en havens liggen vast, alleen de fiches verdelen
   function numbers(model, { bb = false, mild = false } = {}) {
     const ctx = prepare(model, { bb, mild });
+    ctx.woods = woodsOf(model);
     const terrain = model.tiles.map(kindOf);
     const best = pickFairest(model, () =>
       anneal(ctx, [...terrain], startNumbers(terrain), null, { freeTerrain: false }), { bb });
@@ -316,10 +319,12 @@ const MapGen = (() => {
 
   // Het Dwaalbos geeft hout en telt overal als hout (zijn plek is die van het begin van het potje); de Slapende Reus als steen, de Honingboom als graan
   const kindOf = (t) => (t.terrain === "dwaalbos" ? "hout" : t.terrain === "reus" ? "steen" : t.terrain === "honing" ? "graan" : t.terrain);
+  const woodsOf = (model) => model.tiles.flatMap((t, i) => (t.terrain === "dwaalbos" ? [i] : []));
 
   // Overzicht voor de console: MapGen.report(board) (Burchten en Barbaren: MapGen.report(board, { bb: true }))
   function report(model, { bb = false } = {}) {
     const ctx = prepare(model, { bb });
+    ctx.woods = woodsOf(model);
     const terrain = model.tiles.map(kindOf);
     const number = model.tiles.map((t) => t.number || null);
     const detail = {};

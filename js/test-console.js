@@ -299,7 +299,7 @@ const TestConsole = (() => {
   }
 
   // Nieuw fiche: liefst geen 6 of 8 naast een andere 6 of 8
-  const mild = (kind, n) => (kind !== "roulette" && (kind !== "vulkaan" || !superOn())) || (n >= 4 && n <= 10); // een supervulkaan en de roulettetegel hebben een getal van 4 t/m 10
+  const mild = (kind, n) => (Rules.fits({ terrain: kind }, n) && (kind !== "vulkaan" || !superOn())) || (n >= 4 && n <= 10); // een supervulkaan, de roulettetegel en het Dwaalbos hebben een getal van 4 t/m 10
   function freshNumber(t) {
     const hot = near(t).some((o) => o.number === 6 || o.number === 8);
     const list = [2, 3, 4, 5, 6, 8, 9, 10, 11, 12].filter((n) => mild(t.terrain, n) && (!hot || (n !== 6 && n !== 8)));

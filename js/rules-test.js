@@ -204,6 +204,10 @@
   test("een 10 op de roulettetegel", wheel(10));
   test("geen 3 op de roulettetegel", wheel(3), "4 tot en met 10");
   test("geen 11 op de roulettetegel", wheel(11), "4 tot en met 10");
+  const forest = (n) => number({}, "0,0", n, { tiles: () => [{ id: "0,0", number: 5, terrain: "dwaalbos" }] });
+  test("een 4 op het Dwaalbos", forest(4));
+  test("geen 2 op het Dwaalbos", forest(2), "Het Dwaalbos heeft een getal van 4 tot en met 10");
+  test("geen 12 op het Dwaalbos", forest(12), "4 tot en met 10");
   test("geen 7", number({ "0,0": 4 }, "0,0", 7), "geen 7");
   test("een tegel zonder getal niet", number({ "0,0": null }, "0,0", 5), "geen getal");
   test("een kapotgeschoten tegel niet", number({ "0,0": 4 }, "0,0", 5, { broken: "0,0" }), "kapotgeschoten");

@@ -2,7 +2,8 @@
 // Tegel "Wortelwiel" (assets/tiles/land/dwaalbos_<1-6>.webp), verhuizing "Op wortelpoten"; gekozen uit
 // https://claude.ai/artifact/9N7YhFZVYU2p2eoHnXquQj (daar staan de andere vijf tegels en animaties nog).
 //   alive(ctx, t)  sap dat gloeiend door de wortels loopt (js/tile-life.js, tegel-eigen coördinaten)
-//   wander({...})  aanloop (bos ontwaakt, lichtrand springt langs de buren) + de wandeling; Promise
+//   wander({...})  aanloop (bos ontwaakt, lichtrand springt langs de buren) + de wandeling, dan draait het fiche om; Promise
+//   next(tiles, from, to)  nieuw getal voor het bos op zijn nieuwe plek
 // Het omwisselen van terrein, variant en fiche doet main.js (sectie "Dwaalbos") als wander() klaar is.
 // Canvas #dwaalfx ligt boven de fiches en onder de struikrover en de stukken; 0x0 als er niets loopt.
 const Dwaalbos = (() => {
@@ -41,10 +42,10 @@ const Dwaalbos = (() => {
     c.fillStyle = col; c.beginPath(); c.moveTo(-r, 0); c.quadraticCurveTo(0, -r * 0.85, r, 0); c.quadraticCurveTo(0, r * 0.85, -r, 0); c.fill();
     c.restore();
   }
-  function token(c, n, x, y, s = 1, a = 1) { // zelfde fiche als renderToken in board.js
+  function token(c, n, x, y, s = 1, a = 1, flip = 1) { // zelfde fiche als renderToken in board.js
     if (!n || a <= 0.01) return;
     const hot = n === 6 || n === 8, p = 6 - Math.abs(7 - n);
-    c.save(); c.globalAlpha *= a; c.translate(x, y); c.scale(s, s);
+    c.save(); c.globalAlpha *= a; c.translate(x, y); c.scale(s * flip, s);
     c.fillStyle = "rgba(0,0,0,.38)"; c.beginPath(); c.arc(0.025, 0.04, 0.3, 0, TAU); c.fill();
     c.fillStyle = "#efe0bd"; c.strokeStyle = "#6b4a26"; c.lineWidth = 0.024; c.beginPath(); c.arc(0, 0, 0.3, 0, TAU); c.fill(); c.stroke();
     c.fillStyle = hot ? "#a3261c" : "#2b2116";
@@ -72,7 +73,7 @@ const Dwaalbos = (() => {
     if (T.wood) alive(c, o.t ?? 0, o.ex ?? 0);
     if (o.dark) { hexPath(c); c.fillStyle = `rgba(12,7,3,${o.dark})`; c.fill(); }
     c.restore();
-    token(c, T.num, x, y, s * (o.tok ?? 1), o.tokA ?? 1);
+    token(c, o.num ?? T.num, x, y, s * (o.tok ?? 1), o.tokA ?? 1, o.flip ?? 1);
     c.restore();
   }
   function rootLine(c, pts, w0, w1, dark = "#1f1208", mid = "#76532f", light = "#c79a62") { // wortel: omtrek, bast, glans
@@ -104,9 +105,9 @@ const Dwaalbos = (() => {
 
 
   // A/B = plek van bos en buur, F/N = tegel van bos en buur. Het bos trekt zijn wortels uit de grond en loopt
-  // als een spin naar B; de buurtegel schuift onder hem door naar A.
+  // als een spin naar B; de buurtegel schuift onder hem door naar A. Staat het bos, dan draait zijn fiche om naar F.next.
   function walk(A, B, F, N, seed) {
-    const { u, n } = geo(A, B), R = rng(seed), t1 = 1.3, t2 = 5, dur = 6.2;
+    const { u, n } = geo(A, B), R = rng(seed), t1 = 1.3, t2 = 5, rest = 6.2, f1 = 5.9, f2 = 6.8, dur = 7.2;
     const body = (t) => { const k = io((t - t1) / (t2 - t1)); const p = along(A, B, k, n, Math.sin(Math.PI * k) * 0.42); const walk = sm(t1, t1 + 0.3, t) * (1 - sm(t2 - 0.3, t2, t)); return { x: p.x, y: p.y + Math.sin(t * 13) * 0.018 * walk, rot: Math.sin(t * 6.5) * 0.045 * walk, k }; };
     const lifted = (t) => sm(0.35, t1, t) * (1 - sm(t2 + 0.15, t2 + 0.6, t));
     const under = (t) => along(B, A, io((t - t1 - 0.3) / (t2 - t1 - 0.6)), n, 0);
@@ -126,8 +127,8 @@ const Dwaalbos = (() => {
       },
       draw(c, t, clock) {
         if (t < sim) { sim = 0; legs.forEach((l) => { l.s = -1; l.f = { x: A.x + Math.cos(l.a) * l.r, y: A.y + Math.sin(l.a) * l.r }; }); } step(t);
-        const up = lifted(t), grow = sm(0, t1 - 0.2, t) * (1 - sm(t2 + 0.45, dur - 0.1, t)), b = body(t);
-        const q = under(t);
+        const up = lifted(t), grow = sm(0, t1 - 0.2, t) * (1 - sm(t2 + 0.45, rest - 0.1, t)), b = body(t);
+        const q = under(t), turn = F.next ? io((t - f1) / (f2 - f1)) : 0; // fiche draait om
         pit(c, A.x, A.y, 1); pit(c, B.x, B.y, 1);
         tile(c, N, q.x, q.y, { s: 1 - 0.05 * up, dark: 0.18 * up, rot: Math.sin(t * 20) * 0.012 * up, t: clock });
         c.save(); c.globalAlpha = 1;
@@ -137,7 +138,7 @@ const Dwaalbos = (() => {
           for (const s of [-0.7, 0, 0.7]) { const g = l.a + s, z = 0.15 * grow; rootLine(c, [[f.x, f.y], [f.x + Math.cos(g) * z * 0.6, f.y + Math.sin(g) * z * 0.6], [f.x + Math.cos(g + s * 0.4) * z, f.y + Math.sin(g + s * 0.4) * z]], 0.035, 0.008); }
           rootLine(c, P, 0.15, 0.05); }
         c.restore();
-        tile(c, F, b.x, b.y, { s: 1 + 0.1 * up, lift: 0.3 * up, rot: b.rot, t: clock, ex: up });
+        tile(c, F, b.x, b.y, { s: 1 + 0.1 * up, lift: 0.3 * up, rot: b.rot, t: clock, ex: up, num: turn > 0.5 ? F.next ?? F.num : F.num, flip: Math.max(0.03, Math.abs(Math.cos(Math.PI * turn))), tok: 1 + 0.3 * Math.sin(Math.PI * turn) });
         drawBurst(c, crumbs, t - 0.35); dust(c, A.x, A.y, t - 0.4, 1.1, 0.8); dust(c, B.x, B.y, t - t2 - 0.55); shock(c, B.x, B.y, t - t2 - 0.55);
       } };
   }
@@ -208,11 +209,21 @@ const Dwaalbos = (() => {
     for (const n of document.querySelectorAll(`#board .tile[data-tile="${t.id}"], #tokens .token[data-tile="${t.id}"]`)) { n.style.visibility = "hidden"; now.hidden.push(n); }
   }
 
-  // from = tegel van het bos, to = gekozen buur, cands = alle buren die mochten; onPos({ F, N }) per beeld
+  // Nieuw getal als het bos van from naar to loopt: nooit hetzelfde, en geen 6 of 8 naast een andere 6 of 8. De buurtegel
+  // neemt zijn eigen getal mee naar de plek van het bos.
+  const NUMBERS = [4, 5, 6, 8, 9, 10];
+  function next(tiles, from, to) {
+    const hot = (n) => n === 6 || n === 8;
+    const near = hot(to.number) || tiles.some((o) => o !== from && o !== to && hot(o.number) && Hex.distance(o, to) === 1);
+    const list = NUMBERS.filter((n) => n !== from.number && !(near && hot(n)));
+    return list[Math.floor(Math.random() * list.length)];
+  }
+
+  // number = nieuw getal van het bos; from = tegel van het bos, to = gekozen buur, cands = alle buren die mochten; onPos({ F, N }) per beeld
   // (null zolang het bos nog stilstaat). Geeft true als de wandeling is afgemaakt, false bij stop().
-  async function wander({ from, to, cands, onStart, onPos }) {
+  async function wander({ from, to, cands, number = null, onStart, onPos }) {
     stop();
-    const F = { img: image(srcOf(from)), num: from.number, wood: true }, N = { img: image(srcOf(to)), num: to.number };
+    const F = { img: image(srcOf(from)), num: from.number, next: number, wood: true }, N = { img: image(srcOf(to)), num: to.number };
     const me = now = { raf: 0, hidden: [], ids: new Set(), resolve: null };
     await Promise.all([F, N].map((T) => T.img.decode().catch(() => {})));
     if (now !== me) return false;
@@ -252,6 +263,6 @@ const Dwaalbos = (() => {
   const stop = () => finish(false);
   const skip = () => finish(true); // vangnet: within() in main.js
 
-  const api = { init, wander, stop, skip, alive, sound: true, debug: { to: null }, hides: (id) => Boolean(now?.ids.has(id)), get busy() { return Boolean(now); } };
+  const api = { init, next, wander, stop, skip, alive, sound: true, debug: { to: null }, hides: (id) => Boolean(now?.ids.has(id)), get busy() { return Boolean(now); } };
   return api;
 })();

@@ -292,19 +292,20 @@ const Rules = (() => {
     const [q, r] = a.split(",").map(Number), [q2, r2] = b.split(",").map(Number), dq = q - q2, dr = r - r2;
     return Math.max(Math.abs(dq), Math.abs(dr), Math.abs(dq + dr)) === 1;
   }
-  const fits = (t, n) => t.terrain !== "roulette" || (n >= 4 && n <= 10); // de roulettetegel heeft altijd 4 t/m 10 (ook voor de Uitvinder)
+  const fits = (t, n) => (t.terrain !== "roulette" && t.terrain !== "dwaalbos") || (n >= 4 && n <= 10); // roulettetegel en Dwaalbos hebben altijd 4 t/m 10 (ook voor de Uitvinder)
+  const fitsText = (t) => `${t.terrain === "dwaalbos" ? "Het Dwaalbos" : "De roulettetegel"} heeft een getal van 4 tot en met 10`;
   function number(S, { id, n = null }) {
     const t = S.tiles().find((o) => o.id === id);
     if (!t || t.number == null) return "Op deze tegel ligt geen getal";
     if (S.broken === id) return "Die tegel is kapotgeschoten: wacht tot hij weer heel is";
     if (n === null) return null;
     if (!NUMBERS.includes(n)) return "Kies een getal van 2 tot en met 12, geen 7";
-    if (!fits(t, n)) return "De roulettetegel heeft een getal van 4 tot en met 10";
+    if (!fits(t, n)) return fitsText(t);
     if (hot(n) && S.tiles().some((o) => hot(o.number) && touching(o.id, id))) return "Er ligt al een 6 of 8 naast deze tegel";
     return null;
   }
 
   return { EDGE_KINDS, NAMES, NUMBERS, MAX, WALL_MAX, KNIGHT_PER_LEVEL, KNIGHT_NAMES,
-    build, lift, move, remove, wall, knight, number, fits,
+    build, lift, move, remove, wall, knight, number, fits, fitsText,
     connects, wayOpen, ownEdgesAt, reach, refuge, free, count, knightCount, foreignAt };
 })();

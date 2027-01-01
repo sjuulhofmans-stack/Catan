@@ -4,7 +4,7 @@
 // Ook voor een spelregel (tsunami, supervulkaan, Kraken, tornado): een knop met data-info="<id>" opent het venster vanzelf (css/tile-info.css erbij laden).
 // Nieuwe tegel? Tekst hieronder in INFO, het bordje in DEMOS van js/uitleg-demo.js. Het vraagteken in de editor komt vanzelf.
 window.TileInfo = (() => {
-  const DEMO_V = 274; // cacheversie van uitleg.html: ophogen als die pagina of iets erin wijzigt
+  const DEMO_V = 285; // cacheversie van uitleg.html: ophogen als die pagina of iets erin wijzigt
   const INFO = {
     tsunami: { // geen tegel maar een spelregel: vraagteken in de instellingen (index.html)
       name: "De tsunami", img: "assets/tsunami.svg",
@@ -71,7 +71,8 @@ window.TileInfo = (() => {
       lead: "Een bos op wortelpoten. Het geeft hout, en loopt daarna weg.",
       points: [
         ["Hout, zoals elk bos", "Valt zijn getal, dan krijgt iedereen met een dorp of stad eraan gewoon hout. Pas daarna gaat het lopen."],
-        ["Op pad", "Het bos ruilt van plek met een willekeurige buurtegel: hout, wol, graan, steen of erts. De getallen verhuizen mee."],
+        ["Op pad", "Het bos ruilt van plek met een willekeurige buurtegel: hout, wol, graan, steen of erts. De buurtegel neemt zijn getal mee."],
+        ["Een nieuw getal", "Op zijn nieuwe plek draait het fiche van het bos om: steeds een ander getal, 4, 5, 6, 8, 9 of 10. Een 6 of 8 komt nooit naast een andere 6 of 8."],
         ["Jouw stukken blijven staan", "Dorpen, steden, straten en ridders verhuizen niet. Je kunt dus ineens aan een andere tegel wonen, met een ander getal."],
         ["De struikrover lift mee", "Staat hij op een van de twee tegels, dan gaat hij mee. Staat hij op het bos, dan geeft het niets, maar lopen doet het toch."],
       ],

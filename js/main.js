@@ -914,7 +914,7 @@ function progCheck(msg, cur) {
       const ok = (t) => t && Board.LAND.has(t.terrain) && typeof t.number === "number" && ![2, 12, 6, 8].includes(t.number);
       if (!ok(ta) || !ok(tb)) return no("Kies twee getalfiches (geen 2, 12, 6 of 8)");
       if (ta.id === tb.id) return no("Kies twee verschillende tegels");
-      if (!Rules.fits(ta, tb.number) || !Rules.fits(tb, ta.number)) return no("De roulettetegel heeft een getal van 4 tot en met 10");
+      if (!Rules.fits(ta, tb.number) || !Rules.fits(tb, ta.number)) return no(Rules.fitsText(Rules.fits(ta, tb.number) ? tb : ta));
       if ([ta.id, tb.id].includes(Burcht.broken)) return no("Die tegel is kapotgeschoten: kies een andere");
       if (isWet(ta.id) || isWet(tb.id)) return no("Die tegel staat onder water: kies een andere");
       return { player: cur, apply: () => {
@@ -3049,7 +3049,8 @@ function stopVolcano() {
 
 // ---------- Dwaalbos (js/dwaalbos.js) ----------
 // Valt het getal van het Dwaalbos, dan krijgt iedereen eerst gewoon zijn hout. Daarna ruilt het bos van plek met
-// een willekeurige buurtegel (alleen hout, wol, graan, steen of erts), met fiche en al. Dorpen, steden, straten en
+// een willekeurige buurtegel (alleen hout, wol, graan, steen of erts). De buurtegel neemt zijn fiche mee, het
+// bos krijgt op zijn nieuwe plek een ander getal uit 4, 5, 6, 8, 9 en 10 (Dwaalbos.next). Dorpen, steden, straten en
 // ridders blijven staan; struikrover en koopman liften mee met de tegel waar ze op staan. Staat de struikrover op
 // het bos, dan geeft het niets maar loopt het toch. Meer Dwaalbossen met hetzelfde getal: na elkaar.
 const WANDER_DELAY_MS = 2200; // de kaarten zijn dan aangekomen
@@ -3076,22 +3077,24 @@ async function wanderForests(sum, delay = WANDER_DELAY_MS) { // delay 0 = testco
     if (!alive()) return;
     if (!cands.length) continue;
     const to = cands.find((t) => t.id === Dwaalbos.debug.to) ?? cands[Math.floor(Math.random() * cands.length)];
+    const number = Dwaalbos.next(model.tiles, from, to);
     const pair = [from.id, to.id];
     const rider = pair.indexOf(Rover.tile); // 0 = struikrover op het bos, 1 = op de buurtegel
     const mark = (skip) => Board.setRolled($("tokens"), model, model.tiles.filter((t) => Board.hits(t, sum) && pays(t.id) && !skip.includes(t.id)).map((t) => t.id), sum);
     mark([from.id]);
-    const done = await within(30000, () => Dwaalbos.wander({ from, to, cands,
+    const done = await within(30000, () => Dwaalbos.wander({ from, to, cands, number,
       onStart: () => { mark(pair); if (pair.includes(merchant?.tile)) Progress.renderMerchant(model, null); },
       onPos: (p) => { if (rider >= 0) Rover.ride(rider ? p.N : p.F); } }), Dwaalbos.skip);
     if (!done || !alive()) return;
     for (const k of ["terrain", "variant", "number"]) [from[k], to[k]] = [to[k], from[k]];
+    to.number = number;
     for (const t of [from, to]) Board.refreshTile($("board"), $("tokens"), t);
     if (rider >= 0) Rover.settle(pair[1 - rider]);
     if (pair.includes(merchant?.tile)) {
       merchant = { ...merchant, tile: pair[1 - pair.indexOf(merchant.tile)] };
       Progress.renderMerchant(model, merchant, playerBySeat(merchant.seat)?.color);
     }
-    mark([]); // de markering ligt nu op de nieuwe plek
+    mark([]); // het bos heeft nu een ander getal: geen markering meer
     Glow.setModel(model);
     TileLife.refresh();
     sendBoardToHost();
@@ -3565,7 +3568,7 @@ async function wakeGiants() {
     const fine = (out) => {
       const all = model.tiles.filter((o) => hot(nb.includes(o) ? out[nb.indexOf(o)] : o.number));
       if (superOn() && nb.some((o, i) => o.terrain === "vulkaan" && (out[i] < 4 || out[i] > 10))) return false; // een supervulkaan houdt een getal van 4 t/m 10
-      if (nb.some((o, i) => !Rules.fits(o, out[i]))) return false; // de roulettetegel ook
+      if (nb.some((o, i) => !Rules.fits(o, out[i]))) return false; // de roulettetegel en het Dwaalbos ook
       return all.every((a) => all.every((b) => a === b || Hex.distance(a, b) > 1));
     };
     const to = Reus.shuffle(nums, fine);
