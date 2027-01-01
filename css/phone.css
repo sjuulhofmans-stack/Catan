@@ -78,7 +78,7 @@
   .seat[data-seat="tr"] { grid-area: 1 / 2; }
   .seat[data-seat="bl"] { grid-area: 3 / 1; }
   .seat[data-seat="br"] { grid-area: 3 / 2; }
-  .seat-board { grid-area: 2 / 1 / 3 / 3; min-height: 100%; }
+  .seat-board { grid-area: 2 / 1 / 3 / 3; margin: 0; }
   .seat { gap: calc(6 * var(--m)); padding: calc(8 * var(--m)) calc(10 * var(--m)); }
   .seat-name { height: calc(40 * var(--m)); flex: none; padding: 0 calc(8 * var(--m)); }
   .seat-foot { flex-wrap: wrap; row-gap: calc(6 * var(--m)); }
@@ -155,7 +155,7 @@
   .seat[data-seat="tr"] { grid-area: 1 / 2; }
   .seat[data-seat="bl"] { grid-area: 2 / 1; }
   .seat[data-seat="br"] { grid-area: 2 / 2; }
-  .seat-board { position: absolute; left: 0; top: calc(76 * var(--m)); width: calc(120 * var(--m)); height: calc(90 * var(--m)); min-height: 0; }
+  .seat-board { position: absolute; left: 0; top: calc(76 * var(--m)); width: calc(120 * var(--m)); height: calc(90 * var(--m)); margin: 0; }
   .seat { position: relative; justify-content: center; gap: calc(6 * var(--m)); padding: calc(4 * var(--m)) calc(10 * var(--m)); }
   .seat-pos { display: none; }
   .seat-head { position: absolute; top: calc(6 * var(--m)); right: calc(8 * var(--m)); height: auto; }
