@@ -54,7 +54,7 @@ const Autosave = (() => {
       tiles: model.tiles.map((t) => ({ id: t.id, terrain: t.terrain, variant: t.variant, number: t.number ?? null, ...(t.vstart != null ? { vstart: t.vstart } : {}) })),
       treasures: Treasures.save(),
       builds: [...builds], knights: [...knights], improvements: [...improvements], defenders: [...defenders],
-      metros: [...metros], progUsed: [...progUsed],
+      metros: [...metros], progUsed: [...progUsed], goldUsed: [...goldUsed],
       metroPending, knightPending, merchant, alchemist, progDraw, treasureRoads,
       phase, turnOrder, turnIndex, turnSerial, turnNo, setupQueue, setupPos, startRolls,
       lastRoll, devTurn, shipMoveTurn, pirateTurn,
@@ -127,6 +127,7 @@ const Autosave = (() => {
     fill(builds, s.builds); fill(knights, s.knights); fill(improvements, s.improvements); fill(defenders, s.defenders);
     metros.splice(0, 3, ...s.metros);
     progUsed.clear(); s.progUsed.forEach((id) => progUsed.add(id));
+    goldUsed.clear(); (s.goldUsed ?? []).forEach((seat) => goldUsed.add(seat));
     ({ metroPending, knightPending, merchant, alchemist, progDraw, lastRoll, turnOrder, setupQueue, startRolls } = copy(s));
     ({ treasureRoads, phase, turnIndex, turnSerial, turnNo, setupPos, devTurn, shipMoveTurn, pirateTurn } = s);
     buildHistory = []; // "Terug" werkt niet voorbij het bewaren

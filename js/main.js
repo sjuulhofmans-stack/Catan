@@ -112,6 +112,8 @@ const TRACK_LABELS = ["Handel", "Politiek", "Wetenschap"];
 const TRACK_COLORS = ["#e0a91b", "#2d63c8", "#2f8f46"]; // edelstenen in de kroon van de metropool
 const wallFall = new Set();   // steden waarvan de muur net door de Noormannen is neergehaald (renderPieces: instorten)
 // Voortgangskaarten (Burchten en Barbaren, sectie "Voortgangskaarten"; staan hier: pointsOf/sendBuilds draaien al bij het laden)
+const goldUsed = new Set();   // gouden dobbelsteen: stoelen die hem dit potje al gebruikt hebben
+let goldAsk = null;           // de telefoon vraagt of hij ingezet wordt: { red, yellow, until, resolve } (sectie "Gouden dobbelsteen")
 let merchant = null;          // koopman: { tile, seat } (1 punt voor wie hem heeft)
 let alchemist = null;         // Goudmaker: { red, yellow, turn } de volgende worp in die beurt
 let progDraw = null;          // wie na de laatste poort mag trekken: { turn, color, seats }
@@ -171,6 +173,7 @@ const WAITS = [
   { stops: "roll end", on: () => knightPending && Lobby.getSlots().host, text: "host zet eerst de ridder neer" }, // zonder host kiest het bord zelf (resolveKnightPending)
   { stops: "end", on: () => phase === "setup" && hostSeen && !Lobby.getSlots().host && !setupStatus()?.ready, text: "wacht op de hosttelefoon" },
   { stops: "build roll end save calm", on: () => attackBusy || (Barbarians.busy && Barbarians.pos >= 7), text: "de Noormannen vallen aan" },
+  { stops: "build roll end save calm", on: () => goldAsk, text: "de gouden dobbelsteen?" },
   { stops: "end save calm", on: () => shipBusy, text: "de Noormannen komen dichterbij" },
   { stops: "build roll end save calm", on: () => floodBusy, text: "de tsunami komt" },
   { stops: "build roll end save calm", on: () => stormBusy, text: "de tornado komt" },
@@ -2313,6 +2316,7 @@ function resetTurns() {
   lockUntil = 0;
   stealPending = null;
   stealAsks = [];
+  goldUsed.clear(); answerGold(null);
   laars = null; Boot.stop(); Boot.mark(null);
   turnSerial++;
   stopTimer();
@@ -2385,6 +2389,7 @@ function broadcastState() {
     lockMs: Math.max(0, lockUntil - Date.now()),
     started: gameStarted,
     setup: setupStatus(),
+    gold: goldAsk && { red: goldAsk.red, yellow: goldAsk.yellow, ms: Math.max(0, goldAsk.until - Date.now()) }, // gouden dobbelsteen: de telefoon vraagt welke steen
     diceMode: playDiceMode(), // "one": de telefoon bedient iedereen
     rover: { tile: Rover.tile, choosing: Rover.choosing, // host: waar hij staat, en of hij verzet moet worden
       pirate: Pirate.hex, pirateChoosing: Pirate.choosing, asleep: sleepTurn === turnSerial, // zeerover: zeevak "q,r" en of hij (ook) gekozen kan worden
@@ -2760,22 +2765,60 @@ function roll() {
   lastRoll = { red: d1, yellow: d2, sum: d1 + d2, event: ev ? EVENT_FACES[ev] : null, turn: turnSerial };
   rollBusy = true;
   const player = currentPlayer();
-  const resultText = `${player ? player.name : "Worp"}: ${d1} + ${d2} = ${d1 + d2}${ev ? ` · ${EVENT_FACES[ev]}` : ""}`;
   phase = "rolled";
   lockUntil = Date.now() + END_TURN_LOCK_MS;
   Board.setRolled($("tokens"), model, []); FishGrounds.setRolled($("tokens"), model, null); // markering van de vorige worp vervaagt
   Cards.clear();
   if (gameConfig.timer.enabled) startTimer();
   broadcastState();
-  const landed = () => safely(() => {
-    Stats.roll(player?.seat, d1, d2, lastRoll.event);
-    showToast(resultText);
+  const game = gameSerial;
+  const landed = () => safely(async () => {
+    if (!gold) await goldenDie(player);
+    if (gameSerial !== game || !gameStarted) return;
+    const { red, yellow, sum } = lastRoll; // na een gouden dobbelsteen anders dan d1 en d2
+    Stats.roll(player?.seat, red, yellow, lastRoll.event);
     // Schip op de gebeurtenissteen: de Noormannen varen een plek dichterbij (js/barbarians.js)
     // Bereikt het de poort, dan eerst de aanval (krachtmeting) en pas daarna opbrengst/lichtdans/7
-    return afterRoll(d1 + d2, lastRoll.event === "schip" && isBB() ? safely(shipComes, () => { shipBusy = false; }) : null);
+    return afterRoll(sum, lastRoll.event === "schip" && isBB() ? safely(shipComes, () => { shipBusy = false; }) : null);
   }, () => { rollBusy = giantBusy = false; });
   if (!throwDice(player, ev ? [d1, d2, ev] : [d1, d2], landed)) landed();
 }
+
+// ---------- Gouden dobbelsteen ----------
+// Elke speler mag één keer per potje na zijn worp de rode of de gele steen opnieuw gooien. Dat kiest hij op de dobbeltelefoon,
+// terwijl de stenen nog liggen: zolang hij hem heeft, wacht het bord daar na elke worp GOLD_MS op (of tot "Laten liggen").
+// Niet zonder dobbeltelefoon, niet bij samenwerken (de draak is doorgerekend) en niet na de Goudmaker. De nieuwe worp telt.
+const GOLD_MS = 8000;
+const canGold = (player) => Boolean(player) && !isCoop() && !goldUsed.has(player.seat) && !boardButton();
+
+async function goldenDie(player) {
+  if (!canGold(player)) return;
+  const game = gameSerial;
+  const die = await new Promise((resolve) => {
+    const ask = goldAsk = { red: lastRoll.red, yellow: lastRoll.yellow, until: Date.now() + GOLD_MS, resolve };
+    setTimeout(() => { if (goldAsk === ask) answerGold(null); }, GOLD_MS + 300); // iets langer dan de telefoon aftelt
+    broadcastState();
+  });
+  if (gameSerial !== game || !gameStarted || !die) return;
+  goldUsed.add(player.seat);
+  const value = 1 + Math.floor(Math.random() * 6);
+  await within(6000, () => new Promise((resolve) => {
+    if (!Dice.again(die === "red" ? 0 : 1, { value, onLanded: resolve, ...throwFrom(player) })) resolve();
+  }));
+  if (gameSerial !== game || !gameStarted) return;
+  lastRoll[die] = value;
+  lastRoll.sum = lastRoll.red + lastRoll.yellow;
+}
+
+// Van de dobbeltelefoon: "red" of "yellow" = die steen opnieuw, anders laten liggen
+function answerGold(die) {
+  if (!goldAsk) return;
+  const { resolve } = goldAsk;
+  goldAsk = null;
+  resolve(die === "red" || die === "yellow" ? die : null);
+  broadcastState();
+}
+
 // Schip gegooid: eerst aandacht voor de steen (het schip komt eruit en vaart naar het spoor), dan pas de stap.
 // Klaar als de stap (en een eventuele aanval) voorbij is; daarna begint de lichtdans.
 async function shipComes() {
@@ -4013,19 +4056,23 @@ function fxTiles(filter) {
     els: [$("board").querySelector(`.tile[data-tile="${t.id}"] image`), document.querySelector(`#tokens .token[data-tile="${t.id}"] .token-inner`)],
   }));
 }
+// Schermhoek van de speler en hoe ver van het midden de stenen mogen landen (px)
+function throwFrom(player) {
+  const r = $("table").getBoundingClientRect(), seat = player?.seat ?? "br";
+  return { corner: { x: seat[1] === "l" ? 0 : r.width, y: seat[0] === "t" ? 0 : r.height }, landR: LAND_RADIUS * model.size * $("board").getScreenCTM().a };
+}
 // Stenen gooien; onLanded zodra ze stilliggen (altijd, ook als het tekenen hapert). false = kon niet, spel gaat door.
 function throwDice(player, values, onLanded, { look } = {}) {
   const m = $("board").getScreenCTM();
   if (!m) return false;
   clearAfterRoll();
-  const r = $("table").getBoundingClientRect(), seat = player?.seat ?? "br";
+  const r = $("table").getBoundingClientRect();
   try {
     return Dice.roll({
       values, look, onLanded,
       unit: DIE_SIZE_IN_TILES * 2 * model.size * m.a, // flat-top tegel = 2 stralen breed
       cx: m.e - r.left, cy: m.f - r.top,
-      corner: { x: seat[1] === "l" ? 0 : r.width, y: seat[0] === "t" ? 0 : r.height },
-      landR: LAND_RADIUS * model.size * m.a,
+      ...throwFrom(player),
     });
   } catch (err) {
     console.warn("Dobbelstenen konden niet rollen:", err);
@@ -4055,6 +4102,7 @@ function handleMessage(side, msg) {
   const before = `${phase} ${turnSerial}`;
   if (msg.type === "roll") { if (phase === "startroll") startRoll(); else roll(); }
   if (msg.type === "endTurn") endTurn();
+  if (msg.type === "gold") answerGold(msg.die);
   if (`${phase} ${turnSerial}` === before) broadcastState(); // geweigerd: de telefoon zette zijn knop al uit, dus de stand opnieuw
 }
 

@@ -2,6 +2,7 @@
 // Beide liggen in de lengte met de onderkant naar de onderste spelers.
 // Het bord bepaalt de fase en stuurt "state"-berichten:
 //   phase "roll"   -> knop "Dobbelen"
+//   gold           -> gouden dobbelsteen: kies een steen om opnieuw te gooien, of laat ze liggen
 //   phase "rolled" -> knop "Beurt eindigen", pas actief na lockMs (5 s)
 // Is een speler aan jouw kant aan de beurt, dan toont deze telefoon het wapenschild + knop,
 // gedraaid naar die speler (bovenste spelers: ondersteboven). Anders: "Nog niet aan de beurt",
@@ -12,6 +13,7 @@ const $ = (id) => document.getElementById(id);
 
 let ui = { phase: "waiting", player: null, unlockAt: 0 };
 let countdownTimer = null;
+let goldPick = null; // gouden dobbelsteen: "red" of "yellow" aangetikt, null = laten liggen
 
 // Weergavestatus van het beurtscherm
 let showingTurn = false;
@@ -25,7 +27,9 @@ function onMessage(msg) {
       render();
       break;
     case "state":
-      ui = { phase: msg.phase, player: msg.player, unlockAt: Date.now() + (msg.lockMs || 0), setup: msg.setup || null, wait: msg.wait?.button ?? null, winner: msg.winner?.name ?? null, shared: msg.diceMode === "one" };
+      ui = { phase: msg.phase, player: msg.player, unlockAt: Date.now() + (msg.lockMs || 0), setup: msg.setup || null, wait: msg.wait?.button ?? null, winner: msg.winner?.name ?? null, shared: msg.diceMode === "one",
+        gold: msg.gold && { ...msg.gold, until: Date.now() + msg.gold.ms } };
+      if (!ui.gold) goldPick = null;
       render();
       break;
   }
@@ -91,10 +95,34 @@ function renderWait(p) {
   shownSeat = null;
 }
 
+// Gouden dobbelsteen: de twee stenen van de worp; de gekozen steen wordt goud
+const PIPS = { 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] }; // vakjes van 3 × 3
+function renderGold() {
+  $("turn-inner").classList.toggle("asks-gold", Boolean(ui.gold));
+  if (!ui.gold) return;
+  document.querySelectorAll(".gold .die").forEach((b) => {
+    const n = ui.gold[b.dataset.die];
+    b.replaceChildren(...PIPS[n].map((c) => {
+      const i = document.createElement("i");
+      i.style.gridArea = `${Math.ceil(c / 3)} / ${((c - 1) % 3) + 1}`;
+      return i;
+    }));
+    b.classList.toggle("on", goldPick === b.dataset.die);
+    b.setAttribute("aria-pressed", goldPick === b.dataset.die);
+    b.setAttribute("aria-label", `${b.dataset.die === "red" ? "Rode" : "Gele"} steen: ${n}`);
+  });
+}
+
 function renderButton() {
   clearTimeout(countdownTimer);
+  renderGold();
   const btn = $("btn-action");
-  if (ui.winner) {
+  if (ui.gold) {
+    const left = Math.ceil((ui.gold.until - Date.now()) / 1000);
+    setButtonText(btn, goldPick ? "Gooi opnieuw" : "Laten liggen", left > 0 ? `nog ${left} s` : "");
+    btn.disabled = left <= 0;
+    if (left > 0) countdownTimer = setTimeout(renderButton, 200);
+  } else if (ui.winner) {
     setButtonText(btn, "Beurt eindigen", `${ui.winner} wint!`);
     btn.disabled = true;
   } else if (ui.wait) {
@@ -155,7 +183,22 @@ window.addEventListener("resize", () => {
   }
 });
 
+document.querySelectorAll(".gold .die").forEach((b) => b.addEventListener("click", () => {
+  if (!ui.gold) return;
+  goldPick = goldPick === b.dataset.die ? null : b.dataset.die;
+  navigator.vibrate?.(20);
+  renderButton();
+}));
+
 $("btn-action").addEventListener("click", () => {
+  if (ui.gold) {
+    if (!PhoneLink.send({ type: "gold", die: goldPick })) return;
+    ui.gold = goldPick = null;
+    renderButton();
+    $("btn-action").disabled = true; // wacht op de nieuwe status van het bord
+    navigator.vibrate?.(40);
+    return;
+  }
   const type = { roll: "roll", startroll: "roll", rolled: "endTurn", setup: "endTurn" }[ui.phase];
   if (!type || !PhoneLink.send({ type })) return;
   $("btn-action").disabled = true; // wacht op de nieuwe status van het bord

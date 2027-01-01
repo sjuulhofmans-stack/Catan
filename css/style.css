@@ -991,6 +991,7 @@ body.sv-blast :is(#board, #tokens, #seabed, #pieces, #rover, #pirate) * { animat
 /* ---------- Dobbelstenen (js/dice.js) ---------- */
 .dice-layer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .die, .die-shadow { position: absolute; left: 0; top: 0; will-change: transform; }
+.die-shadow.goud::before { content: ""; position: absolute; inset: 0; background: radial-gradient(circle, rgba(255, 214, 90, 0.95) 22%, rgba(255, 190, 40, 0.5) 32%, transparent 50%); } /* gouden gloed om de gouden dobbelsteen */
 .die-shadow { background: radial-gradient(circle, rgba(0, 0, 0, 0.75) 12%, rgba(0, 0, 0, 0.45) 20%, transparent 31%); }
 /* Schermvullende effectlagen: vulkaan en "Start het spel!" */
 .fx-layer { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }

@@ -167,6 +167,7 @@ const Dice = (() => {
     rood: { body: "#c4161b", edge: "#a01116", pip: "#f2d21c" },
     geel: { body: "#f3cf0e", edge: "#cfa90a", pip: "#b81c17" },
     ivoor: { body: "#efe6d1", edge: "#cfc4a8" },                                    // gebeurtenissteen
+    goud: { body: "#e09a12", edge: "#8f5a06", pip: "#3a1a06", shine: true },         // gouden dobbelsteen: opnieuw gegooid
     lava: { body: "#2b1a14", edge: "#1a0f0b", pip: "#ff8a1e", cracks: true },        // vulkaan
     kraken: { body: "#0f4a63", edge: "#08293b" },                                    // 1-3 kruis (mis), 4-6 Kraken (raak)
   };
@@ -186,6 +187,12 @@ const Dice = (() => {
     x.scale(sharp, sharp);
     x.fillStyle = L.body;
     x.beginPath(); x.roundRect(0, 0, TEX, TEX, TEX * 0.13); x.fill();
+    if (L.shine) {
+      const g = x.createLinearGradient(0, 0, TEX, TEX);
+      [[0, "#b87708"], [0.3, "#f2b632"], [0.48, "#fff3bd"], [0.62, "#f0b02a"], [1, "#b06f06"]].forEach(([o, c]) => g.addColorStop(o, c));
+      x.fillStyle = g; x.fill();
+      x.strokeStyle = "#fff0b0"; x.lineWidth = TEX * 0.035; x.beginPath(); x.roundRect(TEX * 0.05, TEX * 0.05, TEX * 0.9, TEX * 0.9, TEX * 0.1); x.stroke();
+    }
     if (L.cracks) { x.save(); x.clip(); cracks(x); x.restore(); }
     if (look === "ivoor") eventFace(x, v);
     else if (look === "kraken") krakenFace(x, v);
@@ -343,15 +350,53 @@ const Dice = (() => {
     if (!paths) return false;
     const dpr = Math.min(2, window.devicePixelRatio || 1), size = Math.ceil(u * BOX);
     const T = cur = { unit: u, cx: o.cx, cy: o.cy, dpr, halfW: innerWidth / 2 / u, dice: [], raf: 0, timer: 0, t0: null, landed: false };
-    const add = (tag, cls) => { const el = document.createElement(tag); el.className = cls; el.style.width = el.style.height = `${size}px`; layer.append(el); return el; };
-    const shadows = paths.map(() => add("div", "die-shadow")); // eerst alle schaduwen: die liggen onder elke steen
-    paths.forEach((path, i) => {
-      const el = add("canvas", "die");
-      el.width = el.height = Math.round(size * dpr);
-      const look = o.look ?? ["rood", "geel", "ivoor"][i];
-      T.dice.push({ el, ctx: el.getContext("2d", { willReadFrequently: true }), shadow: shadows[i], path, look, faces: numbering(path.top, o.values[i]) });
-    });
-    const secs = (Math.max(...paths.map((f) => f.length)) - 1) / FPS;
+    const shadows = paths.map(() => part("div", "die-shadow", size)); // eerst alle schaduwen: die liggen onder elke steen
+    paths.forEach((path, i) => T.dice.push(makeDie(size, dpr, shadows[i], path, o.look ?? ["rood", "geel", "ivoor"][i], o.values[i])));
+    run(T, o);
+    return true;
+  }
+
+  function part(tag, cls, size) {
+    const el = document.createElement(tag);
+    el.className = cls; el.style.width = el.style.height = `${size}px`;
+    layer.append(el);
+    return el;
+  }
+  function makeDie(size, dpr, shadow, path, look, value) {
+    const el = part("canvas", "die", size);
+    el.width = el.height = Math.round(size * dpr);
+    return { el, ctx: el.getContext("2d", { willReadFrequently: true }), shadow, path, look, faces: numbering(path.top, value) };
+  }
+
+  // Gouden dobbelsteen: liggende steen i gaat weg en rolt als gouden steen opnieuw vanuit de hoek van de speler; de andere
+  // blijven liggen. o: value, corner, landR, onLanded (zoals bij roll). false = kon niet.
+  function again(i, o) {
+    const T = cur, old = T?.landed ? T.dice[i] : null;
+    if (!old) return false;
+    const u = T.unit, others = T.dice.filter((d) => d !== old).map((d) => d.path[d.path.length - 1].p);
+    // De baan die het ruimst langs de liggende stenen gaat
+    let path = null, most = -1;
+    for (let t = 0; t < 20 && most < 1.5; t++) {
+      const p = plan(1, { x: (o.corner.x - T.cx) / u, z: (o.corner.y - T.cy) / u }, (o.landR * 1.6) / u)?.[0];
+      if (!p) continue;
+      const gap = Math.min(9, ...p.flatMap((f) => others.map((q) => Math.hypot(f.p[0] - q[0], f.p[1] - q[1], f.p[2] - q[2]))));
+      if (gap > most) { path = p; most = gap; }
+    }
+    if (!path) return false;
+    const size = Math.ceil(u * BOX);
+    for (const el of [old.el, old.shadow]) el.animate([{ opacity: getComputedStyle(el).opacity }, { opacity: 0 }], { duration: 250, fill: "forwards" });
+    setTimeout(() => { old.el.width = old.el.height = 0; old.el.remove(); old.shadow.remove(); }, 260);
+    const shadow = part("div", "die-shadow goud", size);
+    layer.prepend(shadow);
+    T.dice[i] = makeDie(size, T.dpr, shadow, path, "goud", o.value);
+    Object.assign(T, { landed: false, t0: null });
+    run(T, { values: [o.value], onLanded: o.onLanded });
+    return true;
+  }
+
+  // De stenen die nog niet stilliggen laten rollen
+  function run(T, o) {
+    const secs = (Math.max(...T.dice.filter((d) => !d.still).map((d) => d.path.length)) - 1) / FPS;
     const show = (t) => T.dice.forEach((d) => {
       const f = Math.min(t * FPS, d.path.length - 1), i = Math.min(Math.floor(f), d.path.length - 2), k = f - i;
       if (d.still) return;
@@ -378,7 +423,6 @@ const Dice = (() => {
     show(0);
     T.raf = requestAnimationFrame(tick);
     T.timer = setTimeout(land, secs * 1000 + 400); // ook als het tabblad niet tekent: het spel gaat door
-    return true;
   }
 
   // Liggende steen i uit de worp halen, k keer zo groot opnieuw getekend (de rest vervaagt straks gewoon).
@@ -414,10 +458,10 @@ const Dice = (() => {
 
   // Vlakken alvast tekenen en de natuurkunde één keer draaien, zodat de eerste worp niet hapert
   function warmup() {
-    for (const look of ["rood", "geel", "ivoor"]) for (let v = 1; v <= 6; v++) face(look, v);
+    for (const look of ["rood", "geel", "ivoor", "goud"]) for (let v = 1; v <= 6; v++) face(look, v);
     for (let v = 1; v <= 3; v++) face("ivoor", v, 3); // schip, uitvergroot (js/ship-leap.js)
     for (let i = 0; i < 3; i++) plan(3, { x: -17, z: 10 }, 6);
   }
 
-  return { roll, fade, clear, lift, warmup, get busy() { return Boolean(cur); }, debug: { plan, simulate } };
+  return { roll, again, fade, clear, lift, warmup, get busy() { return Boolean(cur); }, debug: { plan, simulate } };
 })();

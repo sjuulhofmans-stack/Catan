@@ -8,7 +8,7 @@
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&display=swap">
-  <link rel="stylesheet" href="css/controller.css?v=276">
+  <link rel="stylesheet" href="css/controller.css?v=287">
 </head>
 <body>
   <main class="phone">
@@ -30,6 +30,15 @@
       <div id="turn-inner" class="turn-inner">
         <span class="brand">De kolonisten van Gennep</span>
         <div class="crest">
+          <!-- Gouden dobbelsteen: in plaats van het wapenschild, zolang het bord erop wacht -->
+          <div class="gold">
+            <span class="gold-title">Gouden dobbelsteen</span>
+            <span class="gold-hint">één keer per potje: tik de steen aan die je opnieuw wilt gooien</span>
+            <div class="gold-dice">
+              <button type="button" class="die red" data-die="red"></button>
+              <button type="button" class="die yellow" data-die="yellow"></button>
+            </div>
+          </div>
           <span class="aan-zet">Aan zet</span>
           <div class="hex-wrap">
             <svg id="turn-hex" viewBox="0 0 230 200" aria-hidden="true">
@@ -75,6 +84,6 @@
   <script src="js/extern/peerjs-1.5.4.min.js"></script>
   <script src="js/keep-awake.js?v=243"></script>
   <script src="js/phone-link.js?v=243"></script>
-  <script src="js/controller.js?v=243"></script>
+  <script src="js/controller.js?v=287"></script>
 </body>
 </html>

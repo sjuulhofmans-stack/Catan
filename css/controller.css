@@ -238,6 +238,37 @@ button:focus-visible, input:focus-visible { outline: 3px solid #fff3c4; outline-
   white-space: nowrap;
 }
 
+/* Gouden dobbelsteen: neemt even de plek van het wapenschild in */
+.gold { display: none; flex-direction: column; align-items: center; gap: 1.6dvh; width: 100%; }
+.asks-gold .gold { display: flex; }
+.asks-gold .aan-zet, .asks-gold .hex-wrap, .asks-gold .ribbon { display: none; }
+.gold-title { font-size: min(7vw, 30px); font-weight: 800; line-height: 1.15; color: var(--gold-light); }
+.gold-hint { max-width: 300px; font: 600 16px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text); }
+.gold-dice { display: flex; gap: min(8vw, 34px); margin-top: 1.4dvh; }
+.gold .die {
+  width: min(32vw, 19dvh, 150px);
+  aspect-ratio: 1;
+  padding: 9%;
+  display: grid;
+  grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+  place-items: center;
+  border: 3px solid #0000004d;
+  border-radius: 20%;
+  background: var(--die);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45);
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+.gold .die.red { --die: #c4161b; --pip: #f2d21c; }
+.gold .die.yellow { --die: #f3cf0e; --pip: #b81c17; }
+.gold .die.on {
+  --die: linear-gradient(135deg, #b87708, #f2b632 30%, #fff3bd 48%, #f0b02a 62%, #b06f06);
+  --pip: #3a1a06;
+  border-color: #fff0b0;
+  transform: scale(1.1);
+  box-shadow: 0 0 26px 6px rgba(255, 205, 80, 0.75);
+}
+.gold .die i { width: 72%; aspect-ratio: 1; border-radius: 50%; background: var(--pip); }
+
 /* Wachtscherm: twee helften, de bovenste ondersteboven voor de speler aan de overkant */
 .wait {
   display: flex;
@@ -296,6 +327,10 @@ button:disabled {
   .hex-wrap { width: min(24vw, 42dvh); }
   .ribbon { width: min(100%, 300px); margin-top: -4dvh; }
   .ribbon-name { font-size: 24px; }
+  .gold { gap: 6px; }
+  .gold-title { font-size: 20px; }
+  .gold-hint { font-size: 13px; }
+  .gold .die { width: min(15vw, 34dvh); }
   .action { flex: 1 1 0; width: auto; min-width: 0; height: 62dvh; }
   .action .btn-sub { font-size: 14px; }
   .wait-half { gap: 4px; }
