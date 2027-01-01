@@ -82,6 +82,13 @@ const Editor = (() => {
   let hoverKey = null;
   let hoverEdge = null;
 
+  // Telefoon (zelfde grens als css/editor-phone.css): kaart groot in beeld, tegels in drie tabbladen, gum, ongedaan maken,
+  // +/− alleen in de stand Bord, en vegen/knijpen met de vingers
+  const phoneMq = matchMedia("(max-aspect-ratio: 4/5) and (max-width: 600px), (max-height: 500px) and (min-aspect-ratio: 4/5)");
+  const phone = () => phoneMq.matches;
+  let sizing = false;      // telefoon: stand Bord (vakken, rijen en kolommen erbij of eraf)
+  let status = "", statusWarn = false; // wat er nog moet voor de kaart speelbaar is (regel boven het bord op de telefoon)
+
   let layerCells, layerTiles, layerPiers, layerBadges, layerFx, layerCtl, ghost, ghostWater, ghostHarbor, hoverRing;
   let layerFish, ghostFish, layerTreasure, ghostTreasure, layerAdd;
 
@@ -186,6 +193,39 @@ const Editor = (() => {
   function save() {
     if (previewing) return; // een scenario bekijken mag de werkkaart niet overschrijven
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...serialize(), dirty })); } catch { /* privémodus e.d. */ }
+    clearTimeout(undoTimer);
+    undoTimer = setTimeout(remember, 300);
+  }
+
+  // ---------- Ongedaan maken (knop op de telefoon) ----------
+  // Elke tik, veeg of knop is één stap: remember() komt na een veeg (pointerup) of als het 0,3 s stil is
+  const UNDO_MAX = 60;
+  let undoSteps = [], undoLast = null, undoTimer = 0;
+  function remember() {
+    clearTimeout(undoTimer);
+    if (previewing || drag) return;
+    const now = JSON.stringify(serialize());
+    if (now === undoLast) return;
+    if (undoLast !== null) undoSteps.push(undoLast);
+    if (undoSteps.length > UNDO_MAX) undoSteps.shift();
+    undoLast = now;
+    $("ed-undo").disabled = !undoSteps.length;
+  }
+
+  function undo() {
+    if (previewing) return;
+    remember();
+    if (!undoSteps.length) return;
+    undoLast = undoSteps.pop();
+    const shape = () => JSON.stringify([grid, [...extra]]), before = shape(), view = vb;
+    load(JSON.parse(undoLast));
+    dirty = true;
+    buildBoard();
+    // Meteen neerzetten, zonder de opkomst van een nieuwe kaart
+    for (const c of cells.values()) { c.g.style.animation = "none"; c.g.style.opacity = "1"; c.tile?.classList.remove("drop"); }
+    if (shape() === before) { vb = view; applyView(); } // ingezoomd blijven
+    save();
+    $("ed-undo").disabled = !undoSteps.length;
   }
 
   function clampGrid(g) {
@@ -376,21 +416,26 @@ const Editor = (() => {
   let vb = null, vbAnim = 0;
 
   function viewSize() {
+    if (phone()) { // zo groot mogelijk: alleen de vakken met plek voor de havens, in de stand Bord ook de +/−-knoppen
+      const b = frameBox(), m = 2 * (sizing ? 1.6 : 0.95);
+      return { w: b.maxX - b.minX + m, h: b.maxY - b.minY + m };
+    }
     const b = gridBox();
     const k = Math.max(1, (b.maxX - b.minX + 2 * MARGIN) / BASE_W, (b.maxY - b.minY + 2 * MARGIN) / BASE_H);
     return { w: BASE_W * k, h: BASE_H * k };
   }
 
-  function gridBox() {
+  const frameBox = () => gridBox(!phone() || sizing);
+  function gridBox(slots = true) {
     // Ook de vrije plekken voor losse vakken (de +/−-knoppen komen daarbuiten)
     const hexes = cellHexes();
-    const pts = [...hexes, ...addSlots(hexes)].map((h) => Hex.toPixel(h, SIZE));
+    const pts = [...hexes, ...(slots ? addSlots(hexes) : [])].map((h) => Hex.toPixel(h, SIZE));
     const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
     return { minX: Math.min(...xs) - SIZE, maxX: Math.max(...xs) + SIZE, minY: Math.min(...ys) - (SQRT3 / 2) * SIZE, maxY: Math.max(...ys) + (SQRT3 / 2) * SIZE };
   }
 
   function viewCenter() {
-    const b = gridBox();
+    const b = frameBox();
     return { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 };
   }
 
@@ -431,7 +476,7 @@ const Editor = (() => {
     layerCtl.replaceChildren();
     const b = gridBox();
     const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
-    const gap = 0.42, out = 0.5;
+    const big = phone() ? 2.6 : 1, gap = big > 1 ? 0.8 : 0.42, out = big > 1 ? 0.85 : 0.5; // op de telefoon groot genoeg voor een vinger
     renderAddSlots();
     const pos = {
       top:    [[cx - gap, b.minY - out], [cx + gap, b.minY - out]],
@@ -452,12 +497,13 @@ const Editor = (() => {
           : `${def.axis === "h" ? "Hoogte" : "Breedte"}: ${op === "add" ? "maximaal" : "minimaal"} ${op === "add" ? hi : lo}`;
         // Plus/min als getekende lijntjes (tekst staat per lettertype nooit precies in het midden)
         const inner = el("g", { class: "ed-ctl-inner" });
-        const arm = 0.1;
+        const arm = 0.1 * big;
         inner.append(
-          el("circle", { class: "ed-ctl-bg", r: 0.25 }),
+          el("circle", { class: "ed-ctl-bg", r: 0.25 * big }),
           el("path", { class: "ed-ctl-icon", d: sign === "+" ? `M ${-arm} 0 H ${arm} M 0 ${-arm} V ${arm}` : `M ${-arm} 0 H ${arm}` }),
         );
         g.append(title, inner);
+        if (phone()) g.append(el("circle", { class: "ed-hit", r: 0.78 })); // ruim raakvlak
         layerCtl.append(g);
       });
     }
@@ -1265,10 +1311,13 @@ const Editor = (() => {
     validateTreasures();
     dirty = true;
     save();
-    updateSea();
+    clearTimeout(seaTimer);
+    if (phone()) seaTimer = setTimeout(updateSea, 200); // kust pas bijwerken als de vinger even stil is (veel tekenwerk)
+    else updateSea();
     updateCounts();
     updateHover();
   }
+  let seaTimer = 0;
 
   // De kust van de zee volgt alleen de gelegde landtegels
   function updateSea() {
@@ -1293,11 +1342,19 @@ const Editor = (() => {
     return `<path d="M0 0H100V27H0z" fill="#6d8f4e"/><path d="M27 27v46M73 27v46" stroke="#a9713a" stroke-width="8"/><circle cx="50" cy="47" r="24" fill="#f3e6c4" stroke="#5a3d1f" stroke-width="3"/>${sign}`;
   }
 
+  // Telefoon: drie tabbladen die elk twee volle rijen zijn (Tegels 5 × 2, Bijzonder 3 × 2, Kust 4 × 2)
+  const PHONE_BASIS = ["woestijn", "goud", "meer", "mist", "zee"];
+  const groupOf = (t) => (phone() && PHONE_BASIS.includes(t.id) ? "basis" : t.group);
+  function setTab(tab) {
+    $("ed-pals").dataset.tab = tab;
+    document.querySelectorAll("#ed-tabs button").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === tab));
+  }
+
   function renderPalette() {
     for (const group of ["basis", "speciaal", "haven"]) {
       const wrap = $(`ed-palette-${group}`);
       wrap.replaceChildren();
-      for (const t of TILES.filter((x) => x.group === group)) {
+      for (const t of TILES.filter((x) => groupOf(x) === group)) {
         const hot = hotLabel(t.id);
         const b = document.createElement("button");
         b.type = "button";
@@ -1337,7 +1394,7 @@ const Editor = (() => {
   // Vijf tegels naast elkaar; past dat niet in de hoogte (meer tegels, melding in beeld), dan meer kolommen
   function fitPalette() {
     const pals = $("ed-pals");
-    if (!pals.clientHeight) return; // scenario's staan open
+    if (phone() || !pals.clientHeight) return; // telefoon: vaste kolommen (css); scenario's staan open
     for (let c = 5; c <= 12; c++) {
       pals.style.setProperty("--cols", c);
       if (pals.scrollHeight <= pals.clientHeight + 1) break;
@@ -1352,10 +1409,28 @@ const Editor = (() => {
     document.body.classList.toggle("ed-sel-fish", isFishSel());
     document.body.classList.toggle("ed-sel-treasure", isTreasureSel());
     document.body.classList.toggle("ed-sel-tile", Boolean(terrain) && !isEdgeSel());
+    if (terrain && sizing) setSizing(false);
+    markTools();
     hoverEdge = null;
     hoverFish = null;
     hoverTreasure = null;
     updateHover();
+  }
+
+  // ---------- Telefoon: stand Bord, gum en de regel boven het bord ----------
+  function setSizing(on) {
+    if (sizing === on) return;
+    sizing = on;
+    document.body.classList.toggle("ed-sizing", on);
+    if (on) select(null);
+    markTools();
+    renderMapName();
+    updateView(true);
+  }
+
+  function markTools() {
+    $("ed-size").classList.toggle("active", sizing);
+    $("ed-erase").classList.toggle("active", !selected && !sizing);
   }
 
   function updateCounts() {
@@ -1380,6 +1455,9 @@ const Editor = (() => {
     // Altijd zichtbaar (geen verspringende knoppen); grijs zolang de kaart niet speelbaar is
     if (playable && play.disabled) { play.classList.remove("pop"); void play.offsetWidth; play.classList.add("pop"); }
     const notReady = !complete ? `Eerst alle vakken vullen (nog ${cells.size - placed.size})` : !desert ? "Leg minstens één woestijn" : stuck ? FORT_MSG : "";
+    const left = cells.size - placed.size;
+    status = !complete ? `Nog ${left} ${left === 1 ? "vak" : "vakken"} leeg` : !desert ? "Leg nog een woestijn" : stuck ? FORT_MSG : "";
+    statusWarn = complete && !playable;
     play.disabled = !playable;
     play.title = playable ? "Deze kaart spelen" : notReady;
     const saveBtn = $("ed-save");
@@ -1409,6 +1487,9 @@ const Editor = (() => {
   function renderMapName() {
     // Alleen de naam van het scenario, klein naast de titel (title: de hele naam als hij niet past)
     $("ed-mapname").textContent = $("ed-mapname").title = mapName;
+    const line = $("ed-status");
+    line.textContent = previewing ? mapName : sizing ? "Tik op + of − voor een groter of kleiner bord" : status || mapName || "Klaar om te spelen";
+    line.classList.toggle("warn", statusWarn && !sizing && !previewing);
   }
 
   // ---------- Aanwijzen: spooktegel op een leeg vak, spookhaven op een rand ----------
@@ -1495,7 +1576,7 @@ const Editor = (() => {
   }
 
   function bindBoard() {
-    svg.addEventListener("pointerdown", (e) => {
+    const down = (e) => {
       // Rechtsklik op een leeg los vak: vak weghalen
       if (e.button === 2 && !previewing) {
         const k = keyFromEvent(e);
@@ -1508,6 +1589,13 @@ const Editor = (() => {
         e.preventDefault();
         const [op, side] = ctl.dataset.ctl.split("-");
         resizeGrid(op, side);
+        return;
+      }
+      // Stand Bord (telefoon): alleen vakken erbij of eraf, wat er ligt blijft liggen
+      if (sizing) {
+        const plus = e.target.closest?.("[data-add]"), k = keyFromEvent(e);
+        if (plus) addCell(plus.dataset.add);
+        else if (k && extra.has(k) && !removeCell(k)) toast("Er ligt een tegel op: haal die eerst weg met de gum");
         return;
       }
       if (isHarborSel()) {
@@ -1555,9 +1643,9 @@ const Editor = (() => {
       else if (removeCell(key)) return; // leeg los vak zonder gekozen tegel: vak weg
       else { nudgePalette(); return; }
       applyDrag(key);
-    });
+    };
 
-    svg.addEventListener("pointermove", (e) => {
+    const move = (e) => {
       if (isTreasureSel()) {
         const t = nearestTreasure(boardPoint(e));
         if ((t && treasureKey(t)) !== (hoverTreasure && treasureKey(hoverTreasure))) { hoverTreasure = t; updateHover(); }
@@ -1581,7 +1669,73 @@ const Editor = (() => {
       const key = keyFromEvent(e);
       if (key !== hoverKey) { hoverKey = key; updateHover(); }
       if (drag) applyDrag(key);
-    });
+    };
+
+    svg.addEventListener("pointerdown", (e) => (e.pointerType === "touch" ? touchDown(e) : down(e)));
+    svg.addEventListener("pointermove", (e) => (e.pointerType === "touch" ? touchMove(e) : move(e)));
+    window.addEventListener("pointerup", touchUp);
+    window.addEventListener("pointercancel", touchUp);
+
+    // Vingers: tikken of vegen = zoals de muis, maar pas bij loslaten of bewegen, want een tweede vinger maakt er
+    // zoomen en schuiven van. Ingedrukt houden op een tegel = ander plaatje (op de laptop: scrollen).
+    const TAP_PX = 8, HOLD_MS = 480;
+    const fingers = new Map(); // pointerId -> { x, y }
+    let waiting = null, pinch = null; // waiting = { e, timer }; pinch = { d, w, at } of { spent } tot alle vingers los zijn
+    const stopWaiting = () => { const e = waiting?.e; clearTimeout(waiting?.timer); waiting = null; return e; };
+    const pair = () => { const [a, b] = [...fingers.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, clientX: (a.x + b.x) / 2, clientY: (a.y + b.y) / 2 }; };
+
+    function touchDown(e) {
+      e.preventDefault();
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (fingers.size === 2) {
+        stopWaiting();
+        drag = null;
+        cancelAnimationFrame(vbAnim);
+        const p = pair();
+        pinch = { d: p.d, w: vb.w, at: boardPoint(p) };
+      }
+      if (fingers.size > 1) return;
+      const timer = setTimeout(() => {
+        const key = keyFromEvent(e);
+        if (sizing || isEdgeSel() || !key || (TILE[placed.get(key)?.terrain]?.count ?? 1) < 2) return;
+        stopWaiting();
+        cycleVariant(key, 1);
+      }, HOLD_MS);
+      waiting = { e, timer };
+    }
+
+    function touchMove(e) {
+      const f = fingers.get(e.pointerId);
+      if (!f) return;
+      if (waiting && Math.hypot(e.clientX - f.x, e.clientY - f.y) < TAP_PX) return;
+      f.x = e.clientX; f.y = e.clientY;
+      if (pinch) { if (fingers.size === 2 && pinch.at) zoomTo(pair()); return; }
+      if (waiting) down(stopWaiting());
+      if (drag) move(e);
+    }
+
+    function touchUp(e) {
+      if (!fingers.delete(e.pointerId)) return;
+      const tap = stopWaiting();
+      if (tap && e.type === "pointerup") down(tap);
+      drag = null;
+      hoverKey = null;
+      updateHover();
+      if (pinch) pinch = fingers.size ? { spent: true } : null;
+      remember();
+    }
+
+    // Het punt onder de vingers blijft eronder; nooit verder uit dan de hele kaart
+    function zoomTo(p) {
+      const full = viewSize(), c = viewCenter();
+      const w = Math.min(full.w, Math.max(full.w / 4, pinch.w * pinch.d / p.d)), h = w * full.h / full.w;
+      vb = { ...vb, w, h };
+      svg.setAttribute("viewBox", `${vb.x} ${vb.y} ${w} ${h}`);
+      const now = boardPoint(p), clamp = (v, mid, size, part) => Math.max(mid - size / 2, Math.min(mid + size / 2 - part, v));
+      vb.x = clamp(vb.x + pinch.at.x - now.x, c.x, full.w, w);
+      vb.y = clamp(vb.y + pinch.at.y - now.y, c.y, full.h, h);
+      applyView();
+    }
 
     svg.addEventListener("pointerleave", () => { hoverKey = null; hoverEdge = null; hoverFish = null; hoverTreasure = null; updateHover(); });
     window.addEventListener("pointerup", () => { drag = null; });
@@ -1604,7 +1758,7 @@ const Editor = (() => {
       void pal.offsetWidth;
       pal.classList.add("nudge");
     });
-    toast("Kies eerst een tegel links");
+    toast(phone() ? "Kies eerst een tegel" : "Kies eerst een tegel links");
   }
 
   // ---------- Scenario's ----------
@@ -1892,7 +2046,7 @@ const Editor = (() => {
 
   // keep = de bekeken kaart blijft staan (na "Bewerken"); anders komt de werkkaart terug
   function showScenarios(open, { keep = false } = {}) {
-    if (open) { renderScenarios(); setScenTab(scenTab); }
+    if (open) { setSizing(false); renderScenarios(); setScenTab(scenTab); }
     else if (previewing && !keep) restoreWorkMap();
     if (!open) previewing = null;
     $("ed-panel").classList.toggle("show-scenarios", open);
@@ -1926,6 +2080,7 @@ const Editor = (() => {
     document.querySelectorAll(".ed-card.selected").forEach((c) => c.classList.remove("selected"));
     card.classList.add("selected");
     document.body.classList.add("ed-previewing");
+    renderMapName();
     updatePreviewBar();
   }
 
@@ -2130,6 +2285,19 @@ const Editor = (() => {
     $("ed-online-q").addEventListener("input", renderOnline);
     $("ed-modal").addEventListener("click", (e) => { if (e.target === $("ed-modal")) closeModal(); });
 
+    // Telefoon: tabbladen, gum, ongedaan maken, stand Bord, en Meer (wisselt de knoppen van de werkbalk)
+    document.querySelectorAll("#ed-tabs button").forEach((b) => b.addEventListener("click", () => setTab(b.dataset.tab)));
+    setTab("basis");
+    $("ed-erase").addEventListener("click", () => { setSizing(false); select(null); });
+    $("ed-undo").addEventListener("click", undo);
+    $("ed-size").addEventListener("click", () => setSizing(!sizing));
+    $("ed-more").addEventListener("click", () => {
+      const more = document.querySelector(".ed-tools").classList.toggle("more");
+      $("ed-more").querySelector("span").textContent = more ? "Terug" : "Meer";
+    });
+    if (!document.fullscreenEnabled) $("ed-fullscreen").classList.add("ed-none"); // iPhone kan dit niet
+    phoneMq.addEventListener("change", () => { setSizing(false); renderPalette(); updateCounts(); select(selected); updateView(false); });
+
     $("ed-open-scenarios").addEventListener("click", () => showScenarios(true));
     document.querySelectorAll(".ed-scen-tab").forEach((b) => b.addEventListener("click", () => setScenTab(b.dataset.tab)));
     $("ed-close-scenarios").addEventListener("click", () => showScenarios(false));
@@ -2170,6 +2338,7 @@ const Editor = (() => {
       Sea.resize();
     });
     window.addEventListener("resize", () => Sea.resize());
+    new ResizeObserver(() => Sea.resize()).observe(document.querySelector(".ed-stage"));
 
     document.addEventListener("keydown", (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -2214,6 +2383,9 @@ const Editor = (() => {
     buildBoard();
     bindBoard();
     bindActions();
+    undoLast = JSON.stringify(serialize());
+    if (phone()) select("hout"); // meteen kunnen tekenen; zonder keuze is het de gum
+    markTools();
     requestAnimationFrame(() => requestAnimationFrame(() => {
       Sea.resize();
       document.body.classList.add("ed-ready");

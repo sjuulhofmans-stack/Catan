@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="css/style.css?v=287">
   <link rel="stylesheet" href="css/editor.css?v=254">
   <link rel="stylesheet" href="css/tile-info.css?v=269">
+  <link rel="stylesheet" href="css/editor-phone.css?v=289">
 </head>
 <body class="editor">
   <canvas id="sea" aria-hidden="true"></canvas>
@@ -23,6 +24,11 @@
       </header>
 
       <!-- Tegels: het aantal kolommen kiest fitPalette() in js/editor.js, zodat alles altijd past -->
+      <div id="ed-tabs" class="ed-tabs ed-phone" role="tablist">
+        <button type="button" data-tab="basis" role="tab">Tegels</button>
+        <button type="button" data-tab="speciaal" role="tab">Bijzonder</button>
+        <button type="button" data-tab="haven" role="tab">Kust</button>
+      </div>
       <div id="ed-pals" class="ed-pals">
         <section class="ed-group">
           <h2 class="ed-group-label">Basis</h2>
@@ -40,15 +46,20 @@
 
       <p id="ed-warn" class="ed-warn" role="alert" hidden></p>
       <div class="ed-bottom">
+        <!-- .ed-phone: alleen op de telefoon; .ed-extra: daar achter de knop Meer -->
         <div class="ed-tools">
+          <button id="ed-erase" type="button" class="ed-tool ed-phone"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 20H21M4 14L14 4l6 6L10 20H8l-4-4zM9 9l6 6"/></svg><span>Gum</span></button>
+          <button id="ed-undo" type="button" class="ed-tool ed-phone" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4L3 9l5 5M3 9h11a6 6 0 0 1 0 12H8"/></svg><span>Herstel</span></button>
+          <button id="ed-size" type="button" class="ed-tool ed-phone"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3"/></svg><span>Bord</span></button>
           <button id="ed-fill" type="button" class="ed-tool" title="Vakken vullen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10l5 9-5 9H7l-5-9zM12 8v8M8 12h8"/></svg><span>Vullen</span></button>
           <button id="ed-harbors" type="button" class="ed-tool" title="Havens leggen"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2.5"/><path d="M12 8v13M7 11h10M4 14c0 5 4 7 8 7s8-2 8-7"/></svg><span>Havens</span></button>
-          <button id="ed-clear" type="button" class="ed-tool" title="Leegmaken"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/></svg><span>Leeg</span></button>
-          <button id="ed-save" type="button" class="ed-tool" title="Opslaan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h13l3 3v13H4zM8 4v5h7V4M7 20v-7h10v7"/></svg><span>Opslaan</span></button>
-          <button id="ed-export" type="button" class="ed-tool" title="Exporteren"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M4 15v6h16v-6"/></svg><span>Export</span></button>
-          <button id="ed-import" type="button" class="ed-tool" title="Importeren"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 15v6h16v-6"/></svg><span>Import</span></button>
-          <button id="ed-fullscreen" type="button" class="ed-tool" title="Fullscreen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg><span>Scherm</span></button>
-          <a class="ed-tool" href="index.html" title="Hoofdmenu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8M6 9v12h12V9M10 21v-6h4v6"/></svg><span>Menu</span></a>
+          <button id="ed-clear" type="button" class="ed-tool ed-extra" title="Leegmaken"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/></svg><span>Leeg</span></button>
+          <button id="ed-save" type="button" class="ed-tool ed-extra" title="Opslaan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h13l3 3v13H4zM8 4v5h7V4M7 20v-7h10v7"/></svg><span>Opslaan</span></button>
+          <button id="ed-export" type="button" class="ed-tool ed-extra" title="Exporteren"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M4 15v6h16v-6"/></svg><span>Export</span></button>
+          <button id="ed-import" type="button" class="ed-tool ed-extra" title="Importeren"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 15v6h16v-6"/></svg><span>Import</span></button>
+          <button id="ed-fullscreen" type="button" class="ed-tool ed-extra" title="Fullscreen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg><span>Scherm</span></button>
+          <a class="ed-tool ed-extra" href="index.html" title="Hoofdmenu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8M6 9v12h12V9M10 21v-6h4v6"/></svg><span>Menu</span></a>
+          <button id="ed-more" type="button" class="ed-tool ed-phone"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="4"/></svg><span>Meer</span></button>
         </div>
         <div class="ed-main-btns">
           <button id="ed-open-scenarios" type="button" class="ed-scenarios-btn">Scenario's</button>
@@ -99,6 +110,7 @@
 
   <main class="ed-stage">
     <svg id="ed-board" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet"></svg>
+    <p id="ed-status" class="ed-status ed-phone"></p>
   </main>
 
   <!-- Naam geven: opslaan, of opslaan + spelen -->
@@ -134,7 +146,7 @@
   <script src="js/firebase-config.js?v=147"></script>
   <script src="js/online-maps.js?v=274"></script>
   <script src="js/tile-info.js?v=286"></script>
-  <script src="js/editor.js?v=276"></script>
+  <script src="js/editor.js?v=289"></script>
   <script src="js/fit.js?v=209"></script>
 </body>
 </html>

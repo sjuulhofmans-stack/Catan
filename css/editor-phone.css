@@ -1,0 +1,110 @@
+/* Kaarteditor op de telefoon (laadt als laatste; zelfde grenzen als css/phone.css en phoneMq in js/editor.js).
+   Staand: kaart boven, paneel eronder. Liggend: paneel links, kaart rechts. Ontwerpbreedte van het paneel staand 390 u,
+   liggend 340 u; --u is ongeveer 1 echte px, zodat elke knop minstens ±40 px is. Het paneel is altijd even hoog. */
+body.editor .ed-phone { display: none; }
+
+@media (max-aspect-ratio: 4/5) and (max-width: 600px), (max-height: 500px) and (min-aspect-ratio: 4/5) {
+  body.editor { --ed-btn-h: calc(42 * var(--u)); }
+  body.editor .ed-panel { padding: calc(10 * var(--u)); gap: 0; }
+  body.editor .ed-view { gap: calc(8 * var(--u)); min-height: 0; }
+  body.editor .ed-view-main .ed-head-bar, body.editor .ed-view-scenarios .ed-head-bar,
+  body.editor .ed-warn, body.editor .ed-group-label, body.editor .ed-swatch-key, .ed-group + .ed-group::before { display: none; }
+
+  /* Tabbladen */
+  body.editor .ed-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(6 * var(--u)); }
+  body.editor .ed-tabs button {
+    height: calc(38 * var(--u)); padding: 0; font-size: calc(14 * var(--u)); font-weight: 700; color: var(--text);
+    background: #2c110a; border: 1px solid #7a5a26; border-radius: calc(6 * var(--u));
+  }
+  body.editor .ed-tabs button[aria-selected="true"] { color: #2a140a; background: #d9b25a; border-color: #f0d48a; }
+
+  /* Tegels: altijd twee rijen, dus het paneel verspringt niet bij een ander tabblad */
+  .ed-pals { flex: none !important; display: block; padding: 0; height: calc(138 * var(--u)); }
+  .ed-group { display: none; height: 100%; }
+  .ed-pals[data-tab="basis"] .ed-group:nth-child(1),
+  .ed-pals[data-tab="speciaal"] .ed-group:nth-child(2),
+  .ed-pals[data-tab="haven"] .ed-group:nth-child(3) { display: block; }
+  body.editor .ed-palette { height: 100%; grid-template: repeat(2, minmax(0, 1fr)) / repeat(5, minmax(0, 1fr)); gap: calc(6 * var(--u)); }
+  body.editor #ed-palette-speciaal { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  body.editor #ed-palette-haven { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  body.editor .ed-palette .ed-swatch { display: flex; align-items: center; justify-content: center; gap: calc(2 * var(--u)); padding: 0; }
+  body.editor .ed-palette .ed-swatch-img { width: calc(48 * var(--u)); margin: 0; }
+  body.editor .ed-palette .ed-swatch-name { margin: 0; font-size: calc(11.5 * var(--u)); }
+  body.editor .ed-swatch-info { right: calc(4 * var(--u)); top: calc(4 * var(--u)); bottom: auto; width: calc(28 * var(--u)); height: calc(28 * var(--u)); font-size: calc(17 * var(--u)); }
+  body.editor #ed-palette-basis .ed-swatch-info { right: calc(2 * var(--u)); top: calc(2 * var(--u)); width: calc(22 * var(--u)); height: calc(22 * var(--u)); font-size: calc(14 * var(--u)); }
+  body.editor .ed-swatch-box .ed-swatch-count { right: auto; left: calc(4 * var(--u)); }
+
+  /* Werkbalk: zes knoppen, Meer wisselt ze om voor de rest */
+  body.editor .ed-bottom { gap: calc(8 * var(--u)); }
+  .ed-tools { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: calc(6 * var(--u)); }
+  body.editor .ed-tool { height: calc(46 * var(--u)); font-size: calc(11 * var(--u)); }
+  body.editor .ed-tool.ed-phone { display: flex; }
+  .ed-tool svg { width: calc(19 * var(--u)); height: calc(19 * var(--u)); }
+  body.editor .ed-tool.active { color: #2a140a; background: #d9b25a; border-color: #f0d48a; box-shadow: inset 0 calc(-2 * var(--u)) 0 #a5812f; }
+  body.editor .ed-tools:not(.more) .ed-extra,
+  body.editor .ed-tools.more .ed-tool:not(.ed-extra, #ed-more),
+  body.editor .ed-tool.ed-none { display: none; }
+  .ed-main-btns { gap: calc(8 * var(--u)); }
+  body.editor .ed-main-btns button { font-size: calc(15 * var(--u)); }
+
+  /* Een aanraakscherm blijft na een tik op :hover staan */
+  body.editor .ed-swatch:hover { transform: none; }
+  body.editor .ed-swatch:not(.selected):hover { background: var(--ed-card); }
+  body.editor .ed-tool:not(.active, .armed, :disabled):hover { background: #4a1f13; }
+  .ed-swatch:hover .ed-swatch-img { transform: none; }
+
+  .ed-stage { top: calc(34 * var(--u)); } /* strook voor de regel erboven, zo ligt er niets op de tegels */
+  /* Bord: +/− en losse vakken alleen in de stand Bord */
+  body.editor:not(.ed-sizing) .ed-controls, body.editor:not(.ed-sizing) .ed-adds { display: none; }
+  .ed-add-bg { transform-box: fill-box; transform-origin: center; transform: scale(1.5); }
+  body.editor .ed-status {
+    display: block; position: absolute; top: calc(-28 * var(--u)); left: 50%; transform: translateX(-50%); margin: 0; max-width: 94%;
+    padding: calc(4 * var(--u)) calc(12 * var(--u)); font-size: calc(12.5 * var(--u)); font-weight: 700; line-height: 1.3; text-align: center; white-space: nowrap;
+    color: var(--ed-gold); background: #3a170e; border: 1px solid #7a5a26; border-radius: calc(12 * var(--u)); pointer-events: none;
+  }
+  body.editor .ed-status.warn { color: #ffdcd5; background: #6e1b17; border-color: #e0605a; }
+  body.editor .toast { width: max-content; max-width: min(92%, calc(360 * var(--u))); top: calc(6 * var(--u)); padding: calc(7 * var(--u)) calc(14 * var(--u)); font-size: calc(14 * var(--u)); text-align: center; }
+
+  /* Scenario's: kaart blijft in beeld, alleen de lijst scrolt */
+  body.editor .ed-scen-tab, body.editor .ed-level { font-size: calc(13 * var(--u)); }
+  body.editor .ed-scen-tab { height: calc(38 * var(--u)); }
+  body.editor .ed-level { height: calc(34 * var(--u)); }
+  body.editor .ed-level-list .ed-card-main { min-height: calc(56 * var(--u)); }
+  body.editor .ed-level-list .ed-card-thumb { flex-basis: calc(44 * var(--u)); }
+  body.editor .ed-level-list .ed-card-meta { font-size: calc(10 * var(--u)); overflow: hidden; }
+  body.editor .ed-card-del { min-width: calc(40 * var(--u)); height: calc(40 * var(--u)); }
+  body.editor .ed-card:has(.ed-card-del) .ed-card-body { padding-right: calc(46 * var(--u)); }
+  body.editor .ed-online-search input { height: calc(40 * var(--u)); font-size: max(16px, calc(16 * var(--u))); } /* onder 16 px zoomt een iPhone in */
+  body.editor .ed-scen-bottom { display: grid; grid-template-columns: 1fr 1fr; gap: calc(6 * var(--u)) calc(8 * var(--u)); padding-top: calc(8 * var(--u)); }
+  .ed-preview, .ed-preview-actions { display: contents; }
+  body.editor .ed-scen-bottom button { min-width: 0; height: calc(40 * var(--u)); padding: 0 calc(4 * var(--u)); font-size: calc(13 * var(--u)); letter-spacing: 0; white-space: nowrap; }
+  .ed-preview-test span { display: none; }
+
+  /* Venster */
+  body.editor .ed-modal { width: min(460px, 94vw); max-height: 96dvh; padding: 18px; }
+  .ed-modal p { margin-bottom: 10px; }
+  body.editor .ed-modal .modal-actions { flex-wrap: wrap; }
+  body.editor .ed-modal .modal-actions button { flex: 1 1 auto; min-height: 42px; padding: 0 10px; }
+}
+
+/* ---------- Staand ---------- */
+@media (max-aspect-ratio: 4/5) and (max-width: 600px) {
+  body.editor { --u: min(100vw / 390, 100vh / 620); --u: min(100vw / 390, 100svh / 620); --panel-w: 100vw; --sheet: calc(310 * var(--u)); }
+  body.editor .ed-panel {
+    top: auto; right: 0; width: auto; height: var(--sheet); border-right: none; border-top: 3px solid #c9a24a;
+    box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.5); animation-name: ed-slide-up;
+  }
+  body.editor .ed-panel.show-scenarios { height: calc(400 * var(--u)); }
+  .ed-stage { left: 0; bottom: var(--sheet); }
+  .ed-panel.show-scenarios ~ .ed-stage { bottom: calc(400 * var(--u)); }
+  body.editor .toast { left: 50%; }
+}
+@keyframes ed-slide-up { from { transform: translateY(100%); } to { transform: none; } }
+
+/* ---------- Liggend ---------- */
+@media (max-height: 500px) and (min-aspect-ratio: 4/5) {
+  body.editor { --u: min(100vh / 312, 100vw / 660); --u: min(100svh / 312, 100vw / 660); --panel-w: calc(340 * var(--u)); }
+  .ed-view-main { justify-content: space-between; }
+  body.editor .ed-levels { grid-template-columns: repeat(6, auto); gap: calc(3 * var(--u)); }
+  body.editor .ed-level { padding: 0; font-size: calc(9.5 * var(--u)); letter-spacing: -0.03em; }
+}
