@@ -1423,10 +1423,10 @@ function updatePoints() {
   document.querySelectorAll(".player-panel").forEach((panel) => {
     const el = panel.querySelector(".player-points");
     if (el && cfg) el.textContent = String(pointsOf(panel.dataset.seat));
-    // Plank: hoeveel dorpen, steden, straten en boten deze speler op het bord heeft
+    // Plank: hoeveel dorpen, steden, straten en boten deze speler nog over heeft (voorraad uit rules.js)
     const seat = panel.dataset.seat;
-    const n = { dorp: 0, stad: 0, straat: 0, boot: 0 };
-    for (const b of builds.values()) if (b.seat === seat && b.kind in n) n[b.kind]++;
+    const n = { ...BUILD_MAX };
+    for (const b of builds.values()) if (b.seat === seat && b.kind in n) n[b.kind] = Math.max(0, n[b.kind] - 1);
     // Ridders (Burchten en Barbaren): sterren van de actieve ridders / van alle ridders op het bord
     let ka = 0, kt = 0;
     for (const k of knights.values()) if (k.seat === seat) { kt += k.l; if (k.a) ka += k.l; }
