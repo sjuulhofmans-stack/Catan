@@ -402,7 +402,7 @@ const Sea = (() => {
     boardSvg = svg;
     boardModel = model;
     farCut = exactRange;
-    if (mode === "lite") { liteShore(model); return; }
+    if (mode === "lite") { boardShore(model); return; }
     tileCount = Math.min(model.tiles.length, MAX_TILES);
     boundR = 0;
     model.tiles.slice(0, tileCount).forEach((t, i) => {
@@ -418,7 +418,7 @@ const Sea = (() => {
 
   // Visgronden (js/fishgrounds.js): ingekrompen haak per stuk, afstand − ronding geeft afgeronde hoeken
   function setFishgrounds(list, size = 1) {
-    if (mode === "lite") { if (boardModel) liteShore({ ...boardModel, fishgrounds: list }); return; }
+    if (mode === "lite") { if (boardModel) boardShore({ ...boardModel, fishgrounds: list }); return; }
     fishCount = Math.min(list.length, MAX_FISH);
     fishData.fill(0);
     list.slice(0, fishCount).forEach((f, i) => {
@@ -440,7 +440,10 @@ const Sea = (() => {
 
   function setShore(on) {
     shoreTarget = on ? 1 : 0;
-    if (lite) lite.shore.classList.toggle("on", !!on);
+    if (lite) {
+      if (on && waiting) { liteShore(waiting); waiting = null; }
+      lite.shore.classList.toggle("on", !!on);
+    }
     scheduleCheck(50);
   }
 
@@ -509,6 +512,9 @@ const Sea = (() => {
   const LITE_TILE_A = 512, LITE_TILE_B = 666; // css-px, moeten kloppen met .sl-a / .sl-b in style.css
   const WAVE_PERIOD = 5000, WAVE_SPACING = 0.22; // ms; afstand tussen golflijnen in tegelstralen (zoals de shader)
   const FOAM = "rgb(232,246,255)";
+  // Telefoon of tablet: de kust op kleine canvassen i.p.v. SVG-filters (leanShore). Safari op de iPhone rekent elk filter
+  // op volle schermscherpte uit en hield zo ±2 GB vast: de pagina liep vast bij het openen (docs/prestaties.md)
+  const LEAN = matchMedia("(pointer: coarse)").matches || Math.min(innerWidth, innerHeight) <= 600;
   let lite = null;   // { root, shore, box, anims }
   let liteSeq = 0;   // unieke id's voor filters/maskers bij elke herbouw
 
@@ -635,6 +641,13 @@ const Sea = (() => {
     return loops;
   }
 
+  // De kust van het bord; op een telefoon pas tekenen als hij te zien is (setShore), niet al onzichtbaar achter het menu
+  let waiting = null;
+  function boardShore(model) {
+    if (LEAN && !shoreTarget) waiting = model;
+    else { waiting = null; liteShore(model); }
+  }
+
   function liteShore(model, L = lite) {
     if (!L) return;
     L.anims.forEach((a) => a.cancel());
@@ -653,6 +666,7 @@ const Sea = (() => {
     x0 -= M; y0 -= M; x1 += M; y1 += M;
     const w = x1 - x0, h = y1 - y0;
     L.box = { x0, y0, w, h };
+    if (LEAN) { leanShore(model, L, loops); return; }
     const id = `sl${++liteSeq}`;
     const region = `filterUnits="userSpaceOnUse" x="${f2(x0)}" y="${f2(y0)}" width="${f2(w)}" height="${f2(h)}"`;
     const mregion = `maskUnits="userSpaceOnUse" x="${f2(x0)}" y="${f2(y0)}" width="${f2(w)}" height="${f2(h)}"`;
@@ -692,7 +706,10 @@ const Sea = (() => {
       rings.push({ r, amp: 0.7 * Math.pow(t * t * (3 - 2 * t), 1.4) });
     }
     L.shore.innerHTML = html;
+    animateShore(L, rings);
+  }
 
+  function animateShore(L, rings) {
     // Animaties: piek op 50 % van de periode; fase zo dat verre lijnen eerder oplichten (golf loopt naar de kust)
     // (negatieve vertraging = verder in de cyclus beginnen; lijn op afstand r piekt (r / WAVE_SPACING) periode eerder)
     const run = (el, frames, r) => L.anims.push(el.animate(frames, { duration: WAVE_PERIOD, iterations: Infinity, delay: -((r / WAVE_SPACING) % 1) * WAVE_PERIOD, easing: "linear" }));
@@ -701,6 +718,72 @@ const Sea = (() => {
       const a = rings[i].amp;
       run(el, [{ opacity: 0, offset: 0 }, { opacity: 0, offset: 0.25 }, { opacity: a, offset: 0.5, easing: "ease-in-out" }, { opacity: 0, offset: 0.8 }, { opacity: 0, offset: 1 }], rings[i].r);
     });
+    litePlace(L);
+  }
+
+  // Dezelfde kust voor telefoon en tablet: acht kleine canvassen (langste kant LEAN_PX), zonder filters en maskers.
+  // Een vervaagde streep = een stapel strepen die steeds smaller worden. Zelfde maten en kleuren als liteShore().
+  const LEAN_PX = 1000;
+  function leanShore(model, L, loops) {
+    const { x0, y0, w, h } = L.box, S = model.size, k = LEAN_PX / Math.max(w, h);
+    const coast = new Path2D();
+    for (const l of loops) { l.forEach((p, i) => (i ? coast.lineTo(p.x, p.y) : coast.moveTo(p.x, p.y))); coast.closePath(); }
+    const layer = (cls) => {
+      const c = document.createElement("canvas");
+      c.width = Math.ceil(w * k); c.height = Math.ceil(h * k);
+      if (cls) { c.className = `sl-layer ${cls}`; L.shore.append(c); }
+      const ctx = c.getContext("2d");
+      ctx.setTransform(k, 0, 0, k, -x0 * k, -y0 * k);
+      ctx.lineJoin = "round";
+      return ctx;
+    };
+    const line = (ctx, width, color, op) => { ctx.globalAlpha = op; ctx.strokeStyle = color; ctx.lineWidth = width * S; ctx.stroke(coast); ctx.globalAlpha = 1; };
+    const soft = (ctx, width, sd, color, op, n = 10) => {
+      const a = 1 - Math.pow(1 - Math.min(op, 0.995), 1 / n);
+      for (let i = 0; i < n; i++) { const wd = width + 3.4 * sd * (1 - (2 * i + 1) / n); if (wd > 0) line(ctx, wd, color, a); }
+    };
+
+    // Stilstaand: lagune, zandbanken, visgronden
+    const base = layer("sl-static");
+    soft(base, 6.2, 0.32, "rgb(4,62,100)", 0.4); soft(base, 3.8, 0.32, "rgb(4,70,108)", 0.5); soft(base, 2.2, 0.32, "rgb(10,108,130)", 0.55);
+    soft(base, 1.1, 0.32, "rgb(22,150,150)", 0.65); soft(base, 0.42, 0.25, "rgb(95,180,165)", 0.6);
+    const sand = layer(""); // vlekken: een klein ruisplaatje, glad uitgerekt, alleen vlak bij de kust
+    soft(sand, 1.7, 0.25, "#fff", 1);
+    sand.globalCompositeOperation = "source-in";
+    const n = document.createElement("canvas");
+    n.width = Math.ceil((w / S) * 2.2); n.height = Math.ceil((h / S) * 2.2);
+    const nx = n.getContext("2d"), img = nx.createImageData(n.width, n.height);
+    for (let i = 0; i < img.data.length; i += 4) img.data.set([158, 204, 178, 150 * Math.random() ** 2], i);
+    nx.putImageData(img, 0, 0);
+    sand.drawImage(n, x0, y0, w, h);
+    base.globalAlpha = 0.4;
+    base.drawImage(sand.canvas, x0, y0, w, h);
+    base.globalAlpha = 1;
+    sand.canvas.width = sand.canvas.height = 0; // geheugen meteen terug
+    if (typeof FishGrounds !== "undefined") for (const f of model.fishgrounds || []) {
+      const p = new Path2D(FishGrounds.roundPath(f.band, f.r));
+      base.fillStyle = "rgba(5,42,78,0.6)"; base.fill(p);
+      base.strokeStyle = FOAM; base.globalAlpha = 0.5; base.lineWidth = Math.max(0.012 * S, 1 / k);
+      base.setLineDash([0.08 * S, 0.05 * S]); base.stroke(p); base.setLineDash([]); base.globalAlpha = 1;
+    }
+    soft(base, 0.085, 0.012, FOAM, 0.8, 3); // vaste schuimrand
+
+    soft(layer("sl-anim sl-swash"), 0.17, 0.02, FOAM, 0.75, 4);
+
+    // Golflijnen: onderbroken brede streep, met een iets smallere eruit gehaald
+    const rings = [];
+    for (let i = 0; i < 6; i++) {
+      const r = 0.1 + i * (WAVE_SPACING / 3), lw = 0.032, ctx = layer("sl-anim sl-ring");
+      ctx.setLineDash(Array.from({ length: 6 }, () => (0.1 + Math.random() * 0.6) * S));
+      ctx.lineDashOffset = Math.random() * 2 * S;
+      line(ctx, 2 * (r + lw / 2), FOAM, 1);
+      ctx.setLineDash([]);
+      ctx.globalCompositeOperation = "destination-out";
+      line(ctx, 2 * (r - lw / 2), "#000", 1);
+      const t = Math.min(1, Math.max(0, (0.6 - r) / 0.56));
+      rings.push({ r, amp: 0.7 * Math.pow(t * t * (3 - 2 * t), 1.4) });
+    }
+    animateShore(L, rings);
     litePlace(L);
   }
 
