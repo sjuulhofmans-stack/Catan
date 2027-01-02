@@ -5,11 +5,16 @@
 // vervaagt alles (fade); startGame() laat Boats, SeaLife en TileLife daarna op het bord beginnen, dan zijn deze canvassen weer leeg.
 const MenuSea = (() => {
   const VIEW = 17; // zoveel bordeenheden is de langste kant van het scherm (ongeveer de maat van het standaardbord)
+  // Telefoon: reken met de hoogte zónder de balken van de browser (#menu-sea is daar 100lvh, css/phone.css). Schuift de
+  // balk in of uit, dan verandert er dus niets en blijven dezelfde eilandjes liggen.
+  const phone = matchMedia("(max-aspect-ratio: 4/5) and (max-width: 600px), (max-height: 500px) and (min-aspect-ratio: 4/5)");
+  const wide = () => innerWidth, high = () => (phone.matches ? Math.max(innerHeight, el().offsetHeight) : innerHeight);
+  let laid = "";
   // Doet zich voor als de bord-SVG: midden van het scherm = (0,0)
   const view = {
     getScreenCTM() {
-      const k = Math.max(innerWidth, innerHeight) / VIEW;
-      return { a: k, d: k, e: innerWidth / 2, f: innerHeight / 2 };
+      const k = Math.max(wide(), high()) / VIEW;
+      return { a: k, d: k, e: wide() / 2, f: high() / 2 };
     },
   };
   const model = { size: 1, tiles: [], vertices: [], harbors: [], seaHexes: [] };
@@ -29,7 +34,7 @@ const MenuSea = (() => {
     { at: (W, H) => [W - 3.3, H - 2.3], hexes: [[0, 0], [1, 0], [1, -1]], loose: true },                                    // klein, rechts
   ];
   function islands() {
-    const { a: k } = view.getScreenCTM(), W = innerWidth / k / 2, H = innerHeight / k / 2;
+    const { a: k } = view.getScreenCTM(), W = wide() / k / 2, H = high() / k / 2;
     const tiles = [], vertices = new Map();
     let bag = [];
     ISLANDS.forEach(({ at, hexes, loose }, n) => {
@@ -150,6 +155,7 @@ const MenuSea = (() => {
   function start() {
     addShips();
     on = true; serial++;
+    laid = `${wide()}x${high()}`;
     Tsunami.use({ ...stage(), sand: $("menu-sand"), water: $("menu-water"), fx: $("menu-wave") });
     Tornado.use({ ...stage(), low: $("menu-storm-low"), fx: $("menu-storm") });
     clear();
@@ -176,7 +182,7 @@ const MenuSea = (() => {
   }
 
   // Ander venster: de eilandjes liggen aan de randen, dus opnieuw neerleggen
-  addEventListener("resize", () => { clearTimeout(sizing); sizing = setTimeout(() => { if (on) start(); }, 250); });
+  addEventListener("resize", () => { clearTimeout(sizing); sizing = setTimeout(() => { if (on && !(phone.matches && laid === `${wide()}x${high()}`)) start(); }, 250); });
 
   // Tsunami en tornado gaan meteen terug naar het bord; wat ervan te zien was blijft als stilstaand plaatje mee vervagen
   function fade() {

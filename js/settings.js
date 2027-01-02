@@ -4,6 +4,7 @@
 // - bij 2 spelers zitten ze altijd schuin tegenover elkaar
 // Elke wijziging wordt meteen bewaard (render), ook wie via Kiezen naar de kaarteditor gaat houdt namen en regels.
 const Settings = (() => {
+  const PHONE = matchMedia("(max-aspect-ratio: 4/5) and (max-width: 600px), (max-height: 500px) and (min-aspect-ratio: 4/5)"); // smal naamvak: alleen de kleur als voorbeeldnaam
   const COLORS = [
     { id: "wit", label: "Wit", hex: "#f1f1f1" },
     { id: "blauw", label: "Blauw", hex: "#2f6fff" },
@@ -153,7 +154,7 @@ const Settings = (() => {
         <div class="seat-head"><span class="seat-pos">${seat.label}</span>${empty}</div>
         ${s.active ? `
           <div class="seat-namebox">
-            <input class="seat-name" type="text" maxlength="16" placeholder="Naam (${color.label})" value="${escapeHtml(s.name)}" aria-label="Naam ${seat.label.toLowerCase()}">
+            <input class="seat-name" type="text" maxlength="16" placeholder="${PHONE.matches ? color.label : `Naam (${color.label})`}" value="${escapeHtml(s.name)}" aria-label="Naam ${seat.label.toLowerCase()}">
             <button type="button" class="seat-pick" data-action="names" title="Kies uit de namen" aria-label="Kies een naam voor ${seat.label.toLowerCase()}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></button>
           </div>
           <div class="seat-foot">

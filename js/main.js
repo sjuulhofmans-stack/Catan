@@ -1601,6 +1601,7 @@ function newBoard(saved = null) {
   Volcano.setup(model); // vulkaan: hoeknummers 1-6 vanaf een willekeurige hoek (js/volcano.js)
   Board.render($("board"), model, { tokenSvg: $("tokens") });
   applyTileScale();
+  phoneView(boardView()); // telefoon staand: ruimte voor de dobbelknop onder het eiland
   freeCorners(); // brede kaart: niets onder de spelersvakken
   FishGrounds.render($("tokens"), model, $("board"));
   Volcano.render($("tokens"), model);
@@ -1647,6 +1648,32 @@ function setBoardView(cx, cy, w, h) {
   for (const id of ["board", "tokens"]) $(id).setAttribute("viewBox", `${cx - w / 2} ${cy - h / 2} ${w} ${h}`);
 }
 
+// ---------- Telefoon staand: het eiland boven de dobbelknop ----------
+// Daar ligt de dobbelknop onderaan (css/phone.css). Het beeld schuift omhoog, en gaat iets uit als het anders niet past.
+// Andere schermen: niets. Het midden van de viewBox blijft het midden van het scherm, dus de rest rekent gewoon door.
+const PHONE_TALL = matchMedia("(max-aspect-ratio: 4/5) and (max-width: 600px)");
+const PHONE_CTL = { top: 39, width: 49 }; // vmin: zo hoog komt de knop vanaf de onderkant, en zo breed is hij
+let plainView = null; // de viewBox zonder deze verschuiving
+function phoneView(view) {
+  plainView = view;
+  const [x, y, w, h] = view, { minY, maxY } = model.bounds;
+  if (!PHONE_TALL.matches || !Number.isFinite(h)) return;
+  const vm = innerWidth / 100, top = 2 * vm, room = innerHeight - (PHONE_CTL.top + 1) * vm - top, tall = maxY - minY + 0.5 * model.size;
+  const k = Math.min(innerWidth / w, innerHeight / h, room / tall); // px per bordeenheid
+  const f = Math.min(innerWidth / w, innerHeight / h) / k;
+  setBoardView(x + w / 2, (minY + maxY) / 2 + (innerHeight / 2 - top - room / 2) / k, w * f, h * f);
+}
+// Balk van de browser in of uit, of de telefoon gedraaid: opnieuw, voor alle lagen met hetzelfde beeld als het bord
+addEventListener("resize", () => {
+  if (!plainView || !window.matchMedia("(pointer: coarse)").matches || Math.min(innerWidth, innerHeight) > 600) return;
+  const old = $("board").getAttribute("viewBox"), same = [...document.querySelectorAll("#table svg")].filter((n) => n.getAttribute("viewBox") === old);
+  setBoardView(plainView[0] + plainView[2] / 2, plainView[1] + plainView[3] / 2, plainView[2], plainView[3]);
+  phoneView(plainView);
+  if (cornerZoom > 1) { const [x, y, w, h] = boardView(); setBoardView(x + w / 2, y + h / 2, w * cornerZoom, h * cornerZoom); }
+  for (const n of same) n.setAttribute("viewBox", $("board").getAttribute("viewBox"));
+  Sea.resize();
+});
+
 // ---------- Vrije hoeken ----------
 // Op een brede kaart komt een tegel soms tot in een hoek van het scherm: dan ligt zijn getal (of een haven of
 // visgrond) onder het vak van een speler, onder de kaarten ernaast of onder de planken links. Het beeld gaat dan
@@ -1675,6 +1702,7 @@ function cornerZones() {
       add(ax, ay, weight, left ? a.left : a.left - w * vm, left ? a.left + w * vm : a.left, top ? a.top : a.top - hgt * vm, top ? a.top + hgt * vm : a.top);
     }
   }
+  if (PHONE_TALL.matches) add(0.5, 1, 10, W / 2 - PHONE_CTL.width / 2 * vm, W / 2 + PHONE_CTL.width / 2 * vm, H - PHONE_CTL.top * vm, H); // dobbelknop
   const o = $("bb-overview").getBoundingClientRect(); // verborgen in het basisspel: dan is hij 0 breed
   if (o.width) add(0, 0.5, 10, o.left, o.right, o.top, o.bottom);
   for (const [id, ax] of [["draak-spoor", 0], ["draak-levens", 1]]) { // samenwerken: spoor links, levens rechts

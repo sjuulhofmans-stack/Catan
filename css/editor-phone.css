@@ -43,7 +43,7 @@ body.editor .ed-phone { display: none; }
   body.editor .ed-tool.active { color: #2a140a; background: #d9b25a; border-color: #f0d48a; box-shadow: inset 0 calc(-2 * var(--u)) 0 #a5812f; }
   body.editor .ed-tools:not(.more) .ed-extra,
   body.editor .ed-tools.more .ed-tool:not(.ed-extra, #ed-more),
-  body.editor .ed-tool.ed-none { display: none; }
+  body.editor .ed-tool.ed-none, .no-fs body.editor #ed-fullscreen { display: none; }
   .ed-main-btns { gap: calc(8 * var(--u)); }
   body.editor .ed-main-btns button { font-size: calc(15 * var(--u)); }
 
