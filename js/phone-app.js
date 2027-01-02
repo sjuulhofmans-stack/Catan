@@ -7,6 +7,6 @@
   if (app || !document.fullscreenEnabled) document.documentElement.classList.add("no-fs");
   const link = document.createElement("link");
   link.rel = "manifest";
-  link.href = "app.webmanifest";
+  link.href = "app.webmanifest?v=293";
   document.head.append(link);
 })();
