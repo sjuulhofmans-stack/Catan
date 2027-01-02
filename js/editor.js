@@ -1676,7 +1676,7 @@ const Editor = (() => {
     window.addEventListener("pointerup", touchUp);
     window.addEventListener("pointercancel", touchUp);
 
-    // Vingers: tikken of vegen = zoals de muis, maar pas bij loslaten of bewegen, want een tweede vinger maakt er
+    // Vingers: tikken = zoals de muis (op een tablet ook vegen), maar pas bij loslaten of bewegen, want een tweede vinger maakt er
     // zoomen en schuiven van. Ingedrukt houden op een tegel = ander plaatje (op de laptop: scrollen).
     const TAP_PX = 8, HOLD_MS = 480;
     const fingers = new Map(); // pointerId -> { x, y }
@@ -1709,7 +1709,19 @@ const Editor = (() => {
       if (!f) return;
       if (waiting && Math.hypot(e.clientX - f.x, e.clientY - f.y) < TAP_PX) return;
       f.x = e.clientX; f.y = e.clientY;
-      if (pinch) { if (fingers.size === 2 && pinch.at) zoomTo(pair()); return; }
+      if (pinch) {
+        if (!pinch.at) return;
+        if (pinch.pan) zoomTo({ d: 1, clientX: e.clientX, clientY: e.clientY });
+        else if (fingers.size === 2) zoomTo(pair());
+        return;
+      }
+      // Telefoon: tekenen alleen met tikken; één vinger bewegen schuift de (ingezoomde) kaart
+      if (waiting && phone()) {
+        stopWaiting();
+        cancelAnimationFrame(vbAnim);
+        pinch = { pan: true, d: 1, w: vb.w, at: boardPoint(e) };
+        return;
+      }
       if (waiting) down(stopWaiting());
       if (drag) move(e);
     }
