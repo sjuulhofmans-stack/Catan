@@ -1,13 +1,17 @@
 /* Menuschermen op de telefoon (na style/devcards/updates/autosave geladen). Alles op één scherm, niet scrollen:
-   de instellingen zijn daarom twee tabbladen (Spelers / Spelregels, #settings-tabs in main.js).
+   de instellingen zijn daarom drie bladzijden na elkaar (Spelers, Regels, Evenementen; settingsPage() in main.js).
    --m is hier ongeveer 1 echte px, zodat knoppen minstens ±40 px hoog zijn. js/fit.js krimpt via --fit als het nét niet past;
-   stap 1 en 2 (.mm-frame) hebben een eigen hoogte waarop alle drie de bladzijden passen, dus ze zijn even groot. */
+   stap 1 en 2 (.mm-frame) hebben een eigen hoogte waarop alle bladzijden passen, dus ze zijn even groot. */
 .mm-tabs { display: none; }
 
 @media (max-aspect-ratio: 4/5) and (max-width: 600px), (max-height: 500px) and (min-aspect-ratio: 4/5) {
   .mm-tabs { display: flex; }
-  .mm-steps, .mm-divider, .mm-rules h2, .mm-ev-pic { display: none; }
-  #screen-settings:not(.page-regels) .mm-rules, #screen-settings.page-regels .mm-seats { display: none; }
+  .mm-steps, .mm-divider, .mm-rules h2 { display: none; }
+  #screen-settings.page-spelers .mm-rules, #screen-settings:not(.page-spelers) .mm-seats,
+  #screen-settings.page-regels .mm-events, #screen-settings.page-events .mm-fields { display: none; }
+  .mm-frame .mm-tabs button { flex: 1 1 auto; padding: 0 calc(6 * var(--m)); }
+  .mm-tabs .mm-tab-end { color: #a58a5f; background: none; cursor: default; }
+  #screen-lobby.lobby-resume .mm-tabs { visibility: hidden; } /* bewaard potje: de instellingen staan vast */
   .mm-head { padding-right: 0; height: auto; }
   .mm-title { line-height: var(--mm-h); }
   .mm-frame > :not(.mm-icon) { max-width: none; }
@@ -19,17 +23,23 @@
   .seat-name { font-size: max(16px, calc(16 * var(--m))); } /* onder 16 px zoomt een iPhone de hele pagina in bij het typen */
   .seat-x { width: calc(32 * var(--m)); height: calc(32 * var(--m)); }
 
-  /* Spelregels: de velden en de evenementen in één verdeling. Evenement: naam en vraagteken, daaronder Uit/Aan, zonder kader */
-  .mm-fields { display: contents; }
+  /* Regels */
+  #screen-settings.page-regels .mm-fields { display: contents; }
   .mm-label { font-size: calc(12.5 * var(--m)); letter-spacing: -0.01em; } /* "Ontwikkelingskaarten" past dan net op een halve breedte */
   .mm-thumb { display: block; flex: none; width: calc(34 * var(--m)); height: calc(34 * var(--m)); }
   .mm-pick { padding-left: calc(6 * var(--m)); }
   .mm-pick .seat-x { width: calc(28 * var(--m)); height: calc(28 * var(--m)); }
-  .mm-events { display: grid; grid-template-columns: repeat(3, auto); gap: calc(7 * var(--m)); }
-  .mm-event { grid-template: calc(20 * var(--m)) var(--mm-h) / auto 1fr; gap: calc(4 * var(--m)) calc(3 * var(--m)); padding: 0; border: none; background: none; }
-  .mm-event .mm-info { grid-area: 1 / 2; width: calc(18 * var(--m)); height: calc(18 * var(--m)); font-size: calc(12 * var(--m)); }
-  .mm-event .mm-seg { grid-area: 2 / 1 / 3 / 3; height: 100%; }
-  .mm-ev-name, .mm-event.off .mm-ev-name { font-size: calc(11 * var(--m)); letter-spacing: -0.02em; font-weight: 600; color: var(--mm-muted); }
+
+  /* Evenementen: zes kaarten met groot plaatje (tikken wisselt ook), naam, vraagteken en Uit/Aan */
+  #screen-settings.page-events .mm-rules { display: flex; }
+  .mm-events { flex: 1; min-width: 0; min-height: 0; display: grid; gap: calc(8 * var(--m)); }
+  .mm-event, .mm-event + .mm-event { align-content: stretch; margin: 0; min-width: 0; min-height: 0; }
+  .mm-ev-name, .mm-event .mm-seg { margin: 0; }
+  .mm-ev-pic { display: block; width: 100%; height: 0; min-height: 100%; object-fit: contain; } /* vult de kaart, duwt hem niet open */
+  .mm-ev-name { min-width: 0; letter-spacing: -0.01em; }
+  .mm-event .mm-info { justify-self: end; width: calc(26 * var(--m)); height: calc(26 * var(--m)); font-size: calc(16 * var(--m)); }
+  .mm-event .mm-seg { height: 100%; }
+  #screen-settings .mm-coop-info { gap: calc(8 * var(--m)); padding: calc(12 * var(--m)) calc(14 * var(--m)); font-size: calc(16.5 * var(--m)); line-height: 1.25; }
 
   /* Lobby: geen lange links, wel wie het is + de knoppen */
   .mm-lobby .mm-small, .lobby-code-col > .mm-label, .mm-copy-btn svg { display: none; }
@@ -79,11 +89,10 @@
   .mm-menu { gap: calc(8 * var(--m)); padding: calc(18 * var(--m)); }
   .mm-menu .mm-btn { width: calc(270 * var(--m)); height: calc(44 * var(--m)); } /* zes knoppen: logo blijft onder de icoontjes */
 
-  /* Onder de titel een tweede regel: de tabbladen, en in de lobby de stappen. Zo is het paneel op beide even groot */
+  /* Onder de titel een tweede regel met de tabbladen, ook in de lobby. Zo is het paneel overal even groot */
   .mm-head { flex-wrap: wrap; row-gap: calc(10 * var(--m)); }
   .mm-title { flex: 0 0 100%; }
   .mm-tabs { flex: 0 0 100%; }
-  #screen-lobby .mm-steps { display: flex; flex: 0 0 100%; justify-content: center; height: var(--mm-h); }
   .mm-body { padding: calc(14 * var(--m)); }
 
   /* Spelers: twee boven, twee onder, de kaart ertussen */
@@ -112,12 +121,21 @@
   .mm-pick .mm-btn { width: calc(78 * var(--m)); }
   .mm-frame .mm-seg button { font-size: calc(14 * var(--m)); }
 
+  #screen-settings.page-events .mm-events h2.mm-coop-only { display: block; }
+  .mm-events { grid-template: repeat(3, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); }
+  body.menu-coop .mm-events { grid-template: auto minmax(0, 1fr) / 100%; }
+  .mm-event { position: relative; grid-template: minmax(0, 1fr) calc(20 * var(--m)) calc(36 * var(--m)) / 100%; gap: calc(4 * var(--m)); padding: calc(7 * var(--m)) calc(8 * var(--m)) calc(8 * var(--m)); }
+  .mm-ev-pic { grid-area: 1 / 1; }
+  .mm-ev-name { grid-area: 2 / 1; font-size: calc(15 * var(--m)); text-align: center; }
+  .mm-event .mm-info { position: absolute; top: calc(8 * var(--m)); right: calc(8 * var(--m)); }
+  .mm-event .mm-seg { grid-area: 3 / 1; }
+
   .mm-lobby { gap: calc(8 * var(--m)); }
   .lobby-status { font-size: calc(13 * var(--m)); height: calc(32 * var(--m)); line-height: calc(16 * var(--m)); display: grid; place-items: center; }
   .mm-lobby-cols { justify-content: space-evenly; gap: calc(8 * var(--m)); }
   .lobby-code-col { order: -1; }
   .mm-card { padding: calc(10 * var(--m)); gap: calc(8 * var(--m)) calc(12 * var(--m)); }
-  .mm-card > .qr { width: calc(114 * var(--m)); height: calc(114 * var(--m)); padding: calc(6 * var(--m)); }
+  .mm-card > .qr { width: calc(108 * var(--m)); height: calc(108 * var(--m)); padding: calc(6 * var(--m)); }
   .slots { gap: calc(6 * var(--m)); }
   .slot { height: calc(36 * var(--m)); font-size: calc(15 * var(--m)); }
 
@@ -161,7 +179,7 @@
 
   .mm-head { justify-content: flex-start; gap: calc(20 * var(--m)); }
   .mm-title { font-size: calc(20 * var(--m)); }
-  .mm-tabs { width: calc(280 * var(--m)); }
+  .mm-tabs { width: calc(390 * var(--m)); }
   .mm-frame .mm-seg button { padding: 0 calc(3 * var(--m)); font-size: calc(13 * var(--m)); letter-spacing: 0; }
   .mm-body { gap: calc(10 * var(--m)); padding: calc(12 * var(--m)); }
 
@@ -184,16 +202,21 @@
   .swatches { gap: calc(12 * var(--m)); }
   .seat-host span { padding: calc(6 * var(--m)) calc(12 * var(--m)); }
 
-  /* Spelregels: korte regels links, brede en de evenementen rechts; het label staat voor de bediening */
+  /* Regels: korte links, brede rechts; het label staat voor de bediening */
   .mm-rules { flex: 1 1 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(4, auto); align-content: space-evenly; gap: calc(5 * var(--m)) calc(22 * var(--m)); }
   .mm-duo { display: contents; }
   .mm-fields .mm-row { grid-column: 1; grid-template: var(--mm-h) / calc(104 * var(--m)) minmax(0, 1fr); gap: calc(8 * var(--m)); }
   .mm-fields .mm-row-scale { grid-area: 2 / 2; grid-template-columns: calc(82 * var(--m)) minmax(0, 1fr) calc(116 * var(--m)); }
   .mm-fields .mm-row:has(#expansion) { grid-area: 1 / 2; grid-template-columns: calc(82 * var(--m)) minmax(0, 1fr); }
   .mm-fields .mm-row-dice { grid-area: 3 / 2; grid-template-columns: calc(82 * var(--m)) minmax(0, 1fr); }
-  .mm-events { grid-area: 4 / 2; --mm-h: calc(34 * var(--m)); }
-  .mm-event { grid-template-rows: calc(16 * var(--m)) var(--mm-h); row-gap: calc(3 * var(--m)); }
-  .mm-ev-name { font-size: calc(10.5 * var(--m)); line-height: calc(16 * var(--m)); }
+  .mm-events { grid-template: repeat(2, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr)); }
+  body.menu-coop .mm-events { grid-template: minmax(0, 1fr) / 100%; }
+  .mm-event { grid-template: minmax(0, 1fr) calc(36 * var(--m)) / calc(74 * var(--m)) minmax(0, 1fr) auto; gap: calc(4 * var(--m)) calc(6 * var(--m)); padding: calc(8 * var(--m)); }
+  .mm-ev-pic { grid-area: 1 / 1 / 3 / 2; }
+  .mm-ev-name { grid-area: 1 / 2; align-self: center; font-size: calc(13 * var(--m)); letter-spacing: -0.03em; }
+  .mm-event .mm-info { grid-area: 1 / 3; align-self: center; width: calc(22 * var(--m)); height: calc(22 * var(--m)); font-size: calc(14 * var(--m)); }
+  .mm-event .mm-seg { grid-area: 2 / 2 / 3 / 4; }
+  #screen-settings .mm-coop-info { font-size: calc(14.5 * var(--m)); gap: calc(5 * var(--m)); }
   .mm-label { grid-column: 1; align-self: center; font-size: calc(12 * var(--m)); line-height: 1.2; white-space: normal; }
   .mm-thumb { display: none; }
   .mm-pick { gap: calc(6 * var(--m)); padding-left: calc(8 * var(--m)); }

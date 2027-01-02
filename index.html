@@ -27,7 +27,7 @@
   <link rel="stylesheet" href="css/boot.css?v=237">
   <link rel="stylesheet" href="css/tile-info.css?v=269">
   <link rel="stylesheet" href="css/test-console.css?v=264">
-  <link rel="stylesheet" href="css/phone.css?v=292">
+  <link rel="stylesheet" href="css/phone.css?v=294">
   <link rel="stylesheet" href="css/samen.css?v=282">
   <link rel="stylesheet" href="css/profiles.css?v=275">
 </head>
@@ -80,10 +80,12 @@
   <section id="screen-settings" class="screen mm-screen mm-frame hidden">
     <header class="mm-head">
       <h1 id="settings-title" class="mm-title">Nieuw spel</h1>
-      <!-- Alleen op de telefoon (css/phone.css): spelers en spelregels elk op een eigen tabblad -->
+      <!-- Alleen op de telefoon (css/phone.css): elke stap een eigen bladzijde -->
       <div id="settings-tabs" class="mm-seg mm-tabs">
         <button type="button" data-page="spelers" class="selected">Spelers</button>
-        <button type="button" data-page="regels">Spelregels</button>
+        <button type="button" data-page="regels">Regels</button>
+        <button type="button" data-page="events" id="tab-events">Evenementen</button>
+        <button type="button" class="mm-tab-end" disabled>Lobby</button>
       </div>
       <ol class="mm-steps" aria-label="Stappen">
         <li class="on"><span>1</span>Spelers</li>
@@ -273,6 +275,12 @@
   <section id="screen-lobby" class="screen mm-screen mm-frame hidden">
     <header class="mm-head">
       <h1 id="lobby-title" class="mm-title">Nieuw spel</h1>
+      <div id="lobby-tabs" class="mm-seg mm-tabs">
+        <button type="button" data-page="spelers">Spelers</button>
+        <button type="button" data-page="regels">Regels</button>
+        <button type="button" data-page="events" id="lobby-tab-events">Evenementen</button>
+        <button type="button" class="selected">Lobby</button>
+      </div>
       <ol class="mm-steps" aria-label="Stappen">
         <li class="done"><span>1</span>Spelers</li>
         <li class="mm-step-line" aria-hidden="true"></li>
@@ -623,7 +631,7 @@
   <script src="js/draak.js?v=282"></script>
   <script src="js/rules.js?v=285"></script>
   <script src="js/pieces.js?v=254"></script>
-  <script src="js/main.js?v=291"></script>
+  <script src="js/main.js?v=294"></script>
   <script src="js/samen.js?v=286"></script>
   <script src="js/winner.js?v=279"></script>
   <script src="js/autosave.js?v=287"></script>

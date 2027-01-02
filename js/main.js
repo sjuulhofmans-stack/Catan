@@ -2024,13 +2024,14 @@ function startGame() {
 }
 
 // ---------- Menu ----------
+const PHONE_MENU = matchMedia("(max-aspect-ratio: 4/5) and (max-width: 600px), (max-height: 500px) and (min-aspect-ratio: 4/5)"); // zelfde grens als css/phone.css
 
 function openSettings(phones, coop = false) {
   withPhones = phones;
   coopMap = coop ? Draak.map() : null;
   document.body.classList.toggle("menu-coop", coop); // css/samen.css: andere regels op het instellingenscherm
   if (coop) Settings.needThree(); // dit scenario is voor 3 of 4 spelers
-  $("btn-settings-next").textContent = phones ? "Verder naar lobby" : "Verder";
+  for (const id of ["tab-events", "lobby-tab-events"]) $(id).textContent = coop ? "De draak" : "Evenementen";
   $("settings-title").textContent = coop ? "Samenwerken" : phones ? "Nieuw spel" : "Testbord";
   $("screen-settings").classList.toggle("mm-test", !phones); // testbord: dobbelen altijd met de knop op het bord
   Settings.render();
@@ -2040,14 +2041,29 @@ function openSettings(phones, coop = false) {
   showScreen("settings");
 }
 
-// Telefoon: spelers en spelregels op twee tabbladen (css/phone.css; op een groot scherm staan ze naast elkaar)
+// Telefoon: spelers, regels en evenementen zijn drie bladzijden na elkaar (css/phone.css; op een groot scherm staan ze
+// naast elkaar en gaat de knop meteen naar de lobby). Volgende en Terug lopen de bladzijden langs, de tabbladen springen.
+const SET_PAGES = ["spelers", "regels", "events"];
+let setPage = "spelers";
+function nextLabel() {
+  $("btn-settings-next").textContent = PHONE_MENU.matches ? "Volgende" : withPhones ? "Verder naar lobby" : "Verder";
+}
+PHONE_MENU.addEventListener("change", nextLabel);
 function settingsPage(page) {
-  $("screen-settings").classList.toggle("page-regels", page === "regels");
+  setPage = page;
+  nextLabel();
+  for (const p of SET_PAGES) $("screen-settings").classList.toggle(`page-${p}`, p === page);
   document.querySelectorAll("#settings-tabs button").forEach((b) => b.classList.toggle("selected", b.dataset.page === page));
 }
 $("settings-tabs").addEventListener("click", (e) => {
   const page = e.target.closest("[data-page]")?.dataset.page;
   if (page) settingsPage(page);
+});
+$("lobby-tabs").addEventListener("click", (e) => { // terug vanuit de lobby naar die bladzijde
+  const page = e.target.closest("[data-page]")?.dataset.page;
+  if (!page) return;
+  $("btn-back").click();
+  settingsPage(page);
 });
 
 $("btn-new").addEventListener("click", () => openSettings(true));
@@ -2095,8 +2111,14 @@ if (location.hash === "#spelen") {
 Settings.mount();
 $("btn-map-standard").addEventListener("click", useStandardBoard);
 $("btn-map-edit").addEventListener("click", () => { location.href = "editor.html"; });
-$("btn-settings-back").addEventListener("click", () => showScreen("menu"));
+$("btn-settings-back").addEventListener("click", () => {
+  const i = SET_PAGES.indexOf(setPage);
+  if (PHONE_MENU.matches && i > 0) settingsPage(SET_PAGES[i - 1]);
+  else showScreen("menu");
+});
 $("btn-settings-next").addEventListener("click", () => {
+  const next = SET_PAGES[SET_PAGES.indexOf(setPage) + 1];
+  if (PHONE_MENU.matches && next) { settingsPage(next); return; }
   applyConfig(coopMap ? Samen.config(Settings.getConfig()) : Settings.getConfig());
   newBoard(); // nu al, zodat de tegelafbeeldingen laden terwijl de lobby open staat
   openLobby(); // ook het testbord: daar moet de hosttelefoon bij zijn
