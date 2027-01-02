@@ -45,7 +45,7 @@
 
   /* Zee achter het menu: zo hoog als het scherm zonder browserbalk, dan verspringt er niets als die in- of uitschuift */
   #menu-sea { bottom: auto; height: 100vh; height: 100lvh; }
-  #menu-sea canvas { height: 100vh; height: 100dvh; } /* de canvassen zijn innerHeight hoog */
+  #menu-sea > canvas { height: 100vh; height: 100dvh; } /* de canvassen zijn innerHeight hoog */
 
   /* Kleuren: groter, met een raakvlak tot aan de buurman */
   .swatch { position: relative; }
