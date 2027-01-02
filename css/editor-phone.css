@@ -2,10 +2,12 @@
    Staand: kaart boven, paneel eronder. Liggend: paneel links, kaart rechts. Ontwerpbreedte van het paneel staand 390 u,
    liggend 340 u; --u is ongeveer 1 echte px, zodat elke knop minstens ±40 px is. Het paneel is altijd even hoog. */
 body.editor .ed-phone { display: none; }
+:root { --home: 0px; }
+.ios-app { --home: 18px; } /* streepje van iOS onderaan, zie css/phone.css */
 
 @media (max-aspect-ratio: 4/5) and (max-width: 600px), (max-height: 500px) and (min-aspect-ratio: 4/5) {
   body.editor { --ed-btn-h: calc(42 * var(--u)); }
-  body.editor .ed-panel { padding: calc(10 * var(--u)); gap: 0; }
+  body.editor .ed-panel { padding: calc(10 * var(--u)) calc(10 * var(--u)) calc(10 * var(--u) + var(--home)); gap: 0; }
   body.editor .ed-view { gap: calc(8 * var(--u)); min-height: 0; }
   body.editor .ed-view-main .ed-head-bar, body.editor .ed-view-scenarios .ed-head-bar,
   body.editor .ed-warn, body.editor .ed-group-label, body.editor .ed-swatch-key, .ed-group + .ed-group::before { display: none; }
@@ -89,21 +91,21 @@ body.editor .ed-phone { display: none; }
 
 /* ---------- Staand ---------- */
 @media (max-aspect-ratio: 4/5) and (max-width: 600px) {
-  body.editor { --u: min(100vw / 390, 100vh / 620); --u: min(100vw / 390, 100svh / 620); --panel-w: 100vw; --sheet: calc(310 * var(--u)); }
+  body.editor { --u: min(100vw / 390, (100vh - var(--home)) / 620); --u: min(100vw / 390, (100svh - var(--home)) / 620); --panel-w: 100vw; --sheet: calc(310 * var(--u) + var(--home)); }
   body.editor .ed-panel {
     top: auto; right: 0; width: auto; height: var(--sheet); border-right: none; border-top: 3px solid #c9a24a;
     box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.5); animation-name: ed-slide-up;
   }
-  body.editor .ed-panel.show-scenarios { height: calc(400 * var(--u)); }
+  body.editor .ed-panel.show-scenarios { height: calc(400 * var(--u) + var(--home)); }
   .ed-stage { left: 0; bottom: var(--sheet); }
-  .ed-panel.show-scenarios ~ .ed-stage { bottom: calc(400 * var(--u)); }
+  .ed-panel.show-scenarios ~ .ed-stage { bottom: calc(400 * var(--u) + var(--home)); }
   body.editor .toast { left: 50%; }
 }
 @keyframes ed-slide-up { from { transform: translateY(100%); } to { transform: none; } }
 
 /* ---------- Liggend ---------- */
 @media (max-height: 500px) and (min-aspect-ratio: 4/5) {
-  body.editor { --u: min(100vh / 312, 100vw / 660); --u: min(100svh / 312, 100vw / 660); --panel-w: calc(340 * var(--u)); }
+  body.editor { --u: min((100vh - var(--home)) / 312, 100vw / 660); --u: min((100svh - var(--home)) / 312, 100vw / 660); --panel-w: calc(340 * var(--u)); }
   .ed-view-main { justify-content: space-between; }
   body.editor .ed-levels { grid-template-columns: repeat(6, auto); gap: calc(3 * var(--u)); }
   body.editor .ed-level { padding: 0; font-size: calc(9.5 * var(--u)); letter-spacing: -0.03em; }

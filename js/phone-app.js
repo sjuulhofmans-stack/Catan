@@ -5,6 +5,7 @@
   if (!matchMedia("(pointer: coarse)").matches || Math.min(screen.width, screen.height) > 600) return;
   const app = navigator.standalone || matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches;
   if (app || !document.fullscreenEnabled) document.documentElement.classList.add("no-fs");
+  if (navigator.standalone) document.documentElement.classList.add("ios-app"); // ruimte voor het streepje onderaan (--home)
   const link = document.createElement("link");
   link.rel = "manifest";
   link.href = "app.webmanifest?v=293";

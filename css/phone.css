@@ -4,6 +4,10 @@
    stap 1 en 2 (.mm-frame) hebben een eigen hoogte waarop alle bladzijden passen, dus ze zijn even groot. */
 .mm-tabs { display: none; }
 
+/* Als app op de iPhone (html.ios-app, js/phone-app.js) ligt het witte streepje van iOS over de onderkant: daar ruimte voor */
+:root { --home: 0px; }
+.ios-app { --home: 18px; }
+
 @media (max-aspect-ratio: 4/5) and (max-width: 600px), (max-height: 500px) and (min-aspect-ratio: 4/5) {
   .mm-tabs { display: flex; }
   .mm-steps, .mm-divider, .mm-rules h2 { display: none; }
@@ -35,7 +39,7 @@
   .mm-events { flex: 1; min-width: 0; min-height: 0; display: grid; gap: calc(8 * var(--m)); }
   .mm-event, .mm-event + .mm-event { align-content: stretch; margin: 0; min-width: 0; min-height: 0; }
   .mm-ev-name, .mm-event .mm-seg { margin: 0; }
-  .mm-ev-pic { display: block; width: 100%; height: 0; min-height: 100%; object-fit: contain; } /* vult de kaart, duwt hem niet open */
+  .mm-ev-pic { display: block; object-fit: contain; }
   .mm-ev-name { min-width: 0; letter-spacing: -0.01em; }
   .mm-event .mm-info { justify-self: end; width: calc(26 * var(--m)); height: calc(26 * var(--m)); font-size: calc(16 * var(--m)); }
   .mm-event .mm-seg { height: 100%; }
@@ -71,11 +75,11 @@
 /* ---------- Staand ---------- */
 @media (max-aspect-ratio: 4/5) and (max-width: 600px) {
   .mm-screen {
-    --m: calc(min(100vw / 390, 100vh / 640) * var(--fit, 1));
-    --m: calc(min(100vw / 390, 100svh / 640) * var(--fit, 1));
-    --mm-h: calc(44 * var(--m)); gap: calc(10 * var(--m)); padding: calc(12 * var(--m));
+    --m: calc(min(100vw / 390, (100vh - var(--home)) / 640) * var(--fit, 1));
+    --m: calc(min(100vw / 390, (100svh - var(--home)) / 640) * var(--fit, 1));
+    --mm-h: calc(44 * var(--m)); gap: calc(10 * var(--m)); padding: calc(12 * var(--m)) calc(12 * var(--m)) calc(12 * var(--m) + var(--home));
   }
-  .mm-frame { --m: calc(min(100vw / 390, 100vh / 700) * var(--fit, 1)); --m: calc(min(100vw / 390, 100svh / 700) * var(--fit, 1)); }
+  .mm-frame { --m: calc(min(100vw / 390, (100vh - var(--home)) / 700) * var(--fit, 1)); --m: calc(min(100vw / 390, (100svh - var(--home)) / 700) * var(--fit, 1)); }
   .mm-icon { top: calc(12 * var(--m)); right: calc(12 * var(--m)); }
   .mm-icon.btn-music { right: calc(20 * var(--m) + var(--mm-h)); }
   .mm-icon.btn-updates { right: calc(28 * var(--m) + 2 * var(--mm-h)); }
@@ -125,9 +129,10 @@
   .mm-events { grid-template: repeat(3, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); }
   body.menu-coop .mm-events { grid-template: auto minmax(0, 1fr) / 100%; }
   .mm-event { position: relative; grid-template: minmax(0, 1fr) calc(20 * var(--m)) calc(36 * var(--m)) / 100%; gap: calc(4 * var(--m)); padding: calc(7 * var(--m)) calc(8 * var(--m)) calc(8 * var(--m)); }
-  .mm-ev-pic { grid-area: 1 / 1; }
+  /* Los in de kaart, met een vaste rekensom (kaart min alles eronder): met procenten in het raster maakte Safari hem te groot */
+  .mm-ev-pic { position: absolute; grid-area: auto; left: calc(8 * var(--m)); top: calc(7 * var(--m)); width: calc(100% - 16 * var(--m)); height: calc(100% - 79 * var(--m)); }
   .mm-ev-name { grid-area: 2 / 1; font-size: calc(15 * var(--m)); text-align: center; }
-  .mm-event .mm-info { position: absolute; top: calc(8 * var(--m)); right: calc(8 * var(--m)); }
+  .mm-event .mm-info { position: absolute; top: calc(5 * var(--m)); right: calc(5 * var(--m)); }
   .mm-event .mm-seg { grid-area: 3 / 1; }
 
   .mm-lobby { gap: calc(8 * var(--m)); }
@@ -153,11 +158,11 @@
 /* ---------- Liggend ---------- */
 @media (max-height: 500px) and (min-aspect-ratio: 4/5) {
   .mm-screen {
-    --m: calc(min(100vw / 700, 100vh / 340) * var(--fit, 1));
-    --m: calc(min(100vw / 700, 100svh / 340) * var(--fit, 1));
-    --mm-h: calc(40 * var(--m)); gap: calc(8 * var(--m)); padding: calc(10 * var(--m));
+    --m: calc(min(100vw / 700, (100vh - var(--home)) / 340) * var(--fit, 1));
+    --m: calc(min(100vw / 700, (100svh - var(--home)) / 340) * var(--fit, 1));
+    --mm-h: calc(40 * var(--m)); gap: calc(8 * var(--m)); padding: calc(10 * var(--m)) calc(10 * var(--m)) calc(10 * var(--m) + var(--home));
   }
-  .mm-frame { --m: calc(min(100vw / 700, 100vh / 360) * var(--fit, 1)); --m: calc(min(100vw / 700, 100svh / 360) * var(--fit, 1)); }
+  .mm-frame { --m: calc(min(100vw / 700, (100vh - var(--home)) / 360) * var(--fit, 1)); --m: calc(min(100vw / 700, (100svh - var(--home)) / 360) * var(--fit, 1)); }
   .mm-screen h2 { font-size: calc(18 * var(--m)); }
   .mm-btn { font-size: calc(15 * var(--m)); }
   .mm-icon { top: calc(10 * var(--m)); right: calc(10 * var(--m)); }
@@ -212,7 +217,7 @@
   .mm-events { grid-template: repeat(2, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr)); }
   body.menu-coop .mm-events { grid-template: minmax(0, 1fr) / 100%; }
   .mm-event { grid-template: minmax(0, 1fr) calc(36 * var(--m)) / calc(74 * var(--m)) minmax(0, 1fr) auto; gap: calc(4 * var(--m)) calc(6 * var(--m)); padding: calc(8 * var(--m)); }
-  .mm-ev-pic { grid-area: 1 / 1 / 3 / 2; }
+  .mm-ev-pic { grid-area: 1 / 1 / 3 / 2; align-self: center; width: calc(74 * var(--m)); height: calc(64.4 * var(--m)); }
   .mm-ev-name { grid-area: 1 / 2; align-self: center; font-size: calc(13 * var(--m)); letter-spacing: -0.03em; }
   .mm-event .mm-info { grid-area: 1 / 3; align-self: center; width: calc(22 * var(--m)); height: calc(22 * var(--m)); font-size: calc(14 * var(--m)); }
   .mm-event .mm-seg { grid-area: 2 / 2 / 3 / 4; }
