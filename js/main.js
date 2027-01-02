@@ -2103,16 +2103,24 @@ $("btn-dev-reset").addEventListener("click", () => { DevCards.resetConfig(); ren
 // Menumuziek vanaf het begin (start pas echt bij de eerste klik/toets als de browser autoplay blokkeert)
 Music.start();
 
-// Vanuit de kaarteditor ("Spelen"): meteen naar de instellingen
+// Vanuit de kaarteditor ("Spelen"): meteen naar de instellingen. Kwam je daar via de spelregels (Kiezen/Editor), dan terug
+// naar hetzelfde: Testbord blijft Testbord, en op de telefoon de bladzijde Regels. Anders een nieuw spel
+const FROM_KEY = "hexbord-editor-vanuit";
+let cameFrom = null;
+try { cameFrom = sessionStorage.getItem(FROM_KEY); sessionStorage.removeItem(FROM_KEY); } catch { /* opslag geblokkeerd */ }
 if (location.hash === "#spelen") {
   history.replaceState(null, "", location.pathname + location.search);
-  openSettings(true);
+  openSettings(cameFrom !== "testbord");
+  if (cameFrom) settingsPage("regels");
 }
 
 // ---------- Instellingen ----------
 Settings.mount();
 $("btn-map-standard").addEventListener("click", useStandardBoard);
-$("btn-map-edit").addEventListener("click", () => { location.href = playMap ? "editor.html#kaart" : "editor.html"; }); // #kaart: met de gekozen kaart
+$("btn-map-edit").addEventListener("click", () => {
+  try { sessionStorage.setItem(FROM_KEY, withPhones ? "nieuw" : "testbord"); } catch { /* opslag geblokkeerd */ }
+  location.href = playMap ? "editor.html#kaart" : "editor.html"; // #kaart: met de gekozen kaart
+});
 $("btn-settings-back").addEventListener("click", () => {
   const i = SET_PAGES.indexOf(setPage);
   if (PHONE_MENU.matches && i > 0) settingsPage(SET_PAGES[i - 1]);
