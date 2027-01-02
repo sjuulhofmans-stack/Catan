@@ -1862,7 +1862,7 @@ const Editor = (() => {
       `${kind !== "builtin" && meta ? `${meta} · ` : ""}${land} land · ${(map.harbors ?? []).length} havens · ${span.w} × ${span.h}`;
     if (kind === "builtin" && meta) main.title = meta;
     main.addEventListener("click", () => previewScenario(card, name, map));
-    if (previewing?.name === name && previewing?.map === map) card.classList.add("selected");
+    if (previewing?.name === name && (previewing.map === map || sameMap(previewing.map, map))) card.classList.add("selected");
     card.append(main);
 
     if (onDelete) {
@@ -2090,10 +2090,37 @@ const Editor = (() => {
     select(null);
     rebuild();
     document.querySelectorAll(".ed-card.selected").forEach((c) => c.classList.remove("selected"));
-    card.classList.add("selected");
+    card?.classList.add("selected");
     document.body.classList.add("ed-previewing");
     renderMapName();
     updatePreviewBar();
+  }
+
+  // Zelfde tegels, havens, vis en schatten? (volgorde, naam en losse velden tellen niet)
+  const mapText = (m) => JSON.stringify([
+    ...(m.tiles ?? []).map((t) => `t${t.q},${t.r},${t.terrain}`), ...(m.harbors ?? []).map((h) => `h${h.q},${h.r},${h.dir},${h.type}`),
+    ...(m.fishgrounds ?? []).map((f) => `f${f.q},${f.r},${f.dir}`), ...(m.treasures ?? []).map((t) => `s${t.q},${t.r},${t.c}`),
+  ].sort());
+  const sameMap = (a, b) => mapText(a) === mapText(b);
+
+  // Vanuit de spelregels (knop Editor, editor.html#kaart): de gekozen kaart ligt op het bord, met de lijst ernaast om hem te
+  // bewerken of een andere te kiezen. Is het de werkkaart zelf, dan kun je meteen verder tekenen. De werkkaart blijft
+  // bewaard tot je op Bewerken drukt.
+  function openChosen() {
+    let map = null;
+    try { map = JSON.parse(localStorage.getItem(PLAY_MAP_KEY)); } catch { /* geen kaart */ }
+    if (!map || !Array.isArray(map.tiles) || !map.tiles.length || sameMap(map, serialize())) return;
+    const name = map.name || "Eigen kaart";
+    const has = (list) => list.some((x) => x.name === name && sameMap(x.map, map));
+    const builtin = Scenarios.builtin.find((x) => x.name === name && sameMap(x.map, map));
+    previewScenario(null, name, map);
+    if (builtin) { scenTab = "builtin"; scenLevel = builtin.level; }
+    else if (has(loadOwn())) scenTab = "own";
+    showScenarios(true);
+    setScenLevel(scenLevel);
+    // Alleen de lijst scrollen: scrollIntoView schuift ook de pagina zelf op (het paneel komt nog binnen) en dan ligt de kust verkeerd
+    const card = document.querySelector(".ed-list:not([hidden]) .ed-card.selected"), box = document.querySelector(".ed-scen-scroll");
+    if (card) { const a = card.getBoundingClientRect(), b = box.getBoundingClientRect(); box.scrollTop += a.top - b.top - (b.height - a.height) / 2; }
   }
 
   function restoreWorkMap() {
@@ -2115,6 +2142,7 @@ const Editor = (() => {
     save();
     renderMapName();
     showScenarios(false, { keep: true });
+    if (phone()) select("hout"); // zonder keuze is het daar de gum
     toast(`Scenario geladen: ${name}`);
   }
 
@@ -2398,6 +2426,10 @@ const Editor = (() => {
     undoLast = JSON.stringify(serialize());
     if (phone()) select("hout"); // meteen kunnen tekenen; zonder keuze is het de gum
     markTools();
+    if (location.hash === "#kaart") {
+      history.replaceState(null, "", location.pathname + location.search);
+      openChosen();
+    }
     requestAnimationFrame(() => requestAnimationFrame(() => {
       Sea.resize();
       document.body.classList.add("ed-ready");

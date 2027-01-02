@@ -2112,7 +2112,7 @@ if (location.hash === "#spelen") {
 // ---------- Instellingen ----------
 Settings.mount();
 $("btn-map-standard").addEventListener("click", useStandardBoard);
-$("btn-map-edit").addEventListener("click", () => { location.href = "editor.html"; });
+$("btn-map-edit").addEventListener("click", () => { location.href = playMap ? "editor.html#kaart" : "editor.html"; }); // #kaart: met de gekozen kaart
 $("btn-settings-back").addEventListener("click", () => {
   const i = SET_PAGES.indexOf(setPage);
   if (PHONE_MENU.matches && i > 0) settingsPage(SET_PAGES[i - 1]);
