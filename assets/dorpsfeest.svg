@@ -8,4 +8,5 @@
     <g fill="#ffd257"><path d="M61 132h10v10H61zM99 128h12v12H99zM136 133h10v9h-10z"/></g>
     <path d="M26 90q74 30 148 0" fill="none" stroke="#f3e3c0" stroke-width="2"/><path fill="#e8432f" d="M34 95h11l-5.5 13z"/><path fill="#ffd257" d="M50 100h11l-5.5 13z"/><path fill="#3fb7a9" d="M66 103h11l-5.5 13z"/><path fill="#f78fb3" d="M82 105h11l-5.5 13z"/><path fill="#5b8def" d="M98 105h11l-5.5 13z"/><path fill="#9be15d" d="M114 104h11l-5.5 13z"/><path fill="#e8432f" d="M130 101h11l-5.5 13z"/><path fill="#ffd257" d="M146 97h11l-5.5 13z"/>
   </g>
+  <path d="M50 2h100l48 85-48 85H50L2 87z" fill="none" stroke="#e8cf94" stroke-width="4"/>
 </svg>

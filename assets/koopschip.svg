@@ -9,4 +9,5 @@
     <path d="M34 110h132q-5 34-34 38H70q-30-4-36-38z" fill="#9a5c2b" stroke="#3b2310" stroke-width="3"/><path d="M37 119h126" stroke="#f0c65a" stroke-width="4"/>
     <path d="M10 146q12-7 24 0t24 0 24 0 24 0 24 0 24 0 24 0 24 0v30H10z" fill="#1d6f94"/><path d="M10 146q12-7 24 0t24 0 24 0 24 0 24 0 24 0 24 0 24 0" fill="none" stroke="#bfeaf2" stroke-width="3"/>
   </g>
+  <path d="M50 2h100l48 85-48 85H50L2 87z" fill="none" stroke="#e8cf94" stroke-width="4"/>
 </svg>

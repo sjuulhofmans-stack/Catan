@@ -55,7 +55,7 @@ window.TileInfo = (() => {
       ],
     },
     koopschip: { // spelregel, net als de tsunami
-      name: "Het koopmansschip", img: "assets/koopschip.svg",
+      name: "Het koopmansschip", img: "assets/koopschip.svg?v=296",
       lead: "Af en toe legt er een volgeladen schip aan. Wie in de buurt woont, ruilt voordelig.",
       points: [
         ["Eerst een belboei", "Voor een haven dobbert een boei met een gouden vlag. Over één beurt legt daar het schip aan."],
@@ -67,7 +67,7 @@ window.TileInfo = (() => {
       ],
     },
     dorpsfeest: { // spelregel, net als de tsunami
-      name: "Het dorpsfeest", img: "assets/dorpsfeest.svg",
+      name: "Het dorpsfeest", img: "assets/dorpsfeest.svg?v=296",
       lead: "Zit het tegen met dobbelen? Dan viert jouw dorp feest, met een cadeau.",
       points: [
         ["Vijf worpen niets", "Het bord telt mee hoe vaak je achter elkaar geen kaart krijgt. Worpen van anderen en een 7 tellen ook."],

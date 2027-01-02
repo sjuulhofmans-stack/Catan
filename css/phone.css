@@ -117,7 +117,7 @@
   .seat-host span { text-align: center; padding: calc(6 * var(--m)); }
   .seat-sit { width: 100%; }
 
-  .mm-rules { justify-content: space-between; gap: calc(5 * var(--m)); }
+  .mm-rules { justify-content: center; gap: clamp(12 * var(--m), 3svh, 26 * var(--m)); } /* regels bij elkaar, in het midden van het paneel */
   .mm-rules { --mm-h: calc(42 * var(--m)); }
   .mm-duo { display: grid; }
   .mm-fields .mm-row { row-gap: calc(4 * var(--m)); }
