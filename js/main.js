@@ -1839,6 +1839,8 @@ Boats.init($("boats"), $("board"), model);
 SeaLife.init($("sealife"), $("board"), model);
 MenuSea.start(); // bootjes en zeedieren achter de menuschermen (js/menu-sea.js)
 
+const PHONE_MENU = matchMedia("(max-aspect-ratio: 4/5) and (max-width: 600px), (max-height: 500px) and (min-aspect-ratio: 4/5)"); // zelfde grens als css/phone.css
+
 // Openen: eerst de zee met de eilandjes, dan pas het startmenu (body.menu-wait in index.html). Wacht op alles wat het
 // menu nog laat verschuiven: de knop Verder spelen (autosave.js), het logo, het lettertype en het passend maken (fit.js).
 // Hapert het internet, dan komt het menu na 4 s toch.
@@ -1849,11 +1851,12 @@ MenuSea.start(); // bootjes en zeedieren achter de menuschermen (js/menu-sea.js)
     await loaded;
     await document.fonts?.ready;
     await frame(); await frame(); // fit.js meet in het volgende beeldje
-    await MenuSea.ready;
-    await wait(900); // de eilandjes komen eerst op
+    document.body.classList.add("menu-warm"); // telefoon: css/phone.css
+    await MenuSea.shown();
+    await wait(PHONE_MENU.matches ? 1350 : 900); // de eilandjes komen eerst op (telefoon: helemaal)
   };
-  await Promise.race([ready().catch(() => {}), wait(4000)]);
-  document.body.classList.remove("menu-wait");
+  await Promise.race([ready().catch(() => {}), wait(PHONE_MENU.matches ? 7000 : 4000)]);
+  document.body.classList.remove("menu-wait", "menu-warm");
 })();
 Dwaalbos.init($("dwaalfx"), $("board"));
 Roulette.init($("roulettefx"), $("board"), $("tokens"));
@@ -2024,7 +2027,6 @@ function startGame() {
 }
 
 // ---------- Menu ----------
-const PHONE_MENU = matchMedia("(max-aspect-ratio: 4/5) and (max-width: 600px), (max-height: 500px) and (min-aspect-ratio: 4/5)"); // zelfde grens als css/phone.css
 
 function openSettings(phones, coop = false) {
   withPhones = phones;

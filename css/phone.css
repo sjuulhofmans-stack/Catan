@@ -60,6 +60,12 @@
   /* Zee achter het menu: zo hoog als het scherm zonder browserbalk, dan verspringt er niets als die in- of uitschuift */
   #menu-sea { bottom: auto; height: 100vh; height: 100lvh; }
   #menu-sea > canvas { height: 100vh; height: 100dvh; } /* de canvassen zijn innerHeight hoog */
+  #menu-sea.warm { opacity: 0.004; transition: none; }
+  #menu-sea { transition-duration: 0.25s; }
+  #menu-sea.on { transition: opacity 1.4s ease-in-out; }
+  /* Openen: het startmenu staat al bijna onzichtbaar klaar, dan vaagt het daarna zonder sprong in (menuIntro in main.js) */
+  #screen-menu:not(.no-fade) { transition-timing-function: ease-in-out; }
+  body.menu-wait.menu-warm #screen-menu { opacity: 0.004; visibility: visible; pointer-events: none; }
 
   /* Kleuren: groter, met een raakvlak tot aan de buurman */
   .swatch { position: relative; }

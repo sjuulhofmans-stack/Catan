@@ -33,6 +33,7 @@ const MenuSea = (() => {
     { at: (W, H) => [W - 0.45, -H + 0.35], hexes: [[0, 0], [0, 1], [-1, 1], [-1, 0], [0, 2], [-2, 1], [1, 0], [1, 1]] },    // rechtsboven
     { at: (W, H) => [W - 3.3, H - 2.3], hexes: [[0, 0], [1, 0], [1, -1]], loose: true },                                    // klein, rechts
   ];
+  const looks = new Map(); // tegel-id -> { terrain, variant }
   function islands() {
     const { a: k } = view.getScreenCTM(), W = wide() / k / 2, H = high() / k / 2;
     const tiles = [], vertices = new Map();
@@ -49,15 +50,42 @@ const MenuSea = (() => {
           vertices.get(v).tileIds.push(id);
           return v;
         });
+        const look = (phone.matches && looks.get(id)) || { terrain: bag.pop(), variant: 1 + Math.floor(Math.random() * 6) };
+        looks.set(id, look); // telefoon: na een andere schermhoogte of draaien liggen er dezelfde tegels
         // number: er ligt geen fiche, maar Tsunami.pick ziet een tegel zonder getal als woestijn
-        tiles.push({ id, q, r, s: -q - r, island: n, terrain: bag.pop(), variant: 1 + Math.floor(Math.random() * 6), number: 5, center, corners: Hex.corners(center, 1), vertexIds,
+        tiles.push({ id, q, r, s: -q - r, island: n, ...look, number: 5, center, corners: Hex.corners(center, 1), vertexIds,
           seen: Math.abs(center.x) < W - 0.3 && Math.abs(center.y) < H - 0.3 });
       });
     });
     Object.assign(model, { tiles, vertices: [...vertices.values()] });
     const svg = $("menu-tiles"), w = 2.008, h = Hex.SQRT3 * 1.004;
     svg.setAttribute("viewBox", `${-W} ${-H} ${2 * W} ${2 * H}`);
-    svg.innerHTML = tiles.map((t) => `<image href="assets/tiles/land/${t.terrain}_${t.variant}.webp" x="${t.center.x - w / 2}" y="${t.center.y - h / 2}" width="${w}" height="${h}" preserveAspectRatio="none"/>`).join("");
+    svg.innerHTML = phone.matches ? "" : tiles.map((t) => `<image href="assets/tiles/land/${t.terrain}_${t.variant}.webp" x="${t.center.x - w / 2}" y="${t.center.y - h / 2}" width="${w}" height="${h}" preserveAspectRatio="none"/>`).join("");
+  }
+
+  // Telefoon: alle tegels op één canvas. Losse plaatjes in de SVG laadt Safari zelf nog eens, en dan ploppen ze na elkaar op
+  function paint(images) {
+    const c = document.createElement("canvas"), dpr = Math.min(3, devicePixelRatio || 1), m = view.getScreenCTM();
+    c.width = Math.round(wide() * dpr); c.height = Math.round(high() * dpr);
+    c.id = "menu-tiles-flat"; c.style.height = "100%"; // even hoog als #menu-sea, niet als het venster (css/phone.css)
+    const ctx = c.getContext("2d"), w = 2.008, h = Hex.SQRT3 * 1.004;
+    ctx.setTransform(m.a * dpr, 0, 0, m.a * dpr, m.e * dpr, m.f * dpr);
+    model.tiles.forEach((t, i) => { if (images[i].naturalWidth) ctx.drawImage(images[i], t.center.x - w / 2, t.center.y - h / 2, w, h); });
+    $("menu-tiles-flat")?.remove();
+    $("menu-tiles").after(c);
+  }
+  // Telefoon: pas invagen als het scherm zijn maat heeft (een app op de iPhone verandert vlak na het openen nog van hoogte)
+  // en de telefoon even niets anders doet, anders is de overgang al halverwege bij het eerste beeldje
+  async function calm(alive) {
+    el().classList.add("warm"); // bijna onzichtbaar: alle lagen staan dan al klaar
+    let last = performance.now(), smooth = 0;
+    const end = last + 1500, from = last + 350;
+    while (alive() && last < end && (smooth < 6 || last < from)) {
+      await new Promise(requestAnimationFrame);
+      const now = performance.now();
+      smooth = now - last < 40 ? smooth + 1 : 0;
+      last = now;
+    }
   }
 
   // ---------- Tornado en tsunami ----------
@@ -166,23 +194,34 @@ const MenuSea = (() => {
     TileLife.stop();
     TileLife.start(scene("menu-tile-life"));
     // Pas opkomen als de tegels geladen zijn, anders ploppen ze een voor een in beeld
-    const mine = serial;
-    ready = Promise.all([...$("menu-tiles").querySelectorAll("image")].map((t) => {
+    const mine = serial, alive = () => mine === serial;
+    ready = Promise.all(model.tiles.map((t) => {
       const img = new Image();
-      img.src = t.getAttribute("href");
-      return img.decode().catch(() => {});
-    })).then(() => { if (mine === serial) el().classList.add("on"); });
+      img.src = `assets/tiles/land/${t.terrain}_${t.variant}.webp`;
+      return img.decode().catch(() => {}).then(() => img);
+    })).then(async (images) => {
+      if (phone.matches && alive()) { paint(images); await calm(alive); }
+      if (alive()) el().classList.add("on");
+      el().classList.remove("warm");
+    });
     plan(FIRST);
   }
 
   function clear() {
     shore?.clear(); shore = null;
     $("menu-tiles").replaceChildren();
+    $("menu-tiles-flat")?.remove();
     el().querySelectorAll(".still").forEach((c) => c.remove());
   }
 
   // Ander venster: de eilandjes liggen aan de randen, dus opnieuw neerleggen
-  addEventListener("resize", () => { clearTimeout(sizing); sizing = setTimeout(() => { if (on && !(phone.matches && laid === `${wide()}x${high()}`)) start(); }, 250); });
+  // (telefoon: eerst vervagen, dan pas opnieuw; ready wijst intussen al naar de nieuwe)
+  addEventListener("resize", () => {
+    clearTimeout(sizing);
+    const again = () => on && !(phone.matches && laid === `${wide()}x${high()}`);
+    if (phone.matches && again()) { serial++; el().classList.remove("on", "warm"); }
+    sizing = setTimeout(() => { if (again() || (on && phone.matches && !el().classList.contains("on") && !el().classList.contains("warm"))) start(); }, 250);
+  });
 
   // Tsunami en tornado gaan meteen terug naar het bord; wat ervan te zien was blijft als stilstaand plaatje mee vervagen
   function fade() {
@@ -201,5 +240,10 @@ const MenuSea = (() => {
     setTimeout(() => { if (!on) clear(); }, 900); // onzichtbaar: geen lagen laten staan tijdens het spel
   }
 
-  return { start, fade, event, get ready() { return ready; } }; // ready = de eilandjes komen op; event("tornado" | "tsunami") = nu laten zien (testen)
+  // shown(): pas klaar als de eilandjes echt opkomen, ook als ze intussen opnieuw neergelegd zijn
+  async function shown() {
+    while (on && !el().classList.contains("on")) { await ready; if (!el().classList.contains("on")) await pause(60); }
+  }
+
+  return { start, fade, event, shown, get ready() { return ready; } }; // ready = de eilandjes komen op; event("tornado" | "tsunami") = nu laten zien (testen)
 })();
